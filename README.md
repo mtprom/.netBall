@@ -8,6 +8,7 @@ The hosted demo is currently offline. The source code remains available for revi
 
 It combines a .NET 8 Web API, a .NET worker for data ingestion, PostgreSQL for storage, and a React/Vite frontend for the UI. The app focuses on upcoming games, matchup context, standings, hot teams and players, and team and player history views built from ingested NBA data.
 
+For development, start with the [current handoff](next.md), [implementation plans](docs/plans/README.md) and [decision log](docs/decisions/README.md). The [Codex workflow guide](tools/netball/README.md) covers delegation and offline checks.
 
 ## Stack
 
