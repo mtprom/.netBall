@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Optional OpenSSH forced command for a dedicated editor key. No shell evaluation.
+set -euo pipefail
+command_text=${SSH_ORIGINAL_COMMAND-}
+desk="$(dirname "$0")/desk"
+if [[ $command_text == show || $command_text == coverage ]]; then
+  exec "$desk" "$command_text"
+elif [[ $command_text =~ ^choose\ ([A-F0-9]{16})\ (A|B|C|reset|hold)$ ]]; then
+  exec "$desk" choose "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+fi
+echo "Expected show, coverage or choose VERSION A|B|C|hold|reset." >&2
+exit 64

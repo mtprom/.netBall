@@ -30,3 +30,6 @@ nba-dashboard/nba-frontend/.vite/
 
 # macOS
 .DS_Store
+
+# Local Morning Paper preview
+nba-dashboard/nba-frontend/public/desk-demo.json

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dotnet build NbaDashboard.Worker -m:1 --disable-build-servers "$@" >&2
+dotnet NbaDashboard.Worker/bin/Debug/net8.0/NbaDashboard.Worker.dll desk demo ${PICK:+"$PICK"}

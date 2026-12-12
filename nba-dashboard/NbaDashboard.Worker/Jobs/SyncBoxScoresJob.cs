@@ -46,6 +46,14 @@ public class SyncBoxScoresJob
         _logger.LogInformation("SyncBoxScoresJob complete for rolling sweep");
     }
 
+    // Compare with the provider even when a completed-season cursor exists. No writes.
+    public async Task<SeasonCoverageAudit> InspectSeasonAsync(int seasonStartYear, CancellationToken ct = default)
+    {
+        var games = await GetSeasonGamesAsync(seasonStartYear, ct);
+        var label = $"{seasonStartYear}-{(seasonStartYear + 1) % 100:D2}";
+        return await AuditSeasonCoverageAsync(label, games.Select(g => g.GameId).ToList(), ct);
+    }
+
     public async Task<SeasonCoverageAudit> RunForSeasonAsync(int seasonStartYear, CancellationToken ct = default)
     {
         var seasonStr = $"{seasonStartYear}-{(seasonStartYear + 1) % 100:D2}";

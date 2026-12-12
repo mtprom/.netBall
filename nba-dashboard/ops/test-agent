@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Offline smoke test. No SSH, clock changes or Docker daemon required.
+set -euo pipefail
+cd "$(dirname "$0")"
+scratch=$(mktemp -d)
+trap 'rm -f "$scratch/docker" "$scratch/date"; rmdir "$scratch"' EXIT
+export PATH="$scratch:$PATH"
+printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$*"' > "$scratch/docker"
+printf '%s\n' '#!/usr/bin/env bash' 'echo "$SLOT"' > "$scratch/date"
+chmod +x "$scratch/docker" "$scratch/date"
+for cmd in show coverage 'choose FDD5B391B1A4B3AD B' 'choose FDD5B391B1A4B3AD hold'; do
+  [[ $(SSH_ORIGINAL_COMMAND="$cmd" ./desk-remote) == *"desk $cmd" ]]
+done
+for cmd in 'show; echo bad' 'choose stale B' 'choose FDD5B391B1A4B3AD D' scheduled sync-yesterday ''; do
+  if SSH_ORIGINAL_COMMAND="$cmd" ./desk-remote 2>/dev/null; then exit 1; fi
+done
+[[ $(SLOT=0600 ./desk scheduled) == *"desk sync-yesterday" ]]
+[[ $(SLOT=0630 ./desk scheduled) == *"desk tick" ]]
+[[ $(SLOT=0700 ./desk scheduled) == *"desk tick" ]]
+[[ $(SLOT=0845 ./desk scheduled) == *"desk tick" ]]
+[[ -z $(SLOT=0900 ./desk scheduled) ]]
+echo "Agent command and schedule checks passed."

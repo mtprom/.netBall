@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+compose=(docker compose -f docker-compose.yml -f compose.desk.yml)
+run() {
+  # The marker prevents an older worker that ignores command args from starting ingestion.
+  "${compose[@]}" exec -T worker sh -ec 'test -f /app/desk-enabled && test -d /desk/public || exit 78
+    exec dotnet NbaDashboard.Worker.dll desk "$@"' desk "$@"
+}
+case "${1-}" in
+  show|coverage) run "$1" ;;
+  choose)
+    [[ $# == 3 && $2 =~ ^[0-9A-F]{16}$ && $3 =~ ^(A|B|C|reset|hold)$ ]] || exit 64
+    run choose "$2" "$3" ;;
+  scheduled)
+    # Invoke every 15 minutes. Run in Chicago time even on a UTC host.
+    slot=$(TZ=America/Chicago date +%H%M)
+    case "$slot" in
+      0600|0745) run sync-yesterday ;;
+      0630|0645|07[0134][05]|08[0134][05]) run tick ;;
+    esac ;;
+  *) echo 'Usage: ops/desk show | coverage | choose VERSION A|B|C|hold|reset | scheduled' >&2; exit 64 ;;
+esac

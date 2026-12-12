@@ -1,0 +1,26 @@
+# Optional. Keep the existing Compose project name so the DB volume stays the same.
+services:
+  worker:
+    volumes:
+      - /var/lib/netball/desk:/desk
+  frontend:
+    volumes:
+      - /var/lib/netball/desk/public:/app/public/editions:ro
+
+  telegram:
+    profiles: ["telegram"]
+    build:
+      context: .
+      dockerfile: NbaDashboard.Worker/Dockerfile
+    command: ["desk", "telegram"]
+    restart: unless-stopped
+    environment:
+      TELEGRAM_OWNER_ID: ${TELEGRAM_OWNER_ID:-}
+    volumes:
+      - /var/lib/netball/desk:/desk
+    secrets:
+      - telegram_token
+
+secrets:
+  telegram_token:
+    file: /etc/netball/telegram-token
