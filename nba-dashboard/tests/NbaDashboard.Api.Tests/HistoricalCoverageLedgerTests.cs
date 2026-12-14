@@ -127,6 +127,42 @@ public class HistoricalCoverageLedgerTests
     }
 
     [Fact]
+    public void SourceSumCannotCertifyAnAbsentScorelessPlayer()
+    {
+        var game = Game(First) with
+        {
+            SourceRosterOnly = true,
+            Home = new(10, 7, []),
+            Away = new(20, 4, [])
+        };
+        var rows = Rows(First).Where(row => row.Player.PlayerId != 2).ToArray();
+        var staged = Stage([game], rows);
+        Assert.True(Assert.Single(staged.Accepted).Game.SourceRosterOnly);
+        var expected = Expect(game);
+        var partial = expected with
+        {
+            PlayingAppearances = expected.PlayingAppearances.Where(p => p.PlayerId != 2).ToArray()
+        };
+        var evidence = Measure(staged, partial);
+        Assert.Equal(2, evidence.Values.Recorded);
+        Assert.True(evidence.SourceInventoryOnly);
+        Assert.Null(evidence.ContinuousVerifiedStart);
+        Assert.Single(Measure(staged, expected).MissingAppearances);
+        Assert.Empty(Stage([game with { SourceRosterOnly = false }], rows).Accepted);
+        Assert.Empty(Stage([game with { Home = new(10, 8, []) }], rows).Accepted);
+        Assert.Empty(Stage([game], []).Accepted);
+    }
+
+    [Fact]
+    public void SameProviderInventoryCannotProveACompleteInterval()
+    {
+        var game = Game(First);
+        var evidence = Measure(Stage([game], Rows(First)), Expect(game) with { SourceInventoryOnly = true });
+        Assert.Equal(3, evidence.Values.Recorded);
+        Assert.Null(evidence.ContinuousVerifiedStart);
+    }
+
+    [Fact]
     public void EmptyInputsCannotVerifyAnyCoverage()
     {
         var empty = Stage([], []);

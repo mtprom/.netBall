@@ -12,7 +12,8 @@ public sealed record HistoricalStageTeam(int TeamId, int Points, IReadOnlyList<i
 
 // A row with an identity source version carries raw IDs that require explicit resolution.
 public sealed record HistoricalStageGame(string SourceRow, string? RawGameId, HistoricalStageScope Scope,
-    DateOnly? ProviderDate, HistoricalStageTeam Home, HistoricalStageTeam Away, string? IdentitySourceVersion = null);
+    DateOnly? ProviderDate, HistoricalStageTeam Home, HistoricalStageTeam Away, string? IdentitySourceVersion = null,
+    bool SourceRosterOnly = false);
 
 public sealed record HistoricalStageAppearance(string SourceRow, string? RawGameId, HistoricalGameLeague League,
     int TeamId, HistoricalPlayerAppearance Player, string? IdentitySourceVersion = null);
@@ -38,7 +39,8 @@ public sealed record HistoricalStageResult(IReadOnlyList<HistoricalStagedGame> A
     IReadOnlyList<HistoricalStageRejection> Rejected);
 
 // In-memory validation over adapter-supplied rows. SourceRow identifies the raw
-// record, and expected player IDs and team totals must come from independent evidence.
+// record. SourceRosterOnly requires empty expected rosters and preserves the
+// distinction between an independent team score and an independent roster.
 public static class HistoricalStaging
 {
     public static HistoricalStageResult Stage(IEnumerable<HistoricalStageGame> games,
@@ -140,9 +142,15 @@ public static class HistoricalStaging
                 return new(HistoricalStageRejectionReason.DuplicatePlayer, id, [game], rows, window);
         }
 
-        var home = Reconcile(game.Home, homeRows);
-        var away = Reconcile(game.Away, awayRows);
-        return home.Status == HistoricalPointsStatus.Verified && away.Status == HistoricalPointsStatus.Verified
+        HistoricalPointsReconciliation CheckTeam(HistoricalStageTeam team, List<HistoricalPlayerAppearance> players) =>
+            game.SourceRosterOnly && team.ExpectedPlayingPlayerIds.Count == 0
+                ? HistoricalPointsReconciliation.CompareSourceSum(team.Points, players)
+                : HistoricalPointsReconciliation.Reconcile(team.Points, team.ExpectedPlayingPlayerIds, players);
+
+        var home = CheckTeam(game.Home, homeRows);
+        var away = CheckTeam(game.Away, awayRows);
+        var required = game.SourceRosterOnly ? HistoricalPointsStatus.SourceSumMatches : HistoricalPointsStatus.Verified;
+        return home.Status == required && away.Status == required
             ? null
             : new(HistoricalStageRejectionReason.PointsRejected, id, [game], rows, window, HomePoints: home, AwayPoints: away);
     }
@@ -174,10 +182,6 @@ public static class HistoricalStaging
 
     private static HistoricalStageTeam Snapshot(HistoricalStageTeam team) =>
         team with { ExpectedPlayingPlayerIds = Array.AsReadOnly(team.ExpectedPlayingPlayerIds.ToArray()) };
-
-    private static HistoricalPointsReconciliation Reconcile(HistoricalStageTeam team,
-        IEnumerable<HistoricalPlayerAppearance> players) =>
-        HistoricalPointsReconciliation.Reconcile(team.Points, team.ExpectedPlayingPlayerIds, players);
 
     private static void AddRow<T>(Dictionary<string, List<T>> batches, string id, T row)
     {

@@ -1,0 +1,51 @@
+{
+  "seasons": {
+    "1946": {
+      "accepted": 1,
+      "rows": 19,
+      "states": {
+        "played": 19,
+        "pointsRecorded": 19,
+        "minutesUnrecorded": 19,
+        "netRatingUnrecorded": 19
+      },
+      "quarantined": 17,
+      "continuousVerifiedStart": null,
+      "catalogShortfall": 313,
+      "missingInventoryKeys": 286,
+      "issues": {
+        "ParticipationUnresolved": 52,
+        "ScoreConflict": 2
+      }
+    },
+    "2023": {
+      "accepted": 1227,
+      "rows": 32302,
+      "states": {
+        "played": 26341,
+        "pointsRecorded": 26341,
+        "pointsZero": 3254,
+        "minutesRecorded": 26341,
+        "netRatingRecorded": 26341,
+        "dnp": 5961,
+        "netRatingZero": 591,
+        "minutesZero": 304
+      },
+      "quarantined": 3,
+      "continuousVerifiedStart": null,
+      "catalogShortfall": 0,
+      "missingInventoryKeys": 60,
+      "issues": {
+        "ParticipationUnresolved": 3
+      }
+    }
+  },
+  "sha256": {
+    "1946-quarantine.json": "a0e9bbb64ed09a42e61e9d17999daf72527419aa9045343089b67fc17d3e62ed",
+    "1946-report.json": "2cf5d64d0a656011b6d6f480bb153a7088b2846aaaf55d44692659dfb7775348",
+    "1946.json": "e1f09e9f608000b1bf9ef5b173d8e24066041497d4bd6cdf7bf14d95e0f7de52",
+    "2023-quarantine.json": "e283635b30137c0486491cae8affb47208b74d87e0a35b3beaec514c2d227cfd",
+    "2023-report.json": "71c905e719cdc06fc7607043ecf31dd970b30d56fd34ea7c25836bce063c24c2",
+    "2023.json": "cc80e8eec992d78c343cbc95ae48fe76325e263e3e5377bf72aefdf05282820b"
+  }
+}

@@ -12,16 +12,18 @@ public sealed record HistoricalExpectedGame(string CanonicalGameId, DateOnly Dat
 public sealed record HistoricalAppearanceKey(string CanonicalGameId, int TeamId, int PlayerId);
 
 public sealed record HistoricalCoverageExpectations(string SourceVersion,
-    IReadOnlyList<HistoricalExpectedGame> Games, IReadOnlyList<HistoricalAppearanceKey> PlayingAppearances);
+    IReadOnlyList<HistoricalExpectedGame> Games, IReadOnlyList<HistoricalAppearanceKey> PlayingAppearances,
+    bool SourceInventoryOnly = false);
 
 public sealed record HistoricalCoverageEntry(HistoricalCoverageScope Scope, string ExpectedSourceVersion,
     string StagedSourceVersion, int ExpectedGames, int ExpectedAppearances, HistoricalCoverage Values, int DidNotPlay,
     IReadOnlyList<HistoricalExpectedGame> MissingGames, IReadOnlyList<HistoricalExpectedGame> UnexpectedGames,
     IReadOnlyList<HistoricalAppearanceKey> MissingAppearances, IReadOnlyList<HistoricalAppearanceKey> UnexpectedAppearances,
-    IReadOnlyList<HistoricalAppearanceKey> InvalidValues, IReadOnlyList<HistoricalStageRejection> Quarantines)
+    IReadOnlyList<HistoricalAppearanceKey> InvalidValues, IReadOnlyList<HistoricalStageRejection> Quarantines,
+    bool SourceInventoryOnly)
 {
     public DateOnly? ContinuousVerifiedStart =>
-        ExpectedGames > 0 && ExpectedAppearances > 0 &&
+        !SourceInventoryOnly && ExpectedGames > 0 && ExpectedAppearances > 0 &&
         MissingGames.Count == 0 && UnexpectedGames.Count == 0 &&
         MissingAppearances.Count == 0 && UnexpectedAppearances.Count == 0 &&
         InvalidValues.Count == 0 && Quarantines.Count == 0 &&
@@ -100,7 +102,8 @@ public static class HistoricalCoverageLedger
             Array.AsReadOnly(actualGames.Except(expected.Games).ToArray()),
             Array.AsReadOnly(expected.PlayingAppearances.Except(played.Keys).ToArray()),
             unexpectedAppearances.AsReadOnly(), Array.AsReadOnly(invalidValues.ToArray()),
-            Array.AsReadOnly(staged.Rejected.Where(BlocksScope).ToArray()));
+            Array.AsReadOnly(staged.Rejected.Where(BlocksScope).ToArray()),
+            expected.SourceInventoryOnly || inScope.Any(row => row.Game.SourceRosterOnly));
 
         bool InInterval(DateOnly date) => date >= scope.Interval.FirstDate && date <= scope.Interval.LastDate;
 

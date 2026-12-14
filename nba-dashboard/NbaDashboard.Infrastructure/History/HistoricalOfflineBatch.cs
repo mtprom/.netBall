@@ -31,7 +31,8 @@ public static class HistoricalOfflineBatch
                     if (SnapshotObjectTypes.Contains(type.Type))
                     {
                         foreach (var property in type.Properties)
-                            property.IsRequired = property.Name is not ("identitySourceVersion" or "value");
+                            property.IsRequired = property.Name is not
+                                ("identitySourceVersion" or "value" or "sourceInventoryOnly" or "sourceRosterOnly");
                     }
 
                     if (type.Type == typeof(HistoricalAppearance))
