@@ -25,4 +25,8 @@
     <ProjectReference Include="..\..\NbaDashboard.Worker\NbaDashboard.Worker.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Fixtures/History/synthetic-v1.*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
