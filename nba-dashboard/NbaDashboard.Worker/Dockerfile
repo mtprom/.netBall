@@ -18,4 +18,5 @@ FROM base AS final
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
+RUN touch /app/desk-enabled
 ENTRYPOINT ["dotnet", "NbaDashboard.Worker.dll"]

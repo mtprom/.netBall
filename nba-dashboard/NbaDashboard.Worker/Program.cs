@@ -7,6 +7,13 @@ using NbaDashboard.Worker.Jobs;
 
 System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
 
+// Desk commands, including the Telegram listener, bypass Hangfire and startup ingestion.
+if (args.Length > 0 && args[0] == "desk")
+{
+    Environment.ExitCode = await NbaDashboard.Worker.Desk.DeskCommand.Run(args[1..]);
+    return;
+}
+
 var builder = Host.CreateDefaultBuilder(args);
 
 builder.ConfigureServices((context, services) =>

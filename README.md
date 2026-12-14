@@ -8,6 +8,11 @@ The hosted demo is currently offline. The source code remains available for revi
 
 It combines a .NET 8 Web API, a .NET worker for data ingestion, PostgreSQL for storage, and a React/Vite frontend for the UI. The app focuses on upcoming games, matchup context, standings, hot teams and players, and team and player history views built from ingested NBA data.
 
+## Daily preview
+
+The [offline replay guide](nba-dashboard/ops/DAILY-CONTRACT.md) walks through two fictional editions. A complete slate produces three ranked stories. A missing advanced row leaves three verified scores and no headline. The replay checks that later corrections cannot change the earlier issue.
+
+See the [Morning Paper guide](nba-dashboard/ops/README.md#try-a-fictional-morning) to try the desk and preview the reader at `/daily?demo`. History remains the homepage.
 
 ## Stack
 

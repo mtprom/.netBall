@@ -14,6 +14,24 @@ namespace NbaDashboard.Api.Tests;
 public class WorkerIngestionTests
 {
     [Fact]
+    public async Task DeskAudit_ReportsMissingGameWithoutStartingIngestion()
+    {
+        using var db = CreateDbContext();
+        var client = new ScriptedNbaStatsClient((endpoint, _) =>
+        {
+            Assert.Equal("leaguegamefinder", endpoint);
+            return CreateGameFinderResponse("0022300001", "2024-10-22");
+        });
+        var job = new SyncBoxScoresJob(client, db, NullLogger<SyncBoxScoresJob>.Instance);
+        var audit = await job.InspectSeasonAsync(2024);
+        Assert.False(audit.IsComplete);
+        Assert.Equal(1, audit.MissingGames);
+        Assert.Empty(db.ChangeTracker.Entries());
+        Assert.False(await db.Seasons.AnyAsync());
+        Assert.False(await db.SyncStates.AnyAsync());
+    }
+
+    [Fact]
     public async Task SyncBoxScores_NullTraditional_DoesNotMarkGameDone()
     {
         using var db = CreateDbContext();
