@@ -288,9 +288,7 @@ public class SyncBoxScoresJob
         try
         {
             var result = await SyncGameAsync(gameId, season, date, ct);
-            var coverage = await GetCoverageStatusAsync(gameId, ct);
-
-            if (result.IsSuccessful && coverage.IsComplete)
+            if (result.IsSuccessful && await HasCompleteCoverageAsync(gameId, ct))
             {
                 await MarkGameCompleteAsync(gameId, ct);
                 return new GameSyncResult(true, "complete", null);
@@ -464,8 +462,7 @@ public class SyncBoxScoresJob
         if (!await _db.SyncStates.AnyAsync(s => s.Key == syncKey, ct))
             return false;
 
-        var coverage = await GetCoverageStatusAsync(gameId, ct);
-        if (coverage.IsComplete)
+        if (await HasCompleteCoverageAsync(gameId, ct))
             return true;
 
         _logger.LogWarning("Game {GameId} has stale complete sync state but incomplete coverage; retrying", gameId);
@@ -473,33 +470,18 @@ public class SyncBoxScoresJob
         return false;
     }
 
-    private async Task<GameCoverageStatus> GetCoverageStatusAsync(string gameId, CancellationToken ct)
+    private async Task<bool> HasCompleteCoverageAsync(string gameId, CancellationToken ct)
     {
-        var hasGame = await _db.Games.AnyAsync(g => g.Id == gameId, ct);
-        if (!hasGame)
-            return new GameCoverageStatus(false, 0, 0);
-
-        var tradPlayers = await _db.PlayerGameStats
-            .Where(s => s.GameId == gameId)
-            .Select(s => s.PlayerId)
-            .Distinct()
-            .ToListAsync(ct);
-
-        var advPlayers = await _db.PlayerGameAdvanced
-            .Where(a => a.GameId == gameId)
-            .Select(a => a.PlayerId)
-            .Distinct()
-            .ToListAsync(ct);
-
-        var tradCount = tradPlayers.Count;
-        var advCount = advPlayers.Count;
-        var isComplete = tradCount > 0
-            && advCount > 0
-            && tradCount == advCount
-            && tradPlayers.OrderBy(id => id).SequenceEqual(advPlayers.OrderBy(id => id));
-
-        return new GameCoverageStatus(isComplete, tradCount, advCount);
+        var coverage = await ProjectCoverage(_db.Games.Where(g => g.Id == gameId)).SingleOrDefaultAsync(ct);
+        return coverage?.IsComplete == true;
     }
+
+    // Both feeds must cover the same nonempty set of players within each game.
+    private static IQueryable<GameCoverage> ProjectCoverage(IQueryable<Game> games) =>
+        games.Select(g => new GameCoverage(g.Id,
+            g.PlayerGameStats.Any()
+            && g.PlayerGameStats.All(s => g.PlayerGameAdvanced.Any(a => a.PlayerId == s.PlayerId))
+            && g.PlayerGameAdvanced.All(a => g.PlayerGameStats.Any(s => s.PlayerId == a.PlayerId))));
 
     private async Task<SeasonCoverageAudit> AuditSeasonCoverageAsync(string seasonLabel, IReadOnlyCollection<string> expectedGameIds,
         CancellationToken ct)
@@ -508,22 +490,8 @@ public class SyncBoxScoresJob
             return new SeasonCoverageAudit(seasonLabel, 0, 0, 0, 0, 0);
 
         var gameIds = expectedGameIds.Distinct().ToList();
-        var gamesInDb = await _db.Games
-            .Where(g => gameIds.Contains(g.Id))
-            .Select(g => g.Id)
-            .ToListAsync(ct);
-
-        var tradCounts = await _db.PlayerGameStats
-            .Where(s => gameIds.Contains(s.GameId))
-            .GroupBy(s => s.GameId)
-            .Select(g => new { GameId = g.Key, Count = g.Select(x => x.PlayerId).Distinct().Count() })
-            .ToDictionaryAsync(x => x.GameId, x => x.Count, ct);
-
-        var advCounts = await _db.PlayerGameAdvanced
-            .Where(a => gameIds.Contains(a.GameId))
-            .GroupBy(a => a.GameId)
-            .Select(g => new { GameId = g.Key, Count = g.Select(x => x.PlayerId).Distinct().Count() })
-            .ToDictionaryAsync(x => x.GameId, x => x.Count, ct);
+        var coverage = await ProjectCoverage(_db.Games.Where(g => gameIds.Contains(g.Id)))
+            .ToDictionaryAsync(g => g.GameId, g => g.IsComplete, ct);
 
         var syncKeys = gameIds.Select(BoxscoreSyncKey).ToList();
         var syncedKeys = await _db.SyncStates
@@ -538,11 +506,7 @@ public class SyncBoxScoresJob
 
         foreach (var gameId in gameIds)
         {
-            var hasGame = gamesInDb.Contains(gameId);
-            tradCounts.TryGetValue(gameId, out var tradCount);
-            advCounts.TryGetValue(gameId, out var advCount);
-
-            var isComplete = hasGame && tradCount > 0 && advCount > 0 && tradCount == advCount;
+            var hasGame = coverage.TryGetValue(gameId, out var isComplete);
             if (isComplete)
                 complete++;
             else if (!hasGame)
@@ -616,5 +580,5 @@ public class SyncBoxScoresJob
 
     private sealed record GameSyncAttempt(bool IsSuccessful, string? FailureReason);
     private sealed record GameSyncResult(bool IsComplete, string Status, string? Detail);
-    private sealed record GameCoverageStatus(bool IsComplete, int TraditionalPlayers, int AdvancedPlayers);
+    private sealed record GameCoverage(string GameId, bool IsComplete);
 }

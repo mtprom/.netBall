@@ -139,6 +139,100 @@ public class WorkerIngestionTests
         Assert.False(await db.SyncStates.AnyAsync(s => s.Key == $"backfill_season_{priorSeasonYear}"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HistoricalBackfill_EqualPlayerCounts_RequiresMatchingIds(bool matchingIds)
+    {
+        using var db = CreateDbContext();
+        const string gameId = "0022200999";
+        const int replacementId = 9999999;
+        var now = DateTime.UtcNow;
+        var priorYear = (now.Month >= 10 ? now.Year : now.Year - 1) - 1;
+        var advanced = CreateAdvancedResponse(gameId);
+        if (!matchingIds)
+        {
+            // The replacement must be a known player so the advanced row can be stored.
+            var away = advanced.BoxScoreAdvanced.AwayTeam;
+            db.Teams.Add(new Team { Id = away.TeamId });
+            db.Players.Add(new Player { Id = replacementId, TeamId = away.TeamId });
+            await db.SaveChangesAsync();
+            away.Players.Single().PersonId = replacementId;
+        }
+
+        var advancedRequests = 0;
+        var client = new ScriptedNbaStatsClient((endpoint, parameters) =>
+        {
+            if (endpoint == "boxscoreadvancedv3")
+            {
+                advancedRequests++;
+                return advanced;
+            }
+            return endpoint switch
+            {
+                "leaguegamefinder" when parameters?["Season"] == SeasonString(priorYear)
+                    => CreateGameFinderResponse(gameId, $"{priorYear}-10-25"),
+                "leaguegamefinder" => CreateEmptyGameFinderResponse(),
+                "boxscoretraditionalv3" => CreateTraditionalResponse(gameId),
+                _ => throw new InvalidOperationException(endpoint),
+            };
+        });
+        var job = new SyncBoxScoresJob(client, db, NullLogger<SyncBoxScoresJob>.Instance);
+        var backfill = new HistoricalBackfillJob(job, db, NullLogger<HistoricalBackfillJob>.Instance,
+            CreateStandingsConfig(priorYear));
+
+        await backfill.RunAsync();
+        var audit = await job.InspectSeasonAsync(priorYear);
+        var states = await db.SyncStates.ToDictionaryAsync(s => s.Key, s => s.Value);
+
+        Assert.Equal(2, await db.PlayerGameStats.CountAsync());
+        Assert.Equal(2, await db.PlayerGameAdvanced.CountAsync());
+        Assert.Equal(matchingIds, states.ContainsKey($"boxscore_{gameId}"));
+        Assert.Equal(matchingIds ? null : "coverage_incomplete", states.GetValueOrDefault($"boxscore_retry_{gameId}"));
+        Assert.Equal(matchingIds, states.ContainsKey($"backfill_season_{priorYear}"));
+        Assert.Equal(matchingIds, audit.IsComplete);
+        Assert.Equal(1, audit.ExpectedGames);
+        Assert.Equal(matchingIds ? 1 : 0, audit.CompleteGames);
+        Assert.Equal(matchingIds ? 0 : 1, audit.IncompleteGames);
+        Assert.Equal(0, audit.MissingGames);
+
+        Assert.Equal(1, advancedRequests);
+        await backfill.RunAsync();
+        Assert.Equal(matchingIds ? 1 : 2, advancedRequests);
+        Assert.Equal(matchingIds, await db.SyncStates.AnyAsync(s => s.Key == $"backfill_season_{priorYear}"));
+    }
+
+    [Fact]
+    public async Task DeskAudit_RejectsExtraAdvancedPlayersAndEmptySetsPerGame()
+    {
+        using var db = CreateDbContext();
+        const string extra = "0022400002";
+        const string empty = "0022400003";
+        var finder = CreateGameFinderResponse("0022400001", "2024-10-22");
+        finder.ResultSets.Single().RowSet.Add([ToJson(extra), ToJson("2024-10-24")]);
+        finder.ResultSets.Single().RowSet.Add([ToJson(empty), ToJson("2024-10-26")]);
+        var client = new ScriptedNbaStatsClient((endpoint, parameters) => endpoint switch
+        {
+            "leaguegamefinder" => finder,
+            "boxscoretraditionalv3" => CreateTraditionalResponse(parameters!["GameID"]),
+            "boxscoreadvancedv3" => CreateAdvancedResponse(parameters!["GameID"]),
+            _ => throw new InvalidOperationException(endpoint),
+        });
+        var job = new SyncBoxScoresJob(client, db, NullLogger<SyncBoxScoresJob>.Instance);
+        Assert.True((await job.RunForSeasonAsync(2024)).IsComplete);
+
+        // Leave all three done markers and the first game's matching players in place.
+        db.PlayerGameStats.RemoveRange(db.PlayerGameStats.Where(s =>
+            s.GameId == empty || (s.GameId == extra && s.PlayerId == 2544)));
+        db.PlayerGameAdvanced.RemoveRange(db.PlayerGameAdvanced.Where(a => a.GameId == empty));
+        await db.SaveChangesAsync();
+
+        var audit = await job.InspectSeasonAsync(2024);
+        Assert.Equal(1, audit.CompleteGames);
+        Assert.Equal(2, audit.IncompleteGames);
+        Assert.Equal(2, audit.OrphanedSyncStates);
+    }
+
     [Fact]
     public async Task SyncStandings_CreatesTeamsWhenDatabaseStartsEmpty()
     {
