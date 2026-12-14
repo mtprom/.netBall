@@ -149,13 +149,152 @@ public class HistoricalStagingTests
         Assert.Equal(HistoricalPointsStatus.IncompleteEvidence, Assert.Single(result.Rejected).HomePoints?.Status);
     }
 
+    [Fact]
+    public void ConfirmedAndAmbiguousIdentitiesReplayFromRetainedEvidence()
+    {
+        const string version = "synthetic-box-v1";
+        const string confirmedId = "0022300001";
+        const string ambiguousId = "0022300002";
+        var confirmed = Game(confirmedId);
+        var ambiguous = Game(ambiguousId) with { SourceRow = "games:2" };
+        var confirmedRows = Rows(confirmedId);
+        confirmedRows[0] = confirmedRows[0] with
+        {
+            TeamId = 901, Player = confirmedRows[0].Player with { PlayerId = 901 }, IdentitySourceVersion = version
+        };
+        var ambiguousRows = Rows(ambiguousId);
+        ambiguousRows[2] = ambiguousRows[2] with
+        {
+            TeamId = 901, Player = ambiguousRows[2].Player with { PlayerId = 903 }, IdentitySourceVersion = version
+        };
+        HistoricalIdentityDecision[] decisions =
+        [
+            new(new(version, confirmed.Scope, HistoricalIdentityKind.Team, 901), 10, "team-crosswalk:1", "Home team confirmed"),
+            new(new(version, confirmed.Scope, HistoricalIdentityKind.Player, 901), 1, "roster:1", "Player confirmed"),
+            new(new(version, confirmed.Scope, HistoricalIdentityKind.Player, 903), null,
+                "roster:3 and roster:4", "Two players share the source alias")
+        ];
+        var staged = Stage([confirmed, ambiguous], [.. confirmedRows, .. ambiguousRows], decisions);
+        var accepted = Assert.Single(staged.Accepted);
+        var rejected = Assert.Single(staged.Rejected);
+        Assert.Equal(confirmedId, accepted.CanonicalGameId);
+        Assert.Equal(ambiguousId, rejected.CanonicalGameId);
+        Assert.Equal(HistoricalStageRejectionReason.IdentityUnresolved, rejected.Reason);
+        Assert.Equal(10, accepted.Appearances[0].TeamId);
+        Assert.Equal(1, accepted.Appearances[0].Player.PlayerId);
+        Assert.Equal(confirmed.Home.ExpectedPlayingPlayerIds, accepted.Game.Home.ExpectedPlayingPlayerIds);
+        var acceptedReplay = Assert.IsType<HistoricalIdentityReplay>(accepted.IdentityReplay);
+        var rejectedReplay = Assert.IsType<HistoricalIdentityReplay>(rejected.IdentityReplay);
+        Assert.Equal(confirmedRows, acceptedReplay.OriginalAppearances.ToArray());
+        Assert.Equal(ambiguousRows, rejected.Appearances.ToArray());
+        Assert.Equal(ambiguousRows, rejectedReplay.OriginalAppearances.ToArray());
+        Assert.Contains(decisions[2], rejectedReplay.Lookups.SelectMany(lookup => lookup.Decisions));
+
+        var replays = new[] { rejectedReplay, acceptedReplay };
+        var rerun = Stage(replays.Select(replay => replay.OriginalGame),
+            replays.SelectMany(replay => replay.OriginalAppearances),
+            replays.SelectMany(replay => replay.Lookups).GroupBy(lookup => lookup.Key)
+                .SelectMany(group => group.First().Decisions));
+        var acceptedAgain = Assert.Single(rerun.Accepted);
+        Assert.Equal(accepted.CanonicalGameId, acceptedAgain.CanonicalGameId);
+        Assert.Equal(accepted.Appearances.ToArray(), acceptedAgain.Appearances.ToArray());
+        var rejectedAgain = Assert.Single(rerun.Rejected);
+        Assert.Equal(rejected.CanonicalGameId, rejectedAgain.CanonicalGameId);
+        Assert.Equal(rejected.Reason, rejectedAgain.Reason);
+        Assert.Equal(rejectedReplay.Lookups.SelectMany(lookup => lookup.Decisions).ToArray(),
+            rejectedAgain.IdentityReplay!.Lookups.SelectMany(lookup => lookup.Decisions).ToArray());
+
+        var date = confirmed.ProviderDate!.Value;
+        var coverage = HistoricalCoverageLedger.Measure(
+            new(confirmed.Scope, new(date, date), HistoricalCoverageField.Points),
+            new("independent-scores-v1", [new(confirmedId, date), new(ambiguousId, date)],
+                [new(confirmedId, 10, 1), new(confirmedId, 10, 2), new(confirmedId, 20, 4),
+                 new(ambiguousId, 10, 1), new(ambiguousId, 10, 2), new(ambiguousId, 20, 4)]),
+            rerun, version);
+        Assert.Null(coverage.ContinuousVerifiedStart);
+        Assert.Equal(ambiguousId, Assert.Single(coverage.MissingGames).CanonicalGameId);
+        Assert.Same(rejectedAgain, Assert.Single(coverage.Quarantines));
+    }
+
+    [Theory]
+    [InlineData("version")]
+    [InlineData("season")]
+    [InlineData("competition")]
+    [InlineData("league")]
+    [InlineData("evidence")]
+    [InlineData("duplicate")]
+    [InlineData("identical")]
+    [InlineData("placeholder")]
+    public void RawGameTeamRequiresOneSupportedDecisionInScope(string mismatch)
+    {
+        const string id = "0022300001";
+        var game = Game(id) with { IdentitySourceVersion = "version-a" };
+        if (mismatch == "placeholder")
+            game = game with { Home = game.Home with { TeamId = 0 } };
+        var homeKey = new HistoricalIdentityKey("version-a", game.Scope, HistoricalIdentityKind.Team, game.Home.TeamId);
+        var away = new HistoricalIdentityDecision(homeKey with { SourceId = 20 }, 20, "crosswalk:2", "Away confirmed");
+        var home = new HistoricalIdentityDecision(homeKey, 10, "crosswalk:1", "Home confirmed");
+        HistoricalIdentityDecision[] decisions = mismatch switch
+        {
+            "version" => [away, home with { Key = homeKey with { SourceVersion = "version-b" } }],
+            "season" => [away, home with { Key = homeKey with { Scope = game.Scope with { SeasonStartYear = 2022 } } }],
+            "competition" => [away, home with { Key = homeKey with { Scope = game.Scope with { Competition = HistoricalCompetition.Playoffs } } }],
+            "league" => [away, home with { Key = homeKey with { Scope = game.Scope with { League = HistoricalGameLeague.Aba } } }],
+            "evidence" => [away, home with { Evidence = "" }],
+            "duplicate" => [away, home, home with { CanonicalId = 99 }],
+            "identical" => [away, home, home],
+            _ => [away, home]
+        };
+        var rejection = Assert.Single(Stage([game], Rows(id), decisions).Rejected);
+        Assert.Equal(HistoricalStageRejectionReason.IdentityUnresolved, rejection.Reason);
+        var replay = Assert.IsType<HistoricalIdentityReplay>(rejection.IdentityReplay);
+        var lookup = Assert.Single(replay.Lookups, lookup => lookup.Key == homeKey);
+        Assert.Equal(mismatch switch
+        {
+            "duplicate" or "identical" => 2,
+            "evidence" or "placeholder" => 1,
+            _ => 0
+        }, lookup.Decisions.Count);
+        var rerun = Stage([replay.OriginalGame], replay.OriginalAppearances,
+            replay.Lookups.SelectMany(lookup => lookup.Decisions));
+        Assert.Empty(rerun.Accepted);
+        Assert.Equal(rejection.Reason, Assert.Single(rerun.Rejected).Reason);
+    }
+
+    [Fact]
+    public void ConfirmedGameTeamMappingsStillRequireCanonicalPlayerReconciliation()
+    {
+        const string id = "0022300001";
+        const string version = "scoreboard-v1";
+        var game = Game(id) with { IdentitySourceVersion = version };
+        game = game with { Home = game.Home with { TeamId = 910 }, Away = game.Away with { TeamId = 920 } };
+        var key = new HistoricalIdentityKey(version, game.Scope, HistoricalIdentityKind.Team, 910);
+        HistoricalIdentityDecision[] decisions =
+        [
+            new(key, 10, "crosswalk:1", "Home confirmed"),
+            new(key with { SourceId = 920 }, 20, "crosswalk:2", "Away confirmed")
+        ];
+        var accepted = Assert.Single(Stage([game], Rows(id), decisions).Accepted);
+        Assert.Equal(10, accepted.Game.Home.TeamId);
+        Assert.Equal(20, accepted.Game.Away.TeamId);
+        Assert.Equal(910, accepted.IdentityReplay!.OriginalGame.Home.TeamId);
+
+        var rows = Rows(id);
+        rows[1] = rows[1] with { Player = rows[1].Player with { PlayerId = 1 } };
+        var rejected = Assert.Single(Stage([game], rows, decisions).Rejected);
+        Assert.Equal(HistoricalStageRejectionReason.DuplicatePlayer, rejected.Reason);
+        Assert.Equal(910, Assert.Single(rejected.Games).Home.TeamId);
+        Assert.NotNull(rejected.IdentityReplay);
+    }
+
     private static HistoricalStageResult Stage(IEnumerable<HistoricalStageGame> games,
-        IEnumerable<HistoricalStageAppearance> rows) => HistoricalStaging.Stage(games, rows,
+        IEnumerable<HistoricalStageAppearance> rows, IEnumerable<HistoricalIdentityDecision>? decisions = null)
+        => HistoricalStaging.Stage(games, rows,
         new Dictionary<int, HistoricalStageWindow>
         {
             [2023] = new(2023, new(new(2023, 10, 1), new(2024, 6, 30))),
             [1946] = new(1946, new(new(1946, 11, 1), new(1947, 4, 30)))
-        });
+        }, decisions);
 
     private static HistoricalStageGame Game(string id, HistoricalCompetition competition = HistoricalCompetition.RegularSeason)
         => new("games:1", id, new(HistoricalGameLeague.BaaNba, competition, 2023),

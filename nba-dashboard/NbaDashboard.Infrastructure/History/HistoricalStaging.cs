@@ -7,29 +7,32 @@ public enum HistoricalCompetition { Unknown, RegularSeason, Playoffs, PlayIn, Ex
 public sealed record HistoricalStageScope(
     HistoricalGameLeague League, HistoricalCompetition Competition, int SeasonStartYear);
 
+// Expected playing IDs are independently supplied canonical identities.
 public sealed record HistoricalStageTeam(int TeamId, int Points, IReadOnlyList<int> ExpectedPlayingPlayerIds);
 
+// A row with an identity source version carries raw IDs that require explicit resolution.
 public sealed record HistoricalStageGame(string SourceRow, string? RawGameId, HistoricalStageScope Scope,
-    DateOnly? ProviderDate, HistoricalStageTeam Home, HistoricalStageTeam Away);
+    DateOnly? ProviderDate, HistoricalStageTeam Home, HistoricalStageTeam Away, string? IdentitySourceVersion = null);
 
 public sealed record HistoricalStageAppearance(string SourceRow, string? RawGameId, HistoricalGameLeague League,
-    int TeamId, HistoricalPlayerAppearance Player);
+    int TeamId, HistoricalPlayerAppearance Player, string? IdentitySourceVersion = null);
 
 public sealed record HistoricalStageWindow(int SeasonStartYear, HistoricalSeasonWindow Dates);
 
 public enum HistoricalStageRejectionReason
 {
     UnsupportedGameId, OrphanAppearance, DuplicateGame, CompetitionMismatch, SeasonRejected,
-    InvalidTeams, AppearanceForUnexpectedTeam, DuplicatePlayer, PointsRejected
+    InvalidTeams, AppearanceForUnexpectedTeam, DuplicatePlayer, PointsRejected, IdentityUnresolved
 }
 
 public sealed record HistoricalStageRejection(HistoricalStageRejectionReason Reason, string? CanonicalGameId,
     IReadOnlyList<HistoricalStageGame> Games, IReadOnlyList<HistoricalStageAppearance> Appearances,
     HistoricalStageWindow? Window = null, HistoricalGameSeasonStatus? SeasonStatus = null,
-    HistoricalPointsReconciliation? HomePoints = null, HistoricalPointsReconciliation? AwayPoints = null);
+    HistoricalPointsReconciliation? HomePoints = null, HistoricalPointsReconciliation? AwayPoints = null,
+    HistoricalIdentityReplay? IdentityReplay = null);
 
 public sealed record HistoricalStagedGame(string CanonicalGameId, HistoricalStageGame Game,
-    IReadOnlyList<HistoricalStageAppearance> Appearances);
+    IReadOnlyList<HistoricalStageAppearance> Appearances, HistoricalIdentityReplay? IdentityReplay = null);
 
 public sealed record HistoricalStageResult(IReadOnlyList<HistoricalStagedGame> Accepted,
     IReadOnlyList<HistoricalStageRejection> Rejected);
@@ -40,8 +43,10 @@ public static class HistoricalStaging
 {
     public static HistoricalStageResult Stage(IEnumerable<HistoricalStageGame> games,
         IEnumerable<HistoricalStageAppearance> appearances,
-        IReadOnlyDictionary<int, HistoricalStageWindow> windowsByStartYear)
+        IReadOnlyDictionary<int, HistoricalStageWindow> windowsByStartYear,
+        IEnumerable<HistoricalIdentityDecision>? identityDecisions = null)
     {
+        var resolver = new HistoricalIdentityResolver(identityDecisions ?? []);
         var accepted = new List<HistoricalStagedGame>();
         var rejected = new List<HistoricalStageRejection>();
         var gamesById = new Dictionary<string, List<HistoricalStageGame>>();
@@ -75,11 +80,26 @@ public static class HistoricalStaging
             }
 
             var game = batch[0];
-            var rejection = Validate(id, game, rows, windowsByStartYear);
+            var validationGame = game;
+            var validationRows = rows;
+            HistoricalIdentityReplay? replay = null;
+            if (game.IdentitySourceVersion is not null || rows.Any(row => row.IdentitySourceVersion is not null))
+            {
+                (validationGame, validationRows, replay, var resolved) = resolver.Resolve(game, rows);
+                if (!resolved)
+                {
+                    windowsByStartYear.TryGetValue(game.Scope.SeasonStartYear, out var window);
+                    rejected.Add(new(HistoricalStageRejectionReason.IdentityUnresolved, id, [game], rows,
+                        window, IdentityReplay: replay));
+                    continue;
+                }
+            }
+
+            var rejection = Validate(id, validationGame, validationRows, windowsByStartYear);
             if (rejection is null)
-                accepted.Add(new(id, game, rows));
+                accepted.Add(new(id, validationGame, validationRows, replay));
             else
-                rejected.Add(rejection);
+                rejected.Add(rejection with { Games = [game], Appearances = rows, IdentityReplay = replay });
         }
 
         foreach (var (id, rows) in appearancesById)
