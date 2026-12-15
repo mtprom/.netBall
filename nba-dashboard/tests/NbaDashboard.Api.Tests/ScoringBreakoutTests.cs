@@ -171,6 +171,11 @@ public class ScoringBreakoutTests
         Assert.Equal(5, lead.Evidence.Context.OpponentHistory.Count);
         Assert.Equal(4, ranked[1].Evidence.Context.OpponentHistory.Count);
         Assert.All(lead.Evidence.Context.OpponentHistory, g => Assert.True(g.Date < lead.Evidence.Featured.Date));
+
+        var selection = ScoringSelection.Select(claims);
+        Assert.Equal(Reserve, selection.Lead!.Evidence.Featured.PlayerId);
+        Assert.Equal(9, Assert.Single(selection.Briefs).Evidence.Featured.PlayerId);
+        Assert.Equal(2, selection.Library.Count);
     }
 
     [Fact]
