@@ -288,6 +288,76 @@ public class ScoringBreakoutTests
         Assert.Equal(400m / 6, Assert.Single(frequent.Briefs).Score.Rarity);
     }
 
+    [Fact]
+    public void SustainedRunCanLeadWithoutANewHigh()
+    {
+        var (stage, expected) = Stage([10, 10, 10, 10, 10, 40, null, 40, 40, 80], 9, false, false, false, 1,
+            [55, 40, 40, 40, 40, 40, 40, 40, 50, 80]);
+        var claims = new[] { 9, Reserve }.SelectMany(player =>
+            HistoricalBreakouts.FindClaims(stage, "boxes:v1", expected, Start, "0022300009", player));
+        var selection = ScoringSelection.Select(claims);
+        var lead = selection.Lead;
+        Assert.NotNull(lead);
+        Assert.Equal("scoring-run:v1:20231201", Assert.Single(lead.Story.Claims).ClaimKey);
+        Assert.Equal("scoring-run-ranking:v1", lead.Version);
+        Assert.Equal(new ScoringScore(100, 100, 4000m / 60, 45, 100, 100), lead.Score);
+        Assert.Equal(50, Assert.Single(selection.Briefs).Evidence.Featured.Points);
+    }
+
+    [Fact]
+    public void RunKeepsIndependentRowsAndSharesOneStoryWithVolumeAndBreakout()
+    {
+        var claims = Claims([0, 10, 10, 10, 20, 20, null, 25, 50, 60], 9);
+        var run = Assert.Single(claims.OfType<VerifiedScoringRun>());
+        Assert.Equal(10m, run.Run.EarlierAverage);
+        Assert.Equal(95m / 3, run.Run.RecentAverage);
+        Assert.Equal(new[] { "box:1", "box:2", "box:3", "box:4", "box:5" },
+            run.Run.Earlier.Select(r => r.SourceRow));
+        Assert.Equal(new[] { "box:6", "box:8", "box:9" }, run.Run.Recent.Select(r => r.SourceRow));
+        Assert.Equal("box:7", Assert.Single(run.Window.DidNotPlay).SourceRow);
+        Assert.Same(run.Coverage, Assert.Single(claims.OfType<VerifiedScoringVolume>()).Coverage);
+        Assert.Equal(Start, run.Coverage.ContinuousVerifiedStart);
+        Assert.Equal(Start.AddDays(8), run.Coverage.Scope.Interval.LastDate);
+        var ranked = Assert.Single(ScoringRanking.Rank(claims.Reverse()));
+        Assert.Equal(3, ranked.Story.Claims.Count);
+        Assert.IsType<VerifiedScoringBreakout>(ranked.Evidence);
+        Assert.Equal(claims.Max(c => Assert.Single(ScoringRanking.Rank(new[] { c })).Score.Total),
+            ranked.Score.Total);
+    }
+
+    [Fact]
+    public void GroupedRunCanOutscoreItsSingleGame()
+    {
+        var claims = Claims([10, 10, 10, 10, 10, 40, 40, 41], 8);
+        Assert.Equal(2, claims.Count);
+        var ranked = Assert.Single(ScoringRanking.Rank(claims));
+        Assert.IsType<VerifiedScoringRun>(ranked.Evidence);
+        Assert.Equal(ranked.Evidence, Assert.Single(ScoringRanking.Rank(claims.Reverse())).Evidence);
+    }
+
+    [Fact]
+    public void RunRequiresThreeQualifyingAppearancesAndFiveEarlierOnes()
+    {
+        Assert.Empty(Claims([10, 10, 10, 10, null, 40, 40, 40], 8));
+        Assert.Empty(Claims([10, 10, 10, 10, 10, 40, 40, null], 8));
+        Assert.Empty(Claims([10, 10, 10, 10, 10, 40, 19, 40], 8));
+        Assert.Empty(Claims([11, 11, 11, 11, 11, 40, 20, 40], 8));
+        Assert.Empty(Claims([5, 5, 5, 5, 5, 40, 19, 40], 8));
+        Assert.IsType<VerifiedScoringBreakout>(Assert.Single(Claims([10, 10, 10, 10, 10, 10, 10, 49], 8)));
+    }
+
+    [Fact]
+    public void RunRejectsMissingCoverageAndAmbiguousWindowBoundary()
+    {
+        int?[] scores = [10, 10, 10, 10, 10, 10, 40, 40, 40];
+        var (stage, expected) = Stage(scores, 9, true, false, false, 1);
+        Assert.Empty(HistoricalBreakouts.FindClaims(stage, "boxes:v1", expected, Start, "0022300009", Reserve));
+        Assert.Empty(Claims(scores, 9, inventory: true));
+        var rows = scores.Select((points, i) => new ScoringRow($"g{i}", Start.AddDays(i == 6 ? 5 : i),
+            10, Reserve, points, $"box:{i}"));
+        Assert.Null(ScoringWindow.Measure(rows, "g8")!.Run());
+    }
+
     private static VerifiedScoringBreakout? Discover(int?[] scores, int featured,
         bool omitFirst = false, bool inventory = false, bool sameDay = false,
         int firstDay = 1, int player = Reserve)

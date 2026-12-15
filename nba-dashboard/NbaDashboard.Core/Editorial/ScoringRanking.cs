@@ -30,8 +30,15 @@ public static class ScoringRanking
 
     private static RankedScoringStory Score(ScoringStory<IScoringClaim> story)
     {
-        // Use the largest verified sample. Group already orders equal samples by claim key.
-        var evidence = story.Claims.MaxBy(c => c.Window.Baseline.Count)!;
+        // Compare the run and single game on the widest evidence. Keep only the
+        // stronger score, breaking ties by the group's stable claim order.
+        var widest = story.Claims.Max(c => c.Window.Baseline.Count);
+        return story.Claims.Where(c => c.Window.Baseline.Count == widest)
+            .Select(c => ScoreClaim(story, c)).MaxBy(candidate => candidate.Score.Total)!;
+    }
+
+    private static RankedScoringStory ScoreClaim(ScoringStory<IScoringClaim> story, IScoringClaim evidence)
+    {
         var window = evidence.Window;
         var points = window.Featured.Points!.Value;
         var game = evidence.Context.Result;
@@ -41,6 +48,8 @@ public static class ScoringRanking
         var strength = history.Count == 0 ? 0m : 10m * history.Count(g => g.Won) / history.Count - 5m;
         var margin = Math.Abs(game.Points - game.OpponentPoints);
         var significance = 40m + 2m * Math.Max(0, 20 - margin) + (game.Won ? 10 : 0) + strength;
+        if (evidence.Run is { } run)
+            return new("scoring-run-ranking:v1", story, evidence, ScoreRun(run, significance));
         if (window.QualifiesForDrop)
             return new("scoring-drop-ranking:v1", story, evidence, ScoreDrop(window, points, significance));
 
@@ -57,6 +66,21 @@ public static class ScoringRanking
 
         return new("scoring-ranking:v1", story, evidence,
             new(rarity, departure, magnitude, significance, record, narrative));
+    }
+
+    private static ScoringScore ScoreRun(ScoringRun run, decimal significance)
+    {
+        // How rarely did the player reach even the lowest score of the run?
+        var floor = run.Recent.Min(row => row.Points!.Value);
+        var rarity = 100m * run.Earlier.Count(row => row.Points < floor) / run.Earlier.Count;
+        var average = run.RecentAverage;
+        var departure = Math.Min(100m, (average - run.EarlierAverage) * 100m / 30);
+        var magnitude = Math.Min(100m, average * 100m / 60);
+        var priorHigh = run.Earlier.Max(row => row.Points!.Value);
+        var records = 100m * run.Recent.Count(row => row.Points > priorHigh) / run.Recent.Count;
+        // A consistent run gives a clearer comparison than a spike above the floor.
+        var narrative = 100m * floor / average;
+        return new(rarity, departure, magnitude, significance, records, narrative);
     }
 
     private static ScoringScore ScoreDrop(ScoringWindow window, int points, decimal significance)

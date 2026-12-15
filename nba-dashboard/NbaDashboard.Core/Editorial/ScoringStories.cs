@@ -5,6 +5,7 @@ public interface IScoringClaim
     ScoringRow Featured { get; }
     ScoringWindow Window { get; }
     ScoringContext Context { get; }
+    ScoringRun? Run => null;
     string ClaimKey { get; }
 }
 

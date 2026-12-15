@@ -31,6 +31,21 @@ public record ScoringWindow(ScoringRow Featured, IReadOnlyList<ScoringRow> Basel
     public bool QualifiesForDrop => Featured.Points is int points &&
         PregameAverage - points >= 15 && points * 2m <= PregameAverage && PregameMedian - points >= 10;
 
+    public ScoringRun? Run()
+    {
+        const int length = 3;
+        var split = Baseline.Count - (length - 1);
+        if (split < MinimumAppearances || Baseline[split - 1].Date == Baseline[split].Date)
+            return null;
+
+        var earlier = Baseline.Take(split).ToArray();
+        var recent = Baseline.Skip(split).Append(Featured).ToArray();
+        var average = earlier.Average(row => (decimal)row.Points!.Value);
+        // Each appearance must clear both floors. A single spike cannot carry the run.
+        return recent.All(row => row.Points >= 20 && row.Points >= average + 10)
+            ? new(Array.AsReadOnly(earlier), Array.AsReadOnly(recent)) : null;
+    }
+
     // Caller supplies one player's complete competition window through the featured date.
     public static ScoringWindow? Measure(IEnumerable<ScoringRow> verifiedRows, string featuredGameId)
     {
@@ -62,4 +77,10 @@ public sealed record ScoringBreakout(ScoringRow Featured, IReadOnlyList<ScoringR
 
     public static ScoringBreakout? Compare(IEnumerable<ScoringRow> verifiedRows, string featuredGameId) =>
         ScoringWindow.Measure(verifiedRows, featuredGameId)?.Breakout();
+}
+
+public sealed record ScoringRun(IReadOnlyList<ScoringRow> Earlier, IReadOnlyList<ScoringRow> Recent)
+{
+    public decimal EarlierAverage => Earlier.Average(row => (decimal)row.Points!.Value);
+    public decimal RecentAverage => Recent.Average(row => (decimal)row.Points!.Value);
 }
