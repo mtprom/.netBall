@@ -1,0 +1,125 @@
+using System.Text.Json;
+using NbaDashboard.Core.Editorial;
+using NbaDashboard.Infrastructure.History;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace NbaDashboard.Api.Tests;
+
+public class ScoringReplayTests(ITestOutputHelper output)
+{
+    private static readonly DateOnly Start = new(2023, 12, 1);
+    private static readonly HistoricalStageScope Season =
+        new(HistoricalGameLeague.BaaNba, HistoricalCompetition.RegularSeason, 2023);
+
+    [Fact]
+    public void ExplainEveryCandidateAcrossTwoGames()
+    {
+        var replay = Replay();
+        Assert.Equal(new[] { "0022300015", "0022300016" }, replay.GameIds);
+        Assert.Equal(Start, replay.Coverage.ContinuousVerifiedStart);
+        var decisions = replay.Selection.Decisions;
+        Assert.Equal(4, decisions.Count);
+        var reserve = decisions.Single(d => d.Candidate.Evidence.Featured.PlayerId == 1);
+        var routine = decisions.Single(d => d.Candidate.Evidence.Featured.PlayerId == 2);
+        Assert.True(reserve.Rank < routine.Rank);
+        Assert.Equal(6m, reserve.Candidate.Evidence.Window.PregameAverage);
+        Assert.Equal(17, reserve.Candidate.Evidence.Window.PriorHigh);
+        Assert.Equal(StoryPlacement.BelowPublicationThreshold, routine.Placement);
+        Assert.Equal(LeadDecision.BelowLeadThreshold, routine.LeadReason);
+        var winner = decisions[0];
+        Assert.Equal(LeadDecision.HighestQualifyingScore, winner.LeadReason);
+        Assert.Equal(StoryPlacement.Lead, winner.Placement);
+        var run = decisions.Single(d => d.Candidate.Evidence.Featured.PlayerId == 3);
+        Assert.Equal(3, run.Candidate.Story.Claims.Count);
+        Assert.Contains(run.Candidate.Story.Claims, c => c.Run?.Recent.Count == 3);
+        var drop = decisions.Single(d => d.Candidate.Evidence.Featured.PlayerId == 4);
+        Assert.IsType<VerifiedScoringDrop>(drop.Candidate.Evidence);
+        Assert.Equal(0, drop.Candidate.Evidence.Featured.Points);
+        Assert.All(decisions, d =>
+        {
+            Assert.Equal(7, d.Candidate.Evidence.Window.Baseline.Count);
+            Assert.Equal(7, d.Candidate.Evidence.Context.OpponentHistory.Count);
+        });
+
+        var report = replay.Explain();
+        using var document = JsonDocument.Parse(report);
+        var entries = document.RootElement.GetProperty("Decisions");
+        Assert.Equal(decisions.Count, entries.GetArrayLength());
+        foreach (var decision in decisions)
+        {
+            var entry = entries[decision.Rank - 1];
+            var candidate = decision.Candidate;
+            Assert.Equal(candidate.Story.Claims.Count, entry.GetProperty("Claims").GetArrayLength());
+            Assert.Equal(candidate.Evidence.ClaimKey, entry.GetProperty("ScoredClaim").GetString());
+            Assert.Equal(candidate.Score, entry.GetProperty("Score").Deserialize<ScoringScore>());
+            Assert.Equal(decision.LeadReason.ToString(), entry.GetProperty("LeadReason").GetString());
+            Assert.Equal(decision.Placement.ToString(), entry.GetProperty("Placement").GetString());
+            Assert.Equal(candidate.Evidence.Window.Baseline,
+                entry.GetProperty("Window").GetProperty("Baseline").Deserialize<ScoringRow[]>());
+        }
+        output.WriteLine(report);
+        Assert.Equal(report, Replay(reverse: true, future: 99).Explain());
+    }
+
+    [Fact]
+    public void MissingGameBlocksWholeSlateAndQuietDateRetainsCoverage()
+    {
+        var incomplete = Replay(omit: 16);
+        Assert.Single(incomplete.Coverage.MissingGames);
+        Assert.Empty(incomplete.Selection.Decisions);
+        var quiet = Replay(day: 10);
+        Assert.Equal(Start, quiet.Coverage.ContinuousVerifiedStart);
+        Assert.Empty(quiet.GameIds);
+        Assert.Empty(quiet.Selection.Decisions);
+    }
+
+    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8)
+    {
+        var games = new List<HistoricalStageGame>();
+        var rows = new List<HistoricalStageAppearance>();
+        var schedule = new List<HistoricalExpectedGame>();
+        var roster = new List<HistoricalAppearanceKey>();
+        int[][] points = [
+            [17, 0, 4, 5, 4, 6, 6, 39, future],
+            [55, 50, 50, 50, 50, 50, 50, 50, 40],
+            [10, 10, 10, 10, 10, 40, 40, 51, 70],
+            [30, 30, 30, 30, 30, 30, 30, 0, 10]
+        ];
+        for (int i = 0; i < 9; i++)
+        for (int home = 1; home <= 3; home += 2)
+        {
+            int number = 2 * i + (home + 1) / 2;
+            var id = $"00223{number:D5}";
+            var date = Start.AddDays(i);
+            if (i < day) schedule.Add(new(id, date));
+            var game = new HistoricalStageGame($"game:{id}", id, Season, date, Team(home, 22), Team(home + 1, 20));
+            if (number != omit) games.Add(game);
+
+            HistoricalStageTeam Team(int team, int extra)
+            {
+                int score = points[team - 1][i];
+                foreach (var (player, value) in new[] { (team, score), (team + 10, extra) })
+                {
+                    if (i < day) roster.Add(new(id, team, player));
+                    if (number != omit)
+                        rows.Add(new($"box:{id}:{player}", id, Season.League, team, new(player,
+                            new HistoricalAppearance.Played(HistoricalField<int>.Recorded(value), default, default))));
+                }
+                return new(team, score + extra, [team, team + 10]);
+            }
+        }
+        if (reverse)
+        {
+            games.Reverse();
+            rows.Reverse();
+            schedule.Reverse();
+            roster.Reverse();
+        }
+        var staged = HistoricalStaging.Stage(games, rows,
+            new Dictionary<int, HistoricalStageWindow> { [2023] = new(2023, new(Start, Start.AddDays(30))) });
+        Assert.Empty(staged.Rejected);
+        return HistoricalBreakouts.Replay(staged, "boxes:v1", new("schedule:v1", schedule, roster),
+            Season, Start, Start.AddDays(day - 1));
+    }
+}

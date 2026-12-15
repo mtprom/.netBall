@@ -42,6 +42,28 @@ public sealed record VerifiedScoringRun(ScoringWindow Window, ScoringRun Run,
 
 public static class HistoricalBreakouts
 {
+    // One independently enumerated competition interval, ending on the selected provider date.
+    public static ScoringReplay Replay(HistoricalStageResult staged, string stagedSourceVersion,
+        HistoricalCoverageExpectations expected, HistoricalStageScope season, DateOnly firstDate, DateOnly date)
+    {
+        var coverage = HistoricalCoverageLedger.Measure(
+            new(season, new(firstDate, date), HistoricalCoverageField.Points), expected, staged, stagedSourceVersion);
+        var slate = staged.Accepted.Where(g => g.Game.Scope == season && g.Game.ProviderDate == date)
+            .OrderBy(g => g.CanonicalGameId, StringComparer.Ordinal).ToArray();
+        var ids = Array.AsReadOnly(slate.Select(g => g.CanonicalGameId).ToArray());
+        if (coverage.ContinuousVerifiedStart != firstDate || slate.Length == 0)
+            return new(coverage, ids, ScoringSelection.Select([]));
+
+        var players = slate.SelectMany(g => g.Appearances).Select(a => a.Player.PlayerId).ToHashSet();
+        var rows = Rows(staged, coverage, players.Contains).ToLookup(row => row.PlayerId);
+        var claims = from game in slate
+                     from appearance in game.Appearances
+                     where appearance.Player.Appearance is HistoricalAppearance.Played
+                     from claim in Discover(staged, game, coverage, rows[appearance.Player.PlayerId])
+                     select claim;
+        return new(coverage, ids, ScoringSelection.Select(claims));
+    }
+
     // Expectations enumerate the independent schedule and playing rosters from
     // firstDate through the featured provider date. No career scope is implied.
     public static VerifiedScoringBreakout? Find(HistoricalStageResult staged, string stagedSourceVersion,
@@ -60,14 +82,27 @@ public static class HistoricalBreakouts
             new(season, new(firstDate, date), HistoricalCoverageField.Points), expected, staged, stagedSourceVersion);
         if (coverage.ContinuousVerifiedStart != firstDate) return [];
 
-        var rows = from game in staged.Accepted
-                   where game.Game.Scope == season && game.Game.ProviderDate >= firstDate &&
-                         game.Game.ProviderDate <= date
-                   from row in game.Appearances
-                   where row.Player.PlayerId == playerId
-                   select new ScoringRow(game.CanonicalGameId, game.Game.ProviderDate!.Value, row.TeamId,
-                       playerId, (row.Player.Appearance as HistoricalAppearance.Played)?.Points.Value, row.SourceRow);
-        var window = ScoringWindow.Measure(rows, featuredGameId);
+        return Discover(staged, featured, coverage, Rows(staged, coverage, id => id == playerId));
+    }
+
+    private static IEnumerable<ScoringRow> Rows(HistoricalStageResult staged, HistoricalCoverageEntry coverage,
+        Func<int, bool> include) =>
+        from game in staged.Accepted
+        where game.Game.Scope == coverage.Scope.Season &&
+              game.Game.ProviderDate >= coverage.Scope.Interval.FirstDate &&
+              game.Game.ProviderDate <= coverage.Scope.Interval.LastDate
+        from row in game.Appearances
+        where include(row.Player.PlayerId)
+        select new ScoringRow(game.CanonicalGameId, game.Game.ProviderDate!.Value, row.TeamId,
+            row.Player.PlayerId, (row.Player.Appearance as HistoricalAppearance.Played)?.Points.Value, row.SourceRow);
+
+    private static IReadOnlyList<IScoringClaim> Discover(HistoricalStageResult staged, HistoricalStagedGame featured,
+        HistoricalCoverageEntry coverage, IEnumerable<ScoringRow> rows)
+    {
+        var season = coverage.Scope.Season;
+        var firstDate = coverage.Scope.Interval.FirstDate;
+        var date = coverage.Scope.Interval.LastDate;
+        var window = ScoringWindow.Measure(rows, featured.CanonicalGameId);
         if (window is null) return [];
 
         var breakout = window.Breakout();
