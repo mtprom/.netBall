@@ -145,6 +145,74 @@ public class ScoringBreakoutTests
         Assert.Empty(Claims([55, 40, 40, 40, 40, 50, 60], 6, sameDay: true));
     }
 
+    [Fact]
+    public void ReserveOnLosingSideOutranksRoutineFiftyInSameGame()
+    {
+        var (stage, expected) = Stage([17, 0, 4, 5, 4, 39, 60], 6, false, false, false, 1,
+            [55, 40, 40, 40, 40, 50, 60]);
+        var claims = new[] { 9, Reserve }.SelectMany(player =>
+            HistoricalBreakouts.FindClaims(stage, "boxes:v1", expected, Start, "0022300006", player));
+
+        var ranked = ScoringRanking.Rank(claims);
+        Assert.Equal(2, ranked.Count);
+        var lead = ranked[0];
+        Assert.Equal("scoring-ranking:v1", lead.Version);
+        Assert.Equal(Reserve, lead.Evidence.Featured.PlayerId);
+        Assert.Equal(6m, lead.Evidence.Window.PregameAverage);
+        Assert.Equal(17, lead.Evidence.Window.PriorHigh);
+        Assert.Equal(39, lead.Evidence.Featured.Points);
+        Assert.Equal(50, ranked[1].Evidence.Featured.Points);
+        Assert.Equal(43m, ranked[1].Evidence.Window.PregameAverage);
+        Assert.Equal(new ScoringScore(100, 100, 65, 45, 100, 100), lead.Score);
+        Assert.Equal(86.5m, lead.Score.Total);
+        Assert.Equal(45m, ranked[1].Score.Significance);
+        Assert.True(lead.Score.Total > ranked[1].Score.Total);
+        Assert.Equal("game:6", lead.Evidence.Context.Result.SourceRow);
+        Assert.Equal(5, lead.Evidence.Context.OpponentHistory.Count);
+        Assert.Equal(4, ranked[1].Evidence.Context.OpponentHistory.Count);
+        Assert.All(lead.Evidence.Context.OpponentHistory, g => Assert.True(g.Date < lead.Evidence.Featured.Date));
+    }
+
+    [Fact]
+    public void UsesTeamShareAndNeutralStrengthForAnUnseenOpponent()
+    {
+        var (stage, expected) = Stage([17, 0, 4, 5, 4, 39], 6, false, false, false, 1,
+            featuredTeammate: 61, featuredOpponent: 30);
+        var claims = HistoricalBreakouts.FindClaims(stage, "boxes:v1", expected, Start, "0022300006", Reserve);
+        var story = Assert.Single(ScoringRanking.Rank(claims));
+        Assert.Empty(story.Evidence.Context.OpponentHistory);
+        Assert.Equal(78m, story.Score.Narrative);
+        Assert.Equal(50m, story.Score.Significance);
+    }
+
+    [Fact]
+    public void ScoresTheWidestWindowOnceKeepingAllClaims()
+    {
+        int?[] scores = [17, 0, 4, 5, 4, 6, 58];
+        var claims = Claims(scores, 7);
+        var shorter = Discover(scores, 7, firstDay: 2)!;
+        var combined = Assert.Single(ScoringRanking.Rank(claims.Reverse().Prepend(shorter)));
+        Assert.Equal(3, combined.Story.Claims.Count);
+        Assert.Same(claims[0], combined.Evidence);
+        Assert.Equal(Assert.Single(ScoringRanking.Rank(claims.Take(1))).Score, combined.Score);
+    }
+
+    [Fact]
+    public void ExactTiesPreferMoreAppearancesThenOrdinalId()
+    {
+        var first = Claims([50, 50, 50, 50, 50, 50], 6);
+        var second = Claims([50, 50, 50, 50, 50, 50, 50], 7);
+        var third = Claims([50, 50, 50, 50, 50, 50, null, 50], 8);
+        var input = third.Concat(first).Concat(second);
+        foreach (var claims in new[] { input, input.Reverse() })
+        {
+            var ranked = ScoringRanking.Rank(claims);
+            Assert.Single(ranked.Select(r => r.Score.Total).Distinct());
+            Assert.Equal(new[] { "0022300007", "0022300008", "0022300006" },
+                ranked.Select(r => r.Evidence.Featured.GameId));
+        }
+    }
+
     private static VerifiedScoringBreakout? Discover(int?[] scores, int featured,
         bool omitFirst = false, bool inventory = false, bool sameDay = false,
         int firstDay = 1, int player = Reserve)
@@ -163,7 +231,8 @@ public class ScoringBreakoutTests
     }
 
     private static (HistoricalStageResult, HistoricalCoverageExpectations) Stage(
-        int?[] scores, int featured, bool omitFirst, bool inventory, bool sameDay, int firstDay)
+        int?[] scores, int featured, bool omitFirst, bool inventory, bool sameDay, int firstDay, int[]? opponent = null,
+        int featuredTeammate = 10, int featuredOpponent = 20)
     {
         var games = new List<HistoricalStageGame>();
         var rows = new List<HistoricalStageAppearance>();
@@ -176,23 +245,25 @@ public class ScoringBreakoutTests
             var date = Start.AddDays(day - 1);
             int team = i == 1 ? 10 : 11;
             var points = scores[i - 1];
-            int awayPoints = points ?? 10;
+            int teammate = i == featured ? featuredTeammate : 10;
+            int away = i == featured ? featuredOpponent : 20;
+            int awayPoints = opponent?[i - 1] ?? points ?? 10;
             if (day >= firstDay && day <= featured)
             {
                 schedule.Add(new(id, date));
                 roster.Add(new(id, team, 8));
-                roster.Add(new(id, 20, 9));
-                roster.Add(new(id, 20, 12));
+                roster.Add(new(id, away, 9));
+                roster.Add(new(id, away, 12));
                 if (points.HasValue) roster.Add(new(id, team, Reserve));
             }
             if (omitFirst && i == 1) continue;
             games.Add(new($"game:{i}", id, Season, date,
-                new(team, 10 + (points ?? 0), points.HasValue ? [Reserve, 8] : [8]), new(20, awayPoints + 20, [9, 12])));
+                new(team, teammate + (points ?? 0), points.HasValue ? [Reserve, 8] : [8]), new(away, awayPoints + 20, [9, 12])));
             rows.Add(new($"box:{i}", id, Season.League, team,
                 new(Reserve, points is int p ? Played(p) : new HistoricalAppearance.DidNotPlay())));
-            rows.Add(new($"other:{i}", id, Season.League, team, new(8, Played(10))));
-            rows.Add(new($"away:{i}", id, Season.League, 20, new(9, Played(awayPoints))));
-            rows.Add(new($"away-other:{i}", id, Season.League, 20, new(12, Played(20))));
+            rows.Add(new($"other:{i}", id, Season.League, team, new(8, Played(teammate))));
+            rows.Add(new($"away:{i}", id, Season.League, away, new(9, Played(awayPoints))));
+            rows.Add(new($"away-other:{i}", id, Season.League, away, new(12, Played(20))));
         }
 
         var staged = HistoricalStaging.Stage(games.AsEnumerable().Reverse(), rows,

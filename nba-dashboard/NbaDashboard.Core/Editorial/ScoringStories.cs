@@ -3,6 +3,8 @@ namespace NbaDashboard.Core.Editorial;
 public interface IScoringClaim
 {
     ScoringRow Featured { get; }
+    ScoringWindow Window { get; }
+    ScoringContext Context { get; }
     string ClaimKey { get; }
 }
 
