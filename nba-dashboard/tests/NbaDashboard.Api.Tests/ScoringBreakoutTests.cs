@@ -146,6 +146,60 @@ public class ScoringBreakoutTests
     }
 
     [Fact]
+    public void RecordedZeroCanLeadAheadOfAFiftyWithPregameProof()
+    {
+        var (stage, expected) = Stage([30, 28, null, 30, 32, 30, 0, 80], 7, false, false, false, 1,
+            [55, 40, 40, 40, 40, 40, 50, 80]);
+        var claims = new[] { 9, Reserve }.SelectMany(player =>
+            HistoricalBreakouts.FindClaims(stage, "boxes:v1", expected, Start, "0022300007", player));
+        var selection = ScoringSelection.Select(claims);
+        var lead = selection.Lead;
+        Assert.NotNull(lead);
+        Assert.Equal("scoring-drop:v1:20231201", lead.Evidence.ClaimKey);
+        var drop = Assert.IsType<VerifiedScoringDrop>(lead.Evidence);
+        Assert.Equal(Start, drop.Coverage.ContinuousVerifiedStart);
+        Assert.Equal(Start.AddDays(6), drop.Coverage.Scope.Interval.LastDate);
+        Assert.Equal("scoring-drop-ranking:v1", lead.Version);
+        Assert.Equal(new ScoringScore(100, 100, 100, 45, 100, 100), lead.Score);
+        Assert.Equal(0, lead.Evidence.Featured.Points);
+        Assert.Equal("box:7", lead.Evidence.Featured.SourceRow);
+        Assert.Equal(30m, lead.Evidence.Window.PregameAverage);
+        Assert.Equal(5, lead.Evidence.Window.Baseline.Count);
+        Assert.Equal("box:3", Assert.Single(lead.Evidence.Window.DidNotPlay).SourceRow);
+        Assert.Equal(50, Assert.Single(selection.Briefs).Evidence.Featured.Points);
+    }
+
+    [Fact]
+    public void DropRequiresVerifiedPlayAndFivePriorAppearances()
+    {
+        Assert.Empty(Claims([30, 30, 30, 30, 30, null], 6));
+        Assert.Empty(Claims([30, 30, 30, 30, null, 0], 6));
+        Assert.Empty(Claims([30, 30, 30, 30, 30, 0], 6, inventory: true));
+        var (stage, expected) = Stage([30, 30, 30, 30, 30, 30, 0], 7, true, false, false, 1);
+        Assert.Empty(HistoricalBreakouts.FindClaims(stage, "boxes:v1", expected, Start, "0022300007", Reserve));
+    }
+
+    [Fact]
+    public void DropRequiresBothAbsoluteAndRelativeDeclinesBelowTypicalProduction()
+    {
+        Assert.Empty(Claims([30, 30, 30, 30, 30, 27], 6));
+        Assert.Empty(Claims([20, 20, 20, 20, 20, 6], 6));
+        Assert.Empty(Claims([40, 40, 40, 40, 40, 21], 6));
+        Assert.Empty(Claims([80, 5, 5, 5, 5, 5], 6));
+        var claim = Assert.Single(Claims([30, 30, 30, 30, 30, 15], 6));
+        Assert.Equal("scoring-drop:v1:20231201", claim.ClaimKey);
+    }
+
+    [Fact]
+    public void DropRequiresAtLeastTenPointsBelowTheMedianEvenWithAnOutlier()
+    {
+        Assert.Empty(Claims([80, 1, 1, 1, 1, 0], 6));
+        Assert.Empty(Claims([45, 9, 9, 9, 9, 0], 6));
+        var drop = Assert.IsType<VerifiedScoringDrop>(Assert.Single(Claims([45, 10, 10, 10, 10, 0], 6)));
+        Assert.Equal(10m, drop.Window.PregameMedian);
+    }
+
+    [Fact]
     public void ReserveOnLosingSideOutranksRoutineFiftyInSameGame()
     {
         var (stage, expected) = Stage([17, 0, 4, 5, 4, 39, 60], 6, false, false, false, 1,
@@ -216,6 +270,22 @@ public class ScoringBreakoutTests
             Assert.Equal(new[] { "0022300007", "0022300008", "0022300006" },
                 ranked.Select(r => r.Evidence.Featured.GameId));
         }
+    }
+
+    [Fact]
+    public void RepeatedLowRetainsPriorZerosAndLosesRarityCredit()
+    {
+        var claims = Claims([0, 16, 22, 28, 30, 30, 0], 7);
+        var selection = ScoringSelection.Select(claims);
+        var lead = selection.Lead;
+        Assert.NotNull(lead);
+        Assert.Equal(21m, lead.Evidence.Window.PregameAverage);
+        Assert.Equal(25m, lead.Evidence.Window.PregameMedian);
+        Assert.Equal(new ScoringScore(500m / 6, 70, 2500m / 30, 65, 50, 100), lead.Score);
+
+        var frequent = ScoringSelection.Select(Claims([0, 0, 22, 28, 30, 30, 0], 7));
+        Assert.Null(frequent.Lead);
+        Assert.Equal(400m / 6, Assert.Single(frequent.Briefs).Score.Rarity);
     }
 
     private static VerifiedScoringBreakout? Discover(int?[] scores, int featured,

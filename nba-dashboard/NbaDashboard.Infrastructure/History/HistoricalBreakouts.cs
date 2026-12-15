@@ -22,6 +22,16 @@ public sealed record VerifiedScoringVolume(ScoringWindow Fact, HistoricalCoverag
         $"scoring-volume:v1:{Coverage.Scope.Interval.FirstDate:yyyyMMdd}");
 }
 
+public sealed record VerifiedScoringDrop(ScoringWindow Fact, HistoricalCoverageEntry Coverage,
+    ScoringContext Context)
+    : IScoringClaim
+{
+    public ScoringWindow Window => Fact;
+    public ScoringRow Featured => Fact.Featured;
+    public string ClaimKey => FormattableString.Invariant(
+        $"scoring-drop:v1:{Coverage.Scope.Interval.FirstDate:yyyyMMdd}");
+}
+
 public static class HistoricalBreakouts
 {
     // Expectations enumerate the independent schedule and playing rosters from
@@ -53,7 +63,8 @@ public static class HistoricalBreakouts
         if (window is null) return [];
 
         var breakout = window.Breakout();
-        if (breakout is null && !window.QualifiesForVolume) return [];
+        var drop = window.QualifiesForDrop;
+        if (breakout is null && !window.QualifiesForVolume && !drop) return [];
 
         var result = ResultFor(featured, window.Featured.TeamId);
         var opponent = result.OpponentId;
@@ -69,6 +80,8 @@ public static class HistoricalBreakouts
             claims.Add(new VerifiedScoringBreakout(breakout, coverage, context));
         if (window.QualifiesForVolume)
             claims.Add(new VerifiedScoringVolume(window, coverage, context));
+        if (drop)
+            claims.Add(new VerifiedScoringDrop(window, coverage, context));
         return claims.AsReadOnly();
     }
 

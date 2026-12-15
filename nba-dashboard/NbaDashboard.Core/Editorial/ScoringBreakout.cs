@@ -17,6 +17,20 @@ public record ScoringWindow(ScoringRow Featured, IReadOnlyList<ScoringRow> Basel
 
     public bool QualifiesForVolume => Featured.Points >= 50;
 
+    public decimal PregameMedian
+    {
+        get
+        {
+            var points = Baseline.Select(row => (decimal)row.Points!.Value).Order().ToArray();
+            return (points[(points.Length - 1) / 2] + points[points.Length / 2]) / 2;
+        }
+    }
+
+    // Require a substantial gap in both points and proportion. A single outlier
+    // can raise the mean without changing the player's typical score.
+    public bool QualifiesForDrop => Featured.Points is int points &&
+        PregameAverage - points >= 15 && points * 2m <= PregameAverage && PregameMedian - points >= 10;
+
     // Caller supplies one player's complete competition window through the featured date.
     public static ScoringWindow? Measure(IEnumerable<ScoringRow> verifiedRows, string featuredGameId)
     {
