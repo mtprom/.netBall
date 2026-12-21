@@ -434,6 +434,63 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Equal(normSquared / (1 + Math.Exp(margin)), 0.1 * margin, 9);
     }
 
+    [Fact]
+    public void ReviewShowsFittedWeightsHeldOutAgreementAndOnlyChangedLeads()
+    {
+        var replay = Replay();
+        var original = replay.Explain();
+        var later = Replay(day: 9);
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var drop = replay.TrainerStory("scoring:0022300016:4");
+        var star = later.TrainerStory("scoring:0022300017:1");
+        var run = later.TrainerStory("scoring:0022300018:3");
+        var session = new ScoringTrialSession(id => $"Player {id}", new Draws(0, 0));
+        var examples = ScoringExample.Prepare([
+            session.Next(new(reserve, drop)).Decide(TrialChoice.Left, "control", "v1", DateTimeOffset.UnixEpoch),
+            session.Next(new(star, run)).Decide(TrialChoice.Right, "control", "v1", DateTimeOffset.UnixEpoch)
+        ], [reserve, drop, star, run], Start.AddDays(8));
+
+        var review = ScoringReview.Prepare(examples, [replay, Replay(day: 10)]);
+        output.WriteLine(JsonSerializer.Serialize(review, new JsonSerializerOptions { WriteIndented = true }));
+        Assert.Equal(1, review.TrainingCount);
+        Assert.Equal(1, review.EvaluationCount);
+        Assert.Equal(ScoringCandidate.Fit(examples), review.ProposedWeights);
+        Assert.Contains("log odds per 100 feature points", review.Units);
+        Assert.Equal(ScoringAgreement.Measure(review.ProposedWeights!, examples).Overall, review.Overall);
+        Assert.Equal(review.Overall, review.Anonymous);
+        Assert.Null(review.Identified!.CandidateRate);
+        Assert.Equal(2, review.EditionsCompared);
+        var change = Assert.Single(review.ChangedLeads);
+        Assert.Equal(Start.AddDays(7), change.Date);
+        Assert.Equal(drop.Candidate.Story.StoryId, change.Baseline);
+        Assert.NotEqual(change.Baseline, change.Candidate);
+        Assert.Equal(original, replay.Explain());
+
+        var heldOutOnly = ScoringReview.Prepare(([], examples.Evaluation), [replay]);
+        Assert.Equal(1, heldOutOnly.EvaluationCount);
+        Assert.Null(heldOutOnly.ProposedWeights);
+        Assert.Null(heldOutOnly.Overall);
+        Assert.Equal(0, heldOutOnly.EditionsCompared);
+        var trainingOnly = ScoringReview.Prepare((examples.Training, []), []);
+        Assert.NotNull(trainingOnly.ProposedWeights);
+        Assert.Null(trainingOnly.Overall!.CandidateRate);
+        Assert.Contains("No held-out", trainingOnly.Limitations);
+    }
+
+    [Fact]
+    public void EmptyReviewDoesNotImplyZeroAgreementOrAnUnchangedEdition()
+    {
+        var review = ScoringReview.Prepare(([], []), []);
+        Assert.Equal(0, review.TrainingCount);
+        Assert.Equal(0, review.EvaluationCount);
+        Assert.Null(review.ProposedWeights);
+        Assert.Null(review.Overall);
+        Assert.Null(review.Identified);
+        Assert.Null(review.Anonymous);
+        Assert.Empty(review.ChangedLeads);
+        Assert.Contains("No training", review.Limitations);
+    }
+
     private sealed class SamplingDraws(params int[] modes) : Random
     {
         private int index;
