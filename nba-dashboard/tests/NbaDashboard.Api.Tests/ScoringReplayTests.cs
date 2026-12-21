@@ -238,6 +238,61 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Equal(DiscoveryFlags.MisleadingComparison, neither.RightFlags);
     }
 
+    [Fact]
+    public void SamplerMixesClosestScoresAndRandomControlsWithoutRepeatingRevisions()
+    {
+        var replay = Replay();
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var opponent = replay.TrainerStory("scoring:0022300015:2");
+        var run = replay.TrainerStory("scoring:0022300016:3");
+        var corrected = Replay(reservePoints: 38).TrainerStory("scoring:0022300015:1");
+        var later = Replay(day: 9).TrainerStory("scoring:0022300017:1");
+        var split = TrainerStoryRevision.Split([reserve, opponent, run, corrected, later], Start.AddDays(8));
+        var ranked = new[] { reserve, opponent, run }.OrderBy(s => s.Candidate.Score.Total).ToArray();
+
+        var sampler = new ScoringSampler(split.Training, new SamplingDraws(1, 0, 1));
+        var close = sampler.Next()!.Value;
+        Assert.Equal("close scores", close.SamplingReason);
+        decimal Gap(TrainerStoryRevision a, TrainerStoryRevision b) =>
+            Math.Abs(a.Candidate.Score.Total - b.Candidate.Score.Total);
+        Assert.Equal(Math.Min(Gap(ranked[0], ranked[1]), Gap(ranked[1], ranked[2])),
+            Gap(close.Pair.Left, close.Pair.Right));
+
+        var control = sampler.Next()!.Value;
+        Assert.Equal("random control", control.SamplingReason);
+        // Index one selects the second remaining pair in ascending score order.
+        Assert.Same(close.Pair.Left == ranked[0] ? ranked[1] : ranked[0], control.Pair.Left);
+        Assert.Same(ranked[2], control.Pair.Right);
+        var last = sampler.Next()!.Value;
+        var pairs = new[] { close.Pair, control.Pair, last.Pair };
+        Assert.Equal(3, pairs.Select(p => (p.Left, p.Right)).Distinct().Count());
+        Assert.All(pairs, p =>
+        {
+            Assert.Contains(p.Left, ranked);
+            Assert.Contains(p.Right, ranked);
+            Assert.True(p.Left.Candidate.Score.Total < p.Right.Candidate.Score.Total);
+        });
+        Assert.Null(sampler.Next());
+        Assert.Null(new ScoringSampler(split.Evaluation).Next());
+        Assert.Null(new ScoringSampler([]).Next());
+    }
+
+    private sealed class SamplingDraws(params int[] modes) : Random
+    {
+        private int index;
+        public override int Next(int maxValue)
+        {
+            Assert.Equal(5, maxValue);
+            return modes[index++];
+        }
+
+        public override long NextInt64(long maxValue)
+        {
+            Assert.Equal(2L, maxValue);
+            return 1;
+        }
+    }
+
     private sealed class Draws(params int[] values) : Random
     {
         private int index;
