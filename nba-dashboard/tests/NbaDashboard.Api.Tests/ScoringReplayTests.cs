@@ -144,6 +144,42 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Equal(identified.Left, session.Next(pair).Left);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void DecisionsFollowDisplayedSidesAndPreservePrivateContext(int draw)
+    {
+        var replay = Replay();
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var run = replay.TrainerStory("scoring:0022300016:3");
+        var pair = new ScoringComparison(reserve, run);
+        var session = new ScoringTrialSession(id => $"Player {id}", new Draws(draw, draw));
+        var left = draw == 0 ? reserve : run;
+        var right = draw == 0 ? run : reserve;
+        var time = new DateTimeOffset(2026, 12, 21, 8, 15, 0, TimeSpan.FromHours(-5));
+
+        foreach (var trial in new[] { session.Next(pair), session.Next(pair) })
+        {
+            foreach (var choice in Enum.GetValues<TrialChoice>())
+            {
+                var decision = trial.Decide(choice, "random control", "baseline-v1", time);
+                Assert.Equal(trial.Anonymous, decision.Anonymous);
+                Assert.Equal(draw == 1, decision.Swapped);
+                Assert.Equal(left.Revision, decision.Left.Revision);
+                Assert.Equal(left.Candidate.Score, decision.Left.Features);
+                Assert.Equal(right.Revision, decision.Right.Revision);
+                Assert.Equal(right.Candidate.Score, decision.Right.Features);
+                Assert.Equal("random control", decision.SamplingReason);
+                Assert.Equal("baseline-v1", decision.ActiveModelVersion);
+                Assert.Equal(time.UtcDateTime, decision.DecidedAtUtc.UtcDateTime);
+                Assert.Equal(TimeSpan.Zero, decision.DecidedAtUtc.Offset);
+                Assert.Equal(choice, decision.Choice);
+                Assert.Equal(choice == TrialChoice.Left ? left.Revision :
+                    choice == TrialChoice.Right ? right.Revision : null, decision.WinningRevision);
+            }
+        }
+    }
+
     private sealed class Draws(params int[] values) : Random
     {
         private int index;

@@ -14,13 +14,19 @@ public sealed class ScoringTrial
     [JsonIgnore] public ScoringComparison Pair { get; }
     [JsonIgnore] public bool Swapped { get; }
 
+    internal TrainerStoryRevision DisplayLeft => Swapped ? Pair.Right : Pair.Left;
+    internal TrainerStoryRevision DisplayRight => Swapped ? Pair.Left : Pair.Right;
+
+    public ScoringDecision Decide(TrialChoice choice, string samplingReason, string activeModelVersion,
+        DateTimeOffset decidedAt) => new(this, choice, samplingReason, activeModelVersion, decidedAt);
+
     internal ScoringTrial(ScoringComparison pair, bool anonymous, bool swapped, Func<int, string> playerName)
     {
         Pair = pair;
         Anonymous = anonymous;
         Swapped = swapped;
-        Left = Summary(swapped ? pair.Right : pair.Left);
-        Right = Summary(swapped ? pair.Left : pair.Right);
+        Left = Summary(DisplayLeft);
+        Right = Summary(DisplayRight);
 
         ScoringSummary Summary(TrainerStoryRevision revision)
         {
