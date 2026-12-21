@@ -7,6 +7,8 @@ namespace NbaDashboard.Infrastructure.History;
 public sealed record ScoringReplay(HistoricalCoverageEntry Coverage, IReadOnlyList<string> GameIds,
     ScoringSelection Selection)
 {
+    public TrainerStoryRevision TrainerStory(string storyId) => new(this, storyId);
+
     // Offline inspection only. Claims in each group share a window and game context.
     public string Explain() => JsonSerializer.Serialize(new
     {

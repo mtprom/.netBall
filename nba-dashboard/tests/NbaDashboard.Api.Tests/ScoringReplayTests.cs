@@ -74,14 +74,49 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Empty(quiet.Selection.Decisions);
     }
 
-    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8)
+    [Fact]
+    public void TrainerRetainsOrderedReplayRevisionsAndExactFeatures()
+    {
+        var replay = Replay();
+        const string reserve = "scoring:0022300015:1";
+        const string run = "scoring:0022300016:3";
+        var pair = new ScoringComparison(replay.TrainerStory(run), replay.TrainerStory(reserve));
+        Assert.Equal(run, pair.Left.Candidate.Story.StoryId);
+        Assert.Equal(reserve, pair.Right.Candidate.Story.StoryId);
+        var repeated = Replay(reverse: true, future: 99);
+        foreach (var side in new[] { pair.Left, pair.Right })
+        {
+            var id = side.Candidate.Story.StoryId;
+            var original = replay.Selection.Decisions.Single(d => d.Candidate.Story.StoryId == id);
+            Assert.Same(original.Candidate, side.Candidate);
+            Assert.Equal(side.Revision, repeated.TrainerStory(id).Revision);
+        }
+        Assert.NotEqual(pair.Left.Revision, pair.Right.Revision);
+        Assert.Throws<ArgumentException>(() => Replay(omit: 16).TrainerStory(run));
+    }
+
+    [Fact]
+    public void TrainerRejectsAnotherRevisionOfTheSamePerformanceButAllowsOpponents()
+    {
+        const string reserve = "scoring:0022300015:1";
+        var replay = Replay();
+        var original = replay.TrainerStory(reserve);
+        var corrected = Replay(reservePoints: 38).TrainerStory(reserve);
+        Assert.NotEqual(original.Revision, corrected.Revision);
+        Assert.Throws<ArgumentException>(() => new ScoringComparison(original, original));
+        Assert.Throws<ArgumentException>(() => new ScoringComparison(original, corrected));
+        var opponent = replay.TrainerStory("scoring:0022300015:2");
+        Assert.Same(opponent, new ScoringComparison(original, opponent).Right);
+    }
+
+    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8, int reservePoints = 39)
     {
         var games = new List<HistoricalStageGame>();
         var rows = new List<HistoricalStageAppearance>();
         var schedule = new List<HistoricalExpectedGame>();
         var roster = new List<HistoricalAppearanceKey>();
         int[][] points = [
-            [17, 0, 4, 5, 4, 6, 6, 39, future],
+            [17, 0, 4, 5, 4, 6, 6, reservePoints, future],
             [55, 50, 50, 50, 50, 50, 50, 50, 40],
             [10, 10, 10, 10, 10, 40, 40, 51, 70],
             [30, 30, 30, 30, 30, 30, 30, 0, 10]
