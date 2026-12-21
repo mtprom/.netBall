@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
+import trials from "./trainer-trials.json"
 import "./trainer.css"
 
 // Vite serves trainer.html locally. Only index.html is a production build entry.
@@ -10,19 +11,11 @@ type ScoringSummary = {
   priorAppearances: number
 }
 
-function summary(playerName: string | null, points: number, pregameAverage: number,
-  priorAppearances: number): ScoringSummary {
-  return { playerName, points, pregameAverage, priorAppearances }
-}
-
 function session() {
-  return [
-    [summary("Sam Rivers", 39, 6, 7), summary("Alex Lake", 50, 28, 12)],
-    [summary(null, 0, 24, 18), summary(null, 45, 19, 10)],
-    [summary("Kai West", 32, 8, 15), summary("Eli North", 55, 31, 20)],
-    [summary(null, 41, 17, 9), summary(null, 12, 33, 11)],
-    [summary("Lee Hill", 48, 25, 16), summary("Jay Reed", 28, 5, 8)],
-  ].map(([a, b]) => Math.random() < 0.5 ? [a, b] : [b, a])
+  return trials.map(({ anonymous, left, right }) => ({
+    anonymous,
+    pair: Math.random() < 0.5 ? [left, right] : [right, left],
+  }))
 }
 
 const controls = [
@@ -102,7 +95,8 @@ function Story({ story, side }: { story: ScoringSummary, side: string }) {
 function Trainer() {
   const [pairs, setPairs] = useState(session)
   const [decisions, setDecisions] = useState<Decision[]>([])
-  const pair = pairs[decisions.length]
+  const trial = pairs[decisions.length]
+  const pair = trial?.pair
 
   function choose(choice: Choice) {
     setDecisions([...decisions, { pair, choice, reason: null, leftFlags: 0, rightFlags: 0 }])
@@ -127,7 +121,7 @@ function Trainer() {
     <header>Daily <small>Lead trainer · Synthetic</small></header>
     <section aria-live="polite" aria-atomic="true">
       {pair ? <>
-        <small>Pair {decisions.length + 1} of {pairs.length} · {pair[0].playerName ? "Identified" : "Anonymous"}</small>
+        <small>Pair {decisions.length + 1} of {pairs.length} · {trial.anonymous ? "Anonymous" : "Identified"}</small>
         <h1>Which of these two stories should lead the paper?</h1>
         <div className="stories">
           <Story story={pair[0]} side="Left" />

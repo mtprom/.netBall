@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NbaDashboard.Core.Editorial;
 using NbaDashboard.Infrastructure.History;
 using Xunit;
@@ -625,6 +626,37 @@ public class ScoringReplayTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void BrowserFixtureMatchesOnlyPublicTrialSummaries()
+    {
+        var names = new Dictionary<int, string>();
+        var session = new ScoringTrialSession(id => names[id], new Draws(0, 0, 0, 0, 0));
+        ScoringTrial[] trials = [
+            Trial("Sam Rivers", 39, 6, "Alex Lake", 50, 28),
+            Trial("Hidden A", 0, 24, "Hidden B", 45, 19),
+            Trial("Kai West", 32, 8, "Eli North", 55, 31),
+            Trial("Hidden C", 41, 17, "Hidden D", 12, 33),
+            Trial("Lee Hill", 48, 25, "Jay Reed", 28, 5)
+        ];
+
+        var expected = JsonSerializer.SerializeToNode(trials, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "trainer-trials.json"));
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(fixture)), $"Expected {expected}");
+
+        // Each practice pair uses an independent fictional slate with seven prior games.
+        ScoringTrial Trial(string left, int points, int average, string right, int otherPoints, int otherAverage)
+        {
+            names[1] = left;
+            names[4] = right;
+            var replay = Replay(scores: [Line(average, points), Line(15, 15),
+                Line(15, 15), Line(otherAverage, otherPoints)]);
+            return session.Next(new(replay.TrainerStory("scoring:0022300015:1"),
+                replay.TrainerStory("scoring:0022300016:4")));
+        }
+
+        static int[] Line(int average, int points) => [.. Enumerable.Repeat(average, 7), points, 10];
+    }
+
     private sealed class Draws(params int[] values) : Random
     {
         private int index;
@@ -636,13 +668,13 @@ public class ScoringReplayTests(ITestOutputHelper output)
     }
 
     private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8, int reservePoints = 39,
-        int dateOffset = 0)
+        int dateOffset = 0, int[][]? scores = null)
     {
         var games = new List<HistoricalStageGame>();
         var rows = new List<HistoricalStageAppearance>();
         var schedule = new List<HistoricalExpectedGame>();
         var roster = new List<HistoricalAppearanceKey>();
-        int[][] points = [
+        int[][] points = scores ?? [
             [17, 0, 4, 5, 4, 6, 6, reservePoints, future],
             [55, 50, 50, 50, 50, 50, 50, 50, 40],
             [10, 10, 10, 10, 10, 40, 40, 51, 70],
