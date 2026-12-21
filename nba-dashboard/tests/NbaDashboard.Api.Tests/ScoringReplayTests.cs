@@ -279,6 +279,30 @@ public class ScoringReplayTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void CandidateChangesClosestPairWithoutChangingBaselineSampling()
+    {
+        var replay = Replay();
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var opponent = replay.TrainerStory("scoring:0022300015:2");
+        var run = replay.TrainerStory("scoring:0022300016:3");
+        TrainerStoryRevision[] stories = [reserve, opponent, run];
+
+        var baseline = new ScoringSampler(stories, new SamplingDraws(1));
+        var original = baseline.Next()!.Value.Pair;
+        Assert.Equal((reserve, run), (original.Left, original.Right));
+
+        // Negative magnitude puts 85 and 83.33 together, ahead of 65.
+        var model = new ScoringCandidate(0, 0, -1, 0, 0, 0);
+        var sampler = new ScoringSampler(stories, new SamplingDraws(1, 0, 1), model);
+        var first = sampler.Next()!.Value;
+        Assert.Equal((run, opponent), (first.Pair.Left, first.Pair.Right));
+        Assert.Equal("random control", sampler.Next()!.Value.SamplingReason);
+        var last = sampler.Next()!.Value.Pair;
+        Assert.Equal((run, reserve), (last.Left, last.Right));
+        Assert.Null(sampler.Next());
+    }
+
+    [Fact]
     public void SamplerMixesClosestScoresAndRandomControlsWithoutRepeatingRevisions()
     {
         var replay = Replay();

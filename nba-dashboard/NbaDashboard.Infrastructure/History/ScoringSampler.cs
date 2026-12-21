@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace NbaDashboard.Infrastructure.History;
 
 // One offline session per partition from TrainerStoryRevision.Split.
@@ -6,11 +8,17 @@ public sealed class ScoringSampler
 {
     private readonly TrainerStoryRevision[] stories;
     private readonly Random random;
+    private readonly ScoringCandidate? candidate;
     private readonly HashSet<(int Left, int Right)> drawn = [];
 
-    public ScoringSampler(IEnumerable<TrainerStoryRevision> partition, Random? random = null)
+    public ScoringSampler(IEnumerable<TrainerStoryRevision> partition, Random? random = null,
+        ScoringCandidate? candidate = null)
     {
-        stories = partition.DistinctBy(s => s.Performance).OrderBy(s => s.Candidate.Score.Total).ToArray();
+        this.candidate = candidate;
+        var unique = partition.DistinctBy(s => s.Performance);
+        stories = candidate is null
+            ? unique.OrderBy(s => s.Candidate.Score.Total).ToArray()
+            : unique.OrderBy(s => candidate.Score(s.Candidate.Score)).ToArray();
         this.random = random ?? Random.Shared;
     }
 
@@ -29,10 +37,16 @@ public sealed class ScoringSampler
         return (pair, control ? "random control" : "close scores");
     }
 
-    private (int Left, int Right) ClosestPair()
+    private (int Left, int Right) ClosestPair() =>
+        candidate is null
+            ? ClosestPair(s => s.Candidate.Score.Total)
+            : ClosestPair(s => candidate.Score(s.Candidate.Score));
+
+    private (int Left, int Right) ClosestPair<T>(Func<TrainerStoryRevision, T> score)
+        where T : INumber<T>, IMinMaxValue<T>
     {
         var best = (0, 0);
-        var smallest = decimal.MaxValue;
+        var smallest = T.MaxValue;
         for (var i = 0; i < stories.Length; i++)
         {
             for (var j = i + 1; j < stories.Length; j++)
@@ -40,7 +54,7 @@ public sealed class ScoringSampler
                 if (drawn.Contains((i, j)))
                     continue;
 
-                var gap = stories[j].Candidate.Score.Total - stories[i].Candidate.Score.Total;
+                var gap = score(stories[j]) - score(stories[i]);
                 if (gap < smallest)
                 {
                     smallest = gap;
