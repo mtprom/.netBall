@@ -325,6 +325,44 @@ public class ScoringReplayTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void CandidateLearnsOnlyFromTrainingWins()
+    {
+        var replay = Replay();
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var opponent = replay.TrainerStory("scoring:0022300015:2");
+        var later = Replay(day: 9);
+        var star = later.TrainerStory("scoring:0022300017:1");
+        var run = later.TrainerStory("scoring:0022300018:3");
+        var session = new ScoringTrialSession(id => $"Player {id}", new Draws(0, 0));
+        var early = session.Next(new(reserve, opponent));
+        var late = session.Next(new(star, run));
+
+        ScoringCandidate? Fit(TrialChoice training, TrialChoice evaluation) =>
+            ScoringCandidate.Fit(ScoringExample.Prepare([
+                early.Decide(training, "control", "v1", DateTimeOffset.UnixEpoch),
+                late.Decide(evaluation, "control", "v1", DateTimeOffset.UnixEpoch)
+            ], [reserve, opponent, star, run], Start.AddDays(8)));
+
+        Assert.Null(Fit(TrialChoice.Skip, TrialChoice.Left));
+        var model = Assert.IsType<ScoringCandidate>(Fit(TrialChoice.Right, TrialChoice.Left));
+        Assert.Equal(model, Fit(TrialChoice.Right, TrialChoice.Left));
+        Assert.Equal(model, Fit(TrialChoice.Right, TrialChoice.Right));
+        var a = reserve.Candidate.Score;
+        var b = opponent.Candidate.Score;
+        Assert.True(model.Score(b) > model.Score(a));
+        var reversed = Assert.IsType<ScoringCandidate>(Fit(TrialChoice.Left, TrialChoice.Left));
+        Assert.True(reversed.Score(a) > reversed.Score(b));
+
+        // At the L2-regularized optimum for one win, lambda * w = x / (1 + exp(w.x)).
+        var margin = model.Score(b) - model.Score(a);
+        var normSquared = new[] { b.Rarity - a.Rarity, b.Departure - a.Departure,
+            b.Magnitude - a.Magnitude, b.Significance - a.Significance,
+            b.HistoricalContext - a.HistoricalContext, b.Narrative - a.Narrative }
+            .Sum(x => Math.Pow((double)x / 100, 2));
+        Assert.Equal(normSquared / (1 + Math.Exp(margin)), 0.1 * margin, 9);
+    }
+
     private sealed class SamplingDraws(params int[] modes) : Random
     {
         private int index;
