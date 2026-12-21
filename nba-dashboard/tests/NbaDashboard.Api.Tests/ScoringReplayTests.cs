@@ -277,6 +277,54 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Null(new ScoringSampler([]).Next());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ExamplesSubtractDisplayedLoserAndSeparateHeldOutChoices(int draw)
+    {
+        var replay = Replay();
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var opponent = replay.TrainerStory("scoring:0022300015:2");
+        var later = Replay(day: 9);
+        var star = later.TrainerStory("scoring:0022300017:1");
+        var run = later.TrainerStory("scoring:0022300018:3");
+        TrainerStoryRevision[] stories = [reserve, opponent, star, run];
+        var cutoff = Start.AddDays(8);
+        var session = new ScoringTrialSession(id => $"Player {id}", new Draws(draw, draw, draw));
+        var first = session.Next(new(reserve, opponent));
+        var second = session.Next(new(star, run));
+        var decisions = Enum.GetValues<TrialChoice>().Select(choice =>
+            first.Decide(choice, "control", "v1", DateTimeOffset.UnixEpoch)).ToList();
+        var heldOut = second.Decide(TrialChoice.Right, "control", "v1", DateTimeOffset.UnixEpoch);
+        decisions.Add(heldOut);
+
+        var examples = ScoringExample.Prepare(decisions, stories, cutoff);
+
+        Assert.Collection(examples.Training,
+            e => Check(e, decisions[0], reserve, opponent),
+            e => Check(e, decisions[1], opponent, reserve));
+        Check(Assert.Single(examples.Evaluation), heldOut, run, star);
+
+        var mixed = session.Next(new(reserve, star)).Decide(TrialChoice.Left, "control", "v1", DateTimeOffset.UnixEpoch);
+        Assert.Throws<ArgumentException>(() => ScoringExample.Prepare([mixed], stories, cutoff));
+        Assert.Throws<ArgumentException>(() => ScoringExample.Prepare([heldOut], [reserve, opponent], cutoff));
+
+        void Check(ScoringExample example, Infrastructure.History.ScoringDecision decision, TrainerStoryRevision winner, TrainerStoryRevision loser)
+        {
+            Assert.Same(decision, example.Decision);
+            if (draw == 1) (winner, loser) = (loser, winner);
+            var a = winner.Candidate.Score;
+            var b = loser.Candidate.Score;
+            var delta = example.Difference;
+            Assert.Equal(a.Rarity - b.Rarity, delta.Rarity);
+            Assert.Equal(a.Departure - b.Departure, delta.Departure);
+            Assert.Equal(a.Magnitude - b.Magnitude, delta.Magnitude);
+            Assert.Equal(a.Significance - b.Significance, delta.Significance);
+            Assert.Equal(a.HistoricalContext - b.HistoricalContext, delta.HistoricalContext);
+            Assert.Equal(a.Narrative - b.Narrative, delta.Narrative);
+        }
+    }
+
     private sealed class SamplingDraws(params int[] modes) : Random
     {
         private int index;
