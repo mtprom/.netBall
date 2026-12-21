@@ -491,6 +491,62 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Contains("No training", review.Limitations);
     }
 
+    [Fact]
+    public void OnlyThePendingReviewCanBeApprovedAndRollbackRestoresExactVersions()
+    {
+        var replay = Replay();
+        var original = replay.Explain();
+        var reserve = replay.TrainerStory("scoring:0022300015:1");
+        var drop = replay.TrainerStory("scoring:0022300016:4");
+        var trials = new ScoringTrialSession(id => $"Player {id}", new Draws(0, 0));
+        var versions = new OfflineScoringVersions();
+        var baseline = versions.Active;
+
+        ScoringReview Review(TrialChoice choice)
+        {
+            var decision = trials.Next(new(reserve, drop)).Decide(choice, "control",
+                versions.Active.Id, DateTimeOffset.UnixEpoch);
+            return ScoringReview.Prepare(ScoringExample.Prepare([decision], [reserve, drop],
+                Start.AddDays(8)), [replay]);
+        }
+
+        var first = versions.Review(Review(TrialChoice.Left));
+        var second = versions.Review(Review(TrialChoice.Right));
+        Assert.NotEqual(first.Report!.ProposedWeights, second.Report!.ProposedWeights);
+        Assert.False(versions.Approve(first));
+        Assert.False(versions.Approve(second with { Report = first.Report }));
+        Assert.Same(baseline, versions.Active);
+
+        Assert.True(versions.Approve(second));
+        Assert.Same(second, versions.Active);
+        Assert.False(versions.Approve(second));
+        var third = versions.Review(first.Report);
+        Assert.NotEqual(first.Id, third.Id);
+        Assert.Same(second, versions.Active);
+        Assert.True(versions.Approve(third));
+        Assert.Same(third, versions.Active);
+
+        var pending = versions.Review(second.Report);
+        Assert.True(versions.Rollback());
+        Assert.Same(second, versions.Active);
+        Assert.False(versions.Approve(pending));
+        Assert.True(versions.Rollback());
+        Assert.Same(baseline, versions.Active);
+        Assert.False(versions.Rollback());
+        Assert.Equal(original, replay.Explain());
+    }
+
+    [Fact]
+    public void ReviewWithoutWeightsCannotBeApproved()
+    {
+        var versions = new OfflineScoringVersions();
+        var baseline = versions.Active;
+        var empty = versions.Review(ScoringReview.Prepare(([], []), []));
+        Assert.False(versions.Approve(empty));
+        Assert.Same(baseline, versions.Active);
+        Assert.False(versions.Rollback());
+    }
+
     private sealed class SamplingDraws(params int[] modes) : Random
     {
         private int index;
