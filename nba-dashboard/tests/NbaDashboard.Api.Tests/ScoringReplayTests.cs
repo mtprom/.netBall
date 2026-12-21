@@ -326,6 +326,37 @@ public class ScoringReplayTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AgreementCountsOnlyHeldOutWinsAndReportsTiesByMode()
+    {
+        var replay = Replay();
+        var pair = new ScoringComparison(replay.TrainerStory("scoring:0022300015:1"),
+            replay.TrainerStory("scoring:0022300015:2"));
+        var session = new ScoringTrialSession(id => $"Player {id}", new Draws(0, 1));
+        var named = session.Next(pair).Decide(TrialChoice.Left, "control", "v1", DateTimeOffset.UnixEpoch);
+        var hidden = session.Next(pair).Decide(TrialChoice.Right, "control", "v1", DateTimeOffset.UnixEpoch);
+        var candidate = new ScoringCandidate(1, 0, 0, 0, 0, 0);
+        ScoringExample training = new(named, new(1, 0, 0, 0, 0, 0));
+        var report = ScoringAgreement.Measure(candidate, ([training], [
+            new(named, new(10, -10, 0, 0, 0, 0)),
+            new(hidden, new(-1, 10, 0, 0, 0, 0)),
+            new(hidden, new(0, -5, 0, 0, 0, 0))
+        ]));
+
+        Assert.Equal(new ScoringAgreement(3, 1, 1, 1, 1), report.Overall);
+        Assert.Equal(new ScoringAgreement(1, 1, 0, 0, 1), report.Identified);
+        Assert.Equal(new ScoringAgreement(2, 0, 1, 1, 0), report.Anonymous);
+        Assert.Equal(0d, report.Anonymous.CandidateRate);
+        Assert.Equal(.5, report.Anonymous.BaselineRate);
+        Assert.Equal(1d / 3, report.Overall.CandidateRate);
+
+        var empty = ScoringAgreement.Measure(candidate, ([training], []));
+        Assert.Equal(0, empty.Overall.Total);
+        Assert.Null(empty.Overall.CandidateRate);
+        Assert.Null(empty.Identified.BaselineRate);
+        Assert.Null(empty.Anonymous.CandidateRate);
+    }
+
+    [Fact]
     public void CandidateLearnsOnlyFromTrainingWins()
     {
         var replay = Replay();
