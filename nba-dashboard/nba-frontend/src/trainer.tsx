@@ -30,7 +30,65 @@ const controls = [
   ["Both", "B", "b"], ["Neither", "N", "n"], ["Skip", "S", "s"],
 ] as const
 type Choice = typeof controls[number][0]
-type Decision = { pair: ScoringSummary[], choice: Choice }
+// PreferenceReason and DiscoveryFlags from History/ScoringDecision.cs
+const reasons = [
+  [1, "Surprise"], [2, "Historical importance"], [3, "Narrative quality"],
+  [4, "Statistical strength"], [5, "Player interest"], [6, "Representation of the night"],
+] as const
+const flags = [
+  [1, "Artificial qualifiers"], [2, "Misleading comparison"],
+  [4, "Insufficient context"], [8, "Other"],
+] as const
+type Decision = {
+  pair: ScoringSummary[]
+  choice: Choice
+  reason: number | null
+  leftFlags: number
+  rightFlags: number
+}
+
+function Feedback({ decision, number, save }: {
+  decision: Decision, number: number, save: (updated: Decision) => void
+}) {
+  const { pair, choice, reason, leftFlags, rightFlags } = decision
+  return <details>
+    <summary>Pair {number} · {choice} · {reason || leftFlags || rightFlags ? "Feedback saved" : "Optional feedback"}</summary>
+    <form onSubmit={event => {
+      event.preventDefault()
+      const data = new FormData(event.currentTarget)
+      const added = (side: string) => data.getAll(side).reduce<number>((bits, value) => bits | Number(value), 0)
+      save({
+        ...decision,
+        reason: Number(data.get("reason")) || reason,
+        leftFlags: leftFlags | added("Left"),
+        rightFlags: rightFlags | added("Right"),
+      })
+      const details = event.currentTarget.closest("details")!
+      details.open = false
+      details.querySelector("summary")?.focus()
+    }}>
+      <label>Reason for this choice
+        <select name="reason" defaultValue={reason ?? ""}>
+          {reason === null && <option value="">No reason</option>}
+          {reasons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <p>Flag any discovery problems. Saved flags can’t be removed.</p>
+      {(["Left", "Right"] as const).map((side, index) => {
+        const saved = index === 0 ? leftFlags : rightFlags
+        return <fieldset key={side}>
+          <legend>{side} · {pair[index].points} pts</legend>
+          {flags.map(([bit, label]) => <label key={bit}>
+            <input type="checkbox" name={side} value={bit}
+              defaultChecked={!!(saved & bit)} disabled={!!(saved & bit)} />
+            {label}
+          </label>)}
+        </fieldset>
+      })}
+      <button>Save feedback</button>
+    </form>
+  </details>
+}
 
 function Story({ story, side }: { story: ScoringSummary, side: string }) {
   return <article>
@@ -47,12 +105,13 @@ function Trainer() {
   const pair = pairs[decisions.length]
 
   function choose(choice: Choice) {
-    setDecisions([...decisions, { pair, choice }])
+    setDecisions([...decisions, { pair, choice, reason: null, leftFlags: 0, rightFlags: 0 }])
   }
 
   useEffect(() => {
     if (!pair) return
     function onKey(event: KeyboardEvent) {
+      if (event.target instanceof Element && event.target.closest("form")) return
       if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
       const control = controls.find(([, , shortcut]) => shortcut === key)
@@ -85,7 +144,10 @@ function Trainer() {
           {choice} <kbd>{label}</kbd>
         </button>)}
     </div> : <button onClick={() => { setPairs(session()); setDecisions([]) }}>Start over</button>}
-    <footer>Practice only. Reloading clears your choices.</footer>
+    {decisions.length > 0 && <Feedback key={decisions.length} number={decisions.length}
+      decision={decisions[decisions.length - 1]}
+      save={updated => setDecisions([...decisions.slice(0, -1), updated])} />}
+    <footer>Practice only. Reloading clears choices and feedback.</footer>
   </main>
 }
 
