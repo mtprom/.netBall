@@ -75,6 +75,46 @@ public class ScoringReplayTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void CandidateCanChangeTheLeadWithoutChangingReplayEligibility()
+    {
+        var replay = Replay();
+        var baseline = replay.Selection.Lead!;
+        var original = replay.Explain();
+        var unchanged = replay.CompareLead(new(25, 25, 15, 15, 10, 10));
+        Assert.Same(baseline, unchanged.Baseline);
+        Assert.Same(baseline, unchanged.Candidate);
+        Assert.False(unchanged.Changed);
+
+        // The routine 50 has lower rarity than any qualifying story.
+        // Among eligible stories the reserve has the lowest magnitude.
+        var model = new ScoringCandidate(-10, 0, -1, 0, 0, 0);
+        var changed = replay.CompareLead(model);
+        Assert.Same(baseline, changed.Baseline);
+        Assert.Equal(1, changed.Candidate!.Evidence.Featured.PlayerId);
+        Assert.True(changed.Changed);
+        Assert.Equal(original, replay.Explain());
+        output.WriteLine($"Baseline {baseline.Story.StoryId}, candidate {changed.Candidate.Story.StoryId}");
+    }
+
+    [Fact]
+    public void TiedLeadScoresUseOrdinalStoryIdForEqualHistory()
+    {
+        var model = new ScoringCandidate(0, 0, 0, 0, 0, 0);
+        var tied = Replay().CompareLead(model);
+        Assert.Equal(1, tied.Candidate!.Evidence.Featured.PlayerId);
+        Assert.Equal(tied.Candidate.Story.StoryId, Replay(reverse: true).CompareLead(model).Candidate!.Story.StoryId);
+    }
+
+    [Fact]
+    public void EmptySelectionHasNoLeadChange()
+    {
+        var comparison = Replay(omit: 16).CompareLead(new(1, 0, 0, 0, 0, 0));
+        Assert.Null(comparison.Baseline);
+        Assert.Null(comparison.Candidate);
+        Assert.False(comparison.Changed);
+    }
+
+    [Fact]
     public void TrainerRetainsOrderedReplayRevisionsAndExactFeatures()
     {
         var replay = Replay();

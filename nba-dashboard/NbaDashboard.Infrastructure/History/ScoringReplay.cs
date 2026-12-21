@@ -4,10 +4,28 @@ using NbaDashboard.Core.Editorial;
 
 namespace NbaDashboard.Infrastructure.History;
 
+public sealed record ScoringLeadComparison(RankedScoringStory? Baseline, RankedScoringStory? Candidate)
+{
+    public bool Changed => Baseline?.Story.StoryId != Candidate?.Story.StoryId;
+}
+
 public sealed record ScoringReplay(HistoricalCoverageEntry Coverage, IReadOnlyList<string> GameIds,
     ScoringSelection Selection)
 {
     public TrainerStoryRevision TrainerStory(string storyId) => new(this, storyId);
+
+    public ScoringLeadComparison CompareLead(ScoringCandidate model)
+    {
+        // Model scores are log odds. Keep the replay's eligibility and ranking tie breakers.
+        var lead = Selection.Decisions
+            .Where(d => d.LeadReason != LeadDecision.BelowLeadThreshold)
+            .Select(d => d.Candidate)
+            .OrderByDescending(c => model.Score(c.Score))
+            .ThenByDescending(c => c.Evidence.Window.Baseline.Count)
+            .ThenBy(c => c.Story.StoryId, StringComparer.Ordinal)
+            .FirstOrDefault();
+        return new(Selection.Lead, lead);
+    }
 
     // Offline inspection only. Claims in each group share a window and game context.
     public string Explain() => JsonSerializer.Serialize(new
