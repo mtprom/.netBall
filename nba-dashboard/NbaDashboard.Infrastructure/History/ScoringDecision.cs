@@ -4,6 +4,21 @@ namespace NbaDashboard.Infrastructure.History;
 
 public enum TrialChoice { Left = 1, Right, Both, Neither, Skip }
 
+public enum PreferenceReason
+{
+    Surprise = 1, HistoricalImportance, NarrativeQuality, StatisticalStrength, PlayerInterest, RepresentationOfTheNight
+}
+
+[Flags]
+public enum DiscoveryFlags
+{
+    None = 0,
+    ArtificialQualifiers = 1,
+    MisleadingComparison = 2,
+    InsufficientContext = 4,
+    Other = 8
+}
+
 public sealed record DecisionStory(string StoryId, string Revision, ScoringScore Features);
 
 // Private training event. Sides follow the display order even for anonymous trials.
@@ -17,6 +32,27 @@ public sealed class ScoringDecision
     public string SamplingReason { get; }
     public string ActiveModelVersion { get; }
     public DateTimeOffset DecidedAtUtc { get; }
+
+    public PreferenceReason? Reason { get; private set; }
+    public DiscoveryFlags LeftFlags { get; private set; }
+    public DiscoveryFlags RightFlags { get; private set; }
+
+    public void AddFeedback(PreferenceReason? reason = null, DiscoveryFlags left = DiscoveryFlags.None,
+        DiscoveryFlags right = DiscoveryFlags.None)
+    {
+        const DiscoveryFlags known = DiscoveryFlags.ArtificialQualifiers | DiscoveryFlags.MisleadingComparison |
+            DiscoveryFlags.InsufficientContext | DiscoveryFlags.Other;
+        if (reason.HasValue && !Enum.IsDefined(reason.Value))
+            throw new ArgumentOutOfRangeException(nameof(reason));
+        if ((left & ~known) != 0)
+            throw new ArgumentOutOfRangeException(nameof(left));
+        if ((right & ~known) != 0)
+            throw new ArgumentOutOfRangeException(nameof(right));
+
+        Reason = reason ?? Reason;
+        LeftFlags |= left;
+        RightFlags |= right;
+    }
 
     public string? WinningRevision => Choice switch
     {

@@ -173,11 +173,43 @@ public class ScoringReplayTests(ITestOutputHelper output)
                 Assert.Equal("baseline-v1", decision.ActiveModelVersion);
                 Assert.Equal(time.UtcDateTime, decision.DecidedAtUtc.UtcDateTime);
                 Assert.Equal(TimeSpan.Zero, decision.DecidedAtUtc.Offset);
+                Assert.Null(decision.Reason);
+                Assert.Equal(DiscoveryFlags.None, decision.LeftFlags);
+                Assert.Equal(DiscoveryFlags.None, decision.RightFlags);
                 Assert.Equal(choice, decision.Choice);
                 Assert.Equal(choice == TrialChoice.Left ? left.Revision :
                     choice == TrialChoice.Right ? right.Revision : null, decision.WinningRevision);
             }
         }
+    }
+
+    [Fact]
+    public void FeedbackCanFlagTheDisplayedWinnerWithoutRejectingTheOtherStory()
+    {
+        var replay = Replay();
+        var pair = new ScoringComparison(replay.TrainerStory("scoring:0022300015:1"),
+            replay.TrainerStory("scoring:0022300016:3"));
+        var trial = new ScoringTrialSession(id => $"Player {id}", new Draws(1)).Next(pair);
+        var decision = trial.Decide(TrialChoice.Left, "control", "v1", DateTimeOffset.UnixEpoch);
+
+        decision.AddFeedback(PreferenceReason.Surprise);
+        Assert.Equal(DiscoveryFlags.None, decision.RightFlags);
+        Assert.Equal(DiscoveryFlags.None, decision.LeftFlags);
+
+        decision.AddFeedback(left: DiscoveryFlags.InsufficientContext | DiscoveryFlags.ArtificialQualifiers);
+        Assert.Equal(PreferenceReason.Surprise, decision.Reason);
+        Assert.Equal(TrialChoice.Left, decision.Choice);
+        Assert.Equal(pair.Right.Revision, decision.WinningRevision);
+        Assert.Equal(DiscoveryFlags.InsufficientContext | DiscoveryFlags.ArtificialQualifiers, decision.LeftFlags);
+        Assert.Equal(DiscoveryFlags.None, decision.RightFlags);
+
+        var neither = trial.Decide(TrialChoice.Neither, "control", "v1", DateTimeOffset.UnixEpoch);
+        neither.AddFeedback(right: DiscoveryFlags.MisleadingComparison);
+        Assert.Null(neither.Reason);
+        Assert.Null(neither.WinningRevision);
+        Assert.Equal(TrialChoice.Neither, neither.Choice);
+        Assert.Equal(DiscoveryFlags.None, neither.LeftFlags);
+        Assert.Equal(DiscoveryFlags.MisleadingComparison, neither.RightFlags);
     }
 
     private sealed class Draws(params int[] values) : Random
