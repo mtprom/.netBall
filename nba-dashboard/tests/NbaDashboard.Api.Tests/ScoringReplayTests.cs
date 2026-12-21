@@ -109,6 +109,51 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Same(opponent, new ScoringComparison(original, opponent).Right);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TrialsAlternateWithoutExposingPrivateEvidence(int firstDraw)
+    {
+        var replay = Replay();
+        var pair = new ScoringComparison(replay.TrainerStory("scoring:0022300015:1"),
+            replay.TrainerStory("scoring:0022300016:4"));
+        var names = new Dictionary<int, string> { [1] = "Sam Rivers", [4] = "Jo Lake" };
+        var session = new ScoringTrialSession(id => names[id], new Draws(firstDraw, 1 - firstDraw, firstDraw));
+        var reserve = new ScoringSummary("Sam Rivers", 39, 6m, 7);
+        var drop = new ScoringSummary("Jo Lake", 0, 30m, 7);
+        var identified = session.Next(pair);
+        Assert.False(identified.Anonymous);
+        Assert.Equal(firstDraw == 1, identified.Swapped);
+        Assert.Equal(identified.Swapped ? drop : reserve, identified.Left);
+        Assert.Equal(identified.Swapped ? reserve : drop, identified.Right);
+
+        names.Clear();
+        var blind = session.Next(pair);
+        Assert.Same(pair, blind.Pair);
+        Assert.NotEqual(identified.Swapped, blind.Swapped);
+        var expected = new
+        {
+            Anonymous = true,
+            Left = identified.Right with { PlayerName = null },
+            Right = identified.Left with { PlayerName = null }
+        };
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(blind));
+
+        names.Add(1, "Sam Rivers");
+        names.Add(4, "Jo Lake");
+        Assert.Equal(identified.Left, session.Next(pair).Left);
+    }
+
+    private sealed class Draws(params int[] values) : Random
+    {
+        private int index;
+        public override int Next(int maxValue)
+        {
+            Assert.Equal(2, maxValue);
+            return values[index++];
+        }
+    }
+
     private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8, int reservePoints = 39)
     {
         var games = new List<HistoricalStageGame>();
