@@ -62,16 +62,16 @@ public sealed class ScoringDecision
     };
 
     internal ScoringDecision(ScoringTrial trial, TrialChoice choice, string samplingReason,
-        string activeModelVersion, DateTimeOffset decidedAt)
+        string activeModelVersion, DateTimeOffset decidedAt, bool reverseDisplay = false)
     {
         if (!Enum.IsDefined(choice))
             throw new ArgumentOutOfRangeException(nameof(choice));
         ArgumentException.ThrowIfNullOrWhiteSpace(samplingReason);
         ArgumentException.ThrowIfNullOrWhiteSpace(activeModelVersion);
 
-        Left = Snapshot(trial.DisplayLeft);
-        Right = Snapshot(trial.DisplayRight);
-        Swapped = trial.Swapped;
+        Left = Snapshot(reverseDisplay ? trial.DisplayRight : trial.DisplayLeft);
+        Right = Snapshot(reverseDisplay ? trial.DisplayLeft : trial.DisplayRight);
+        Swapped = trial.Swapped ^ reverseDisplay;
         Anonymous = trial.Anonymous;
         Choice = choice;
         SamplingReason = samplingReason;

@@ -1,28 +1,14 @@
+import { addFeedback, choose, controls, practiceTrial, type Choice, type Decision, type ScoringSummary } from "./trainer-choice"
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import trials from "./trainer-trials.json"
 import "./trainer.css"
 
 // Vite serves trainer.html locally. Only index.html is a production build entry.
-type ScoringSummary = {
-  playerName: string | null
-  points: number
-  pregameAverage: number
-  priorAppearances: number
-}
-
 function session() {
-  return trials.map(({ anonymous, left, right }) => ({
-    anonymous,
-    pair: Math.random() < 0.5 ? [left, right] : [right, left],
-  }))
+  return trials.map((trial, index) => practiceTrial(trial, index, Math.random() < 0.5))
 }
 
-const controls = [
-  ["Left", "←", "ArrowLeft"], ["Right", "→", "ArrowRight"],
-  ["Both", "B", "b"], ["Neither", "N", "n"], ["Skip", "S", "s"],
-] as const
-type Choice = typeof controls[number][0]
 // PreferenceReason and DiscoveryFlags from History/ScoringDecision.cs
 const reasons = [
   [1, "Surprise"], [2, "Historical importance"], [3, "Narrative quality"],
@@ -32,30 +18,15 @@ const flags = [
   [1, "Artificial qualifiers"], [2, "Misleading comparison"],
   [4, "Insufficient context"], [8, "Other"],
 ] as const
-type Decision = {
-  pair: ScoringSummary[]
-  choice: Choice
-  reason: number | null
-  leftFlags: number
-  rightFlags: number
-}
-
-function Feedback({ decision, number, save }: {
-  decision: Decision, number: number, save: (updated: Decision) => void
+function Feedback({ decision, pair, save }: {
+  decision: Decision, pair: ScoringSummary[], save: (updated: Decision) => void
 }) {
-  const { pair, choice, reason, leftFlags, rightFlags } = decision
+  const { choice, reason, leftFlags, rightFlags } = decision
   return <details>
-    <summary>Pair {number} · {choice} · {reason || leftFlags || rightFlags ? "Feedback saved" : "Optional feedback"}</summary>
+    <summary>Pair {decision.trialIndex + 1} · {choice} · {reason || leftFlags || rightFlags ? "Feedback saved" : "Optional feedback"}</summary>
     <form onSubmit={event => {
       event.preventDefault()
-      const data = new FormData(event.currentTarget)
-      const added = (side: string) => data.getAll(side).reduce<number>((bits, value) => bits | Number(value), 0)
-      save({
-        ...decision,
-        reason: Number(data.get("reason")) || reason,
-        leftFlags: leftFlags | added("Left"),
-        rightFlags: rightFlags | added("Right"),
-      })
+      save(addFeedback(decision, new FormData(event.currentTarget)))
       const details = event.currentTarget.closest("details")!
       details.open = false
       details.querySelector("summary")?.focus()
@@ -98,8 +69,8 @@ function Trainer() {
   const trial = pairs[decisions.length]
   const pair = trial?.pair
 
-  function choose(choice: Choice) {
-    setDecisions([...decisions, { pair, choice, reason: null, leftFlags: 0, rightFlags: 0 }])
+  function record(choice: Choice) {
+    setDecisions([...decisions, choose(trial, choice)])
   }
 
   useEffect(() => {
@@ -111,7 +82,7 @@ function Trainer() {
       const control = controls.find(([, , shortcut]) => shortcut === key)
       if (!control) return
       event.preventDefault()
-      if (!event.repeat) choose(control[0])
+      if (!event.repeat) record(control[0])
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -134,11 +105,11 @@ function Trainer() {
     </section>
     {pair ? <div className="choices">
       {controls.map(([choice, label, key]) =>
-        <button key={choice} aria-keyshortcuts={key} onClick={() => choose(choice)}>
+        <button key={choice} aria-keyshortcuts={key} onClick={() => record(choice)}>
           {choice} <kbd>{label}</kbd>
         </button>)}
     </div> : <button onClick={() => { setPairs(session()); setDecisions([]) }}>Start over</button>}
-    {decisions.length > 0 && <Feedback key={decisions.length} number={decisions.length}
+    {decisions.length > 0 && <Feedback key={decisions.length} pair={pairs[decisions.length - 1].pair}
       decision={decisions[decisions.length - 1]}
       save={updated => setDecisions([...decisions.slice(0, -1), updated])} />}
     <footer>Practice only. Reloading clears choices and feedback.</footer>

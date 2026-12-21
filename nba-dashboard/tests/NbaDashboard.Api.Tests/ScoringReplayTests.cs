@@ -629,19 +629,82 @@ public class ScoringReplayTests(ITestOutputHelper output)
     [Fact]
     public void BrowserFixtureMatchesOnlyPublicTrialSummaries()
     {
+        var trials = PracticeTrials();
+        var expected = JsonSerializer.SerializeToNode(trials, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "trainer-trials.json"));
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(fixture)), $"Expected {expected}");
+    }
+
+    [Fact]
+    public void BrowserChoicesRetainDisplayedRevisionsAndFeedback()
+    {
+        var trials = PracticeTrials();
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "trainer-choices.json"));
+        var inputs = JsonNode.Parse(fixture)!.AsArray();
+        TrialChoice[] choices = [TrialChoice.Right, TrialChoice.Left, TrialChoice.Both, TrialChoice.Neither, TrialChoice.Skip];
+        Assert.Equal(2 * trials.Length, inputs.Count);
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            int index = i % trials.Length;
+            var trial = trials[index];
+            bool swapped = i >= trials.Length;
+            var left = swapped ? trial.Pair.Right : trial.Pair.Left;
+            var right = swapped ? trial.Pair.Left : trial.Pair.Right;
+            var decision = PracticeChoice.Read(inputs[i]!.ToJsonString(), trials, "practice", "baseline", DateTimeOffset.UnixEpoch);
+            Assert.Equal(swapped, decision.Swapped);
+            Assert.Equal(trial.Anonymous, decision.Anonymous);
+            Assert.Equal(left.Revision, decision.Left.Revision);
+            Assert.Equal(right.Revision, decision.Right.Revision);
+            Assert.Equal(left.Candidate.Score, decision.Left.Features);
+            Assert.Equal(right.Candidate.Score, decision.Right.Features);
+            Assert.Equal(choices[index], decision.Choice);
+            Assert.Equal(index switch { 0 => right.Revision, 1 => left.Revision, _ => null }, decision.WinningRevision);
+            Assert.Equal(index == 1 ? PreferenceReason.RepresentationOfTheNight : (PreferenceReason?)null, decision.Reason);
+            Assert.Equal(index == 1 ? DiscoveryFlags.ArtificialQualifiers | DiscoveryFlags.Other : DiscoveryFlags.None, decision.LeftFlags);
+            Assert.Equal(index == 1 ? DiscoveryFlags.MisleadingComparison : DiscoveryFlags.None, decision.RightFlags);
+        }
+    }
+
+    [Fact]
+    public void BrowserChoicesRejectInvalidInputs()
+    {
+        var trials = PracticeTrials();
+        var input = JsonNode.Parse("""{"trialIndex":0,"swapped":false,"choice":"Both","leftFlags":0,"rightFlags":0}""")!.AsObject();
+        void Read() => PracticeChoice.Read(input.ToJsonString(), trials, "practice", "baseline", DateTimeOffset.UnixEpoch);
+        Read(); // Reason may be omitted.
+        foreach (var key in input.Select(p => p.Key).ToArray())
+        {
+            var original = input[key];
+            input.Remove(key);
+            Assert.Throws<JsonException>(Read);
+            input[key] = original;
+        }
+        foreach (var (key, value) in new (string, JsonNode?)[]
+        {
+            ("trialIndex", -1), ("trialIndex", trials.Length), ("choice", "1"), ("choice", "Left, Right"),
+            ("choice", "left"), ("choice", null), ("reason", 0), ("reason", 7), ("leftFlags", -1), ("rightFlags", 16)
+        })
+        {
+            var original = input[key];
+            input[key] = value;
+            Assert.ThrowsAny<ArgumentException>(Read);
+            input[key] = original;
+        }
+        input["swapped"] = 1;
+        Assert.Throws<JsonException>(Read);
+    }
+
+    private static ScoringTrial[] PracticeTrials()
+    {
         var names = new Dictionary<int, string>();
         var session = new ScoringTrialSession(id => names[id], new Draws(0, 0, 0, 0, 0));
-        ScoringTrial[] trials = [
+        return [
             Trial("Sam Rivers", 39, 6, "Alex Lake", 50, 28),
             Trial("Hidden A", 0, 24, "Hidden B", 45, 19),
             Trial("Kai West", 32, 8, "Eli North", 55, 31),
             Trial("Hidden C", 41, 17, "Hidden D", 12, 33),
             Trial("Lee Hill", 48, 25, "Jay Reed", 28, 5)
         ];
-
-        var expected = JsonSerializer.SerializeToNode(trials, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "trainer-trials.json"));
-        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(fixture)), $"Expected {expected}");
 
         // Each practice pair uses an independent fictional slate with seven prior games.
         ScoringTrial Trial(string left, int points, int average, string right, int otherPoints, int otherAverage)
