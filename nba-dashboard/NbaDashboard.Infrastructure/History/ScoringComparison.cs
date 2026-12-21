@@ -10,6 +10,21 @@ public sealed class TrainerStoryRevision
     public RankedScoringStory Candidate { get; }
     public string Revision { get; }
 
+    internal (string GameId, int PlayerId) Performance =>
+        (Candidate.Evidence.Featured.GameId, Candidate.Evidence.Featured.PlayerId);
+
+    public static (IReadOnlyList<TrainerStoryRevision> Training, IReadOnlyList<TrainerStoryRevision> Evaluation)
+        Split(IEnumerable<TrainerStoryRevision> stories, DateOnly evaluationStart)
+    {
+        var sets = stories.ToLookup(s => s.Candidate.Evidence.Featured.Date >= evaluationStart);
+        var training = sets[false];
+        var evaluation = sets[true];
+        if (training.Select(s => s.Performance).Intersect(evaluation.Select(s => s.Performance)).Any())
+            throw new ArgumentException("A performance spans training and evaluation.", nameof(stories));
+
+        return (training.ToArray(), evaluation.ToArray());
+    }
+
     internal TrainerStoryRevision(ScoringReplay replay, string storyId)
     {
         Candidate = replay.Selection.Decisions.SingleOrDefault(d => d.Candidate.Story.StoryId == storyId)
@@ -37,9 +52,7 @@ public sealed class ScoringComparison
 
     public ScoringComparison(TrainerStoryRevision left, TrainerStoryRevision right)
     {
-        var a = left.Candidate.Evidence.Featured;
-        var b = right.Candidate.Evidence.Featured;
-        if (a.GameId == b.GameId && a.PlayerId == b.PlayerId)
+        if (left.Performance == right.Performance)
             throw new ArgumentException("Compare two distinct performances.", nameof(right));
 
         Left = left;

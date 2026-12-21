@@ -96,6 +96,32 @@ public class ScoringReplayTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void TrainerStartsEvaluationOnCutoffAndKeepsEarlierRevisionsTogether()
+    {
+        const string reserve = "scoring:0022300015:1";
+        var original = Replay().TrainerStory(reserve);
+        var corrected = Replay(reservePoints: 38).TrainerStory(reserve);
+        var nextGame = Replay(day: 9).TrainerStory("scoring:0022300017:1");
+
+        var split = TrainerStoryRevision.Split([original, nextGame, corrected], Start.AddDays(8));
+
+        Assert.Equal(new[] { original, corrected }, split.Training);
+        Assert.Same(nextGame, Assert.Single(split.Evaluation));
+    }
+
+    [Fact]
+    public void TrainerRejectsDateCorrectionAcrossCutoffBeforePairing()
+    {
+        const string reserve = "scoring:0022300015:1";
+        var original = Replay().TrainerStory(reserve);
+        var moved = Replay(dateOffset: 1).TrainerStory(reserve);
+        Assert.NotEqual(original.Revision, moved.Revision);
+
+        Assert.Throws<ArgumentException>(() =>
+            TrainerStoryRevision.Split([moved, original], Start.AddDays(8)));
+    }
+
+    [Fact]
     public void TrainerRejectsAnotherRevisionOfTheSamePerformanceButAllowsOpponents()
     {
         const string reserve = "scoring:0022300015:1";
@@ -222,7 +248,8 @@ public class ScoringReplayTests(ITestOutputHelper output)
         }
     }
 
-    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8, int reservePoints = 39)
+    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8, int reservePoints = 39,
+        int dateOffset = 0)
     {
         var games = new List<HistoricalStageGame>();
         var rows = new List<HistoricalStageAppearance>();
@@ -239,7 +266,7 @@ public class ScoringReplayTests(ITestOutputHelper output)
         {
             int number = 2 * i + (home + 1) / 2;
             var id = $"00223{number:D5}";
-            var date = Start.AddDays(i);
+            var date = Start.AddDays(i + dateOffset);
             if (i < day) schedule.Add(new(id, date));
             var game = new HistoricalStageGame($"game:{id}", id, Season, date, Team(home, 22), Team(home + 1, 20));
             if (number != omit) games.Add(game);
@@ -268,6 +295,6 @@ public class ScoringReplayTests(ITestOutputHelper output)
             new Dictionary<int, HistoricalStageWindow> { [2023] = new(2023, new(Start, Start.AddDays(30))) });
         Assert.Empty(staged.Rejected);
         return HistoricalBreakouts.Replay(staged, "boxes:v1", new("schedule:v1", schedule, roster),
-            Season, Start, Start.AddDays(day - 1));
+            Season, Start, Start.AddDays(day - 1 + dateOffset));
     }
 }
