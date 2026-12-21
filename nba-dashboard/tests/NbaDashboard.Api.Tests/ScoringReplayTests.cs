@@ -435,6 +435,39 @@ public class ScoringReplayTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void StabilityOmitsOneTrainingWinAtATimeOnEligibleEditionsOnly()
+    {
+        var replay = Replay();
+        var original = replay.Explain();
+        const string reserve = "scoring:0022300015:1";
+        const string drop = "scoring:0022300016:4";
+        var pair = new ScoringComparison(replay.TrainerStory(reserve), replay.TrainerStory(drop));
+        var trial = new ScoringTrialSession(id => $"Player {id}", new Draws(0)).Next(pair);
+        ScoringExample Win(TrialChoice choice) => ScoringExample.Prepare(
+            [trial.Decide(choice, "control", "v1", DateTimeOffset.UnixEpoch)],
+            [pair.Left, pair.Right], Start.AddDays(8)).Training.Single();
+        var left = Win(TrialChoice.Left);
+        var right = Win(TrialChoice.Right);
+        var quiet = Replay(day: 10);
+
+        var stable = ScoringReview.Prepare(([left, left], []), [replay, quiet]);
+        Assert.Single(stable.ChangedLeads);
+        Assert.Equal(2, stable.Stability!.Refits);
+        Assert.Equal(1, stable.Stability.EligibleEditions);
+        Assert.Empty(stable.Stability.Changes);
+
+        // Opposing votes cancel. The full fit breaks the tie by story ID.
+        var sensitive = ScoringReview.Prepare(([left, right], []), [replay, quiet]);
+        var change = Assert.Single(sensitive.Stability!.Changes);
+        Assert.Equal(new LeadShift(0, Start.AddDays(7), reserve, drop), change);
+        output.WriteLine(JsonSerializer.Serialize(sensitive.Stability));
+        Assert.Null(ScoringReview.Prepare(([left, right], []), [quiet]).Stability);
+        Assert.Null(ScoringReview.Prepare(([left], []), [replay]).Stability);
+        Assert.Null(ScoringReview.Prepare(([], []), [replay]).Stability);
+        Assert.Equal(original, replay.Explain());
+    }
+
+    [Fact]
     public void ReviewShowsFittedWeightsHeldOutAgreementAndOnlyChangedLeads()
     {
         var replay = Replay();
@@ -452,6 +485,11 @@ public class ScoringReplayTests(ITestOutputHelper output)
 
         var review = ScoringReview.Prepare(examples, [replay, Replay(day: 10)]);
         output.WriteLine(JsonSerializer.Serialize(review, new JsonSerializerOptions { WriteIndented = true }));
+        Assert.Null(review.Stability);
+        var win = examples.Training.Single();
+        var stable = ScoringReview.Prepare(([win, win], examples.Evaluation), [replay]);
+        Assert.Equal(2, stable.Stability!.Refits);
+        Assert.Empty(stable.Stability.Changes);
         Assert.Equal(1, review.TrainingCount);
         Assert.Equal(1, review.EvaluationCount);
         Assert.Equal(ScoringCandidate.Fit(examples), review.ProposedWeights);
