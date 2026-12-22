@@ -37,6 +37,18 @@ export function SlateReader() {
           {paper.finals.map(result => <li key={result}>{result}</li>)}
         </ul>
       </section>}
+      {paper && "briefs" in paper && paper.briefs.length > 0 && <section className="mt-6">
+        <h2 className="text-sm font-semibold">In brief</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {paper.briefs.slice(0, 2).map(brief =>
+            <article key={brief.headline} className="border-t border-current pt-2">
+              <h3 className="font-serif text-xl font-bold">{brief.headline}</h3>
+              <p className="text-sm tabular-nums">{brief.result}</p>
+              <p className="mt-1">{brief.fact}</p>
+            </article>
+          )}
+        </div>
+      </section>}
       {paper && "fixtures" in paper && <section className="mt-6 text-sm">
         <h2 className="font-semibold">Today’s games · {paper.edition}</h2>
         <ol>

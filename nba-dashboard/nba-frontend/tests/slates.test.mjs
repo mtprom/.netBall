@@ -57,6 +57,7 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   }
   function assertNoGames(html) {
     assert.doesNotMatch(html, /Final scores|OAK 98|PINE 107|BAY 91|Today’s games|Harbor Arena|Summit Center/)
+    assert.doesNotMatch(html, /In brief|Pine pulls away|Ash rallies|closing run|trailed by six/)
   }
   const first = render("")
   assertNoGames(first)
@@ -78,6 +79,12 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   for (const html of [saved, original]) {
     const strip = html.match(/Final scores · 2024-02-27<\/h2>.*?<ul[^>]*>(.*?)<\/ul>/)
     assert.ok(strip)
+    const briefs = html.match(/In brief<\/h2>(.*?)<\/section>/)
+    assert.ok(briefs)
+    assert.deepEqual(Array.from(briefs[1].matchAll(/<article[^>]*>(.*?)<\/article>/g), m => m[1].replace(/<[^>]+>/g, " ").trim().replace(/ +/g, " ")), [
+      "Pine pulls away PINE 107 · ELK 99 Pine broke a 95–95 tie with a 12–4 closing run.",
+      "Ash rallies past Bay BAY 91 · ASH 96 Ash trailed by six entering the fourth quarter.",
+    ])
     assert.match(html, /Today’s games · 2024-02-28.*ELK at BAY.*5:30\sPM CT.*Harbor Arena.*FOX at PINE.*8:00\sPM CT.*Summit Center/)
     assert.deepEqual(Array.from(strip[1].matchAll(/<li[^>]*>(.*?)<\/li>/g), m => m[1]),
       ["OAK 98 · FOX 102", "PINE 107 · ELK 99", "BAY 91 · ASH 96"])
