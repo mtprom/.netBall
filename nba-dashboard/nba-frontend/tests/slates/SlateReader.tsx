@@ -7,6 +7,10 @@ const chicagoTime = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Chicago", dateStyle: "long", timeStyle: "short",
 })
 
+const tipTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", timeStyle: "short",
+})
+
 const reconstructions = [replay, quiet, outage]
 const stored = [corrected]
 const editions = [...new Set([...stored, ...reconstructions].map(issue => issue.edition))].sort()
@@ -32,6 +36,18 @@ export function SlateReader() {
         <ul className="flex flex-wrap gap-4 tabular-nums">
           {paper.finals.map(result => <li key={result}>{result}</li>)}
         </ul>
+      </section>}
+      {paper && "fixtures" in paper && <section className="mt-6 text-sm">
+        <h2 className="font-semibold">Today’s games · {paper.edition}</h2>
+        <ol>
+          {[...paper.fixtures].sort((a, b) => Date.parse(a.tip) - Date.parse(b.tip)).map(game =>
+            <li key={game.matchup} className="py-2">
+              <strong>{game.matchup}</strong> ·{" "}
+              <time className="tabular-nums" dateTime={game.tip}>{tipTime.format(new Date(game.tip))} CT</time> ·{" "}
+              <span>{game.venue}</span>
+            </li>
+          )}
+        </ol>
       </section>}
       {paper && correction && <aside className="mt-6 border-l-2 border-current pl-4 text-sm">
         {original ? <>
