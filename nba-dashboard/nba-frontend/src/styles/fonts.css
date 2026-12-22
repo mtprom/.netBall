@@ -1,0 +1,5 @@
+/* Newsreader and DM Sans, SIL Open Font License 1.1. Notices: src/assets/fonts/OFL-*.txt */
+@font-face { font-family: "DM Sans"; font-weight: 400; font-display: swap; src: url("../assets/fonts/DMSans-Regular.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 700; font-display: swap; src: url("../assets/fonts/DMSans-Bold.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-weight: 500; font-display: swap; src: url("../assets/fonts/Newsreader-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Newsreader"; font-weight: 800; font-display: swap; src: url("../assets/fonts/Newsreader-ExtraBold.woff2") format("woff2"); }

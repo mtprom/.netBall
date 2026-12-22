@@ -1,87 +1,21 @@
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceLine,
-} from "recharts"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { SeasonStatDatum } from "@/types/history"
+import Plot from "@/components/paper/Plot"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CHART } from "@/data/palette"
+import { percent } from "@/lib/format"
+import type { SeasonStatDatum } from "@/types/history"
 
-interface HomeAwayWinRateTrendProps {
+export default function HomeAwayWinRateTrend({ data }: {
   data: SeasonStatDatum[]
-}
-
-function pct(v: number) {
-  return `${(v * 100).toFixed(0)}%`
-}
-
-export default function HomeAwayWinRateTrend({ data }: HomeAwayWinRateTrendProps) {
-  const filtered = data.filter((d) => d.leagueHomeWinPct !== null && d.gameCount > 0)
-
+}) {
+  const seasons = data.filter(d => d.leagueHomeWinPct !== null && d.gameCount > 0)
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Home Court Advantage</CardTitle>
+      <CardHeader>
+        <CardTitle>Home-court advantage</CardTitle>
+        <small>Share of games won by the home team. The dashed line marks 50%.</small>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={filtered} margin={{ top: 12, right: 16, left: -16, bottom: 48 }}>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="hsl(var(--border))"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="seasonLabel"
-              tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-              interval={Math.max(0, Math.floor(filtered.length / 10) - 1)}
-              angle={-45}
-              textAnchor="end"
-              height={60}
-            />
-            <YAxis
-              domain={[0.4, 0.7]}
-              tickFormatter={pct}
-              tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-            />
-            <ReferenceLine
-              y={0.5}
-              stroke="hsl(var(--muted-foreground))"
-              strokeDasharray="4 4"
-              strokeOpacity={0.5}
-              label={{
-                value: "50%",
-                position: "right",
-                fontSize: 9,
-                fill: "hsl(var(--muted-foreground))",
-              }}
-            />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "hsl(var(--card))",
-                border: "1px solid hsl(var(--border))",
-                borderRadius: "6px",
-                color: "hsl(var(--foreground))",
-                fontSize: 12,
-              }}
-              formatter={(value: number) => [pct(value), "Home Win %"]}
-              labelFormatter={(label) => `Season ${label}`}
-            />
-            <Line
-              type="monotone"
-              dataKey="leagueHomeWinPct"
-              stroke="hsl(var(--primary))"
-              strokeWidth={2}
-              dot={{ r: 3, fill: "hsl(var(--primary))", strokeWidth: 0 }}
-              activeDot={{ r: 5 }}
-              connectNulls={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <Plot title="Home team win rate by season" kind="line" labelHeading="Season" labels={seasons.map(d => d.seasonLabel)} series={[{ name: "Home win rate", color: CHART.blue, values: seasons.map(d => d.leagueHomeWinPct) }]} format={percent} axisFormat={value => percent(value, 0)} domain={[0.4, 0.7]} reference={0.5} />
       </CardContent>
     </Card>
   )

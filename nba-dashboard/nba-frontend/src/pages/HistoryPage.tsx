@@ -1,6 +1,7 @@
+import { PageHead } from "@/components/paper/controls"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { useState, useEffect, useMemo } from "react"
-import Header from "@/components/layout/Header"
-import PageContainer from "@/components/layout/PageContainer"
+import { useSearchParams } from "react-router-dom"
 import FilterBar from "@/components/history/FilterBar"
 import SummaryCards from "@/components/history/SummaryCards"
 import SeasonBarChart from "@/components/history/SeasonBarChart"
@@ -17,19 +18,27 @@ import GameTypeDistribution from "@/components/history/GameTypeDistribution"
 import { Skeleton } from "@/components/ui/skeleton"
 import { HistoryFilter } from "@/types/history"
 import { getHistory, type HistoryResponse } from "@/api/history"
-import { getTeamColorsDark } from "@/data/teams"
-
-export const MIN_SEASON = 1996
-export const MAX_SEASON = 2025
-
-const DEFAULT_FILTER: HistoryFilter = {
-  teamId: null,
-  fromSeason: MIN_SEASON,
-  toSeason: MAX_SEASON,
-}
+import { getTeamInk, TEAM_INFO } from "@/data/teams"
+import { parseTeam } from "@/lib/links"
+import { FIRST_SEASON, parseSeason, seasonOf } from "@/lib/season"
 
 export default function HistoryPage() {
-  const [filter, setFilter] = useState<HistoryFilter>(DEFAULT_FILTER)
+  usePageTitle("History")
+  const [params, setParams] = useSearchParams()
+  const latest = seasonOf()
+  const teamId = parseTeam(params.get("team"))
+  const fromSeason = parseSeason(params.get("from"), FIRST_SEASON)
+  const toSeason = Math.max(fromSeason, parseSeason(params.get("to"), latest))
+  const filter: HistoryFilter = { teamId, fromSeason, toSeason }
+
+  function setFilter(next: HistoryFilter) {
+    const query = new URLSearchParams()
+    if (next.teamId !== null) query.set("team", TEAM_INFO[next.teamId].abbreviation)
+    if (next.fromSeason !== FIRST_SEASON) query.set("from", String(next.fromSeason))
+    if (next.toSeason !== latest) query.set("to", String(next.toSeason))
+    setParams(query, { replace: true, preventScrollReset: true })
+  }
+
   const [data, setData] = useState<HistoryResponse | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -57,29 +66,22 @@ export default function HistoryPage() {
   )
 
   const isTeamSelected = filter.teamId !== null
-  const isFullRange = filter.fromSeason === MIN_SEASON && filter.toSeason === MAX_SEASON
+  const isFullRange = fromSeason === FIRST_SEASON && toSeason === latest
   const isSingleSeasonTeamView = isTeamSelected && filter.fromSeason === filter.toSeason
   const teamColor = isTeamSelected
-    ? getTeamColorsDark(filter.teamId!).primary
+    ? getTeamInk(filter.teamId!)
     : "hsl(var(--primary))"
 
   return (
     <div>
-      <Header />
-      <PageContainer>
-        <div className="mb-6">
-          <h2 className="text-2xl font-semibold tracking-tight">Game History</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Browse and filter historical game records.
-          </p>
-        </div>
+        <PageHead kicker="Season archive" title="History" note={<>Browse and filter historical game records.</>} />
 
         {/* Filter bar */}
         <div className="mb-6">
           <FilterBar
             filter={filter}
             onFilterChange={setFilter}
-            onReset={() => setFilter(DEFAULT_FILTER)}
+            onReset={() => setParams({}, { replace: true })}
           />
         </div>
 
@@ -148,7 +150,6 @@ export default function HistoryPage() {
             </div>
           </div>
         )}
-      </PageContainer>
     </div>
   )
 }

@@ -22,7 +22,7 @@ function GameCard({ label, game, statLabel, statValue, teamColor }: GameCardProp
   return (
     <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-2">
       <div
-        className="text-[10px] font-semibold uppercase tracking-wider"
+        className="text-[11px] font-semibold uppercase tracking-wider"
         style={{ color: teamColor }}
       >
         {label}
@@ -34,7 +34,7 @@ function GameCard({ label, game, statLabel, statValue, teamColor }: GameCardProp
           <div className="text-xs text-muted-foreground">{formatDate(game.date)}</div>
           <div className="flex items-center gap-1.5 text-sm font-medium">
             <span>{TEAM_INFO[game.homeTeamId]?.abbreviation ?? "???"}</span>
-            <span className="font-mono text-foreground">
+            <span className="text-foreground">
               {game.homeScore}–{game.awayScore}
             </span>
             <span>{TEAM_INFO[game.awayTeamId]?.abbreviation ?? "???"}</span>
@@ -56,7 +56,7 @@ export default function BestWorstGamesPanel({ data, teamColor }: BestWorstGamesP
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Best &amp; Worst Games</CardTitle>
+        <CardTitle>Best &amp; Worst Games</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-2 gap-3">

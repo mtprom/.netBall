@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
+    "dev:fixtures": "vite --config vite.fixtures.config.ts --port 5190 --strictPort",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint src --ext .js,.jsx,.ts,.tsx"
@@ -20,7 +21,6 @@
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "react-router-dom": "^6.23.0",
-    "recharts": "^2.12.0",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {

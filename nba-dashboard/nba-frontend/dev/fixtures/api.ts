@@ -1,0 +1,216 @@
+// Serves the fictional league over the application's HTTP contracts during `npm run dev:fixtures`.
+// "Existing" routes copy the response shapes of the ASP.NET controllers. "Proposed" routes are
+// the redesign's requested contracts (docs: src/api/pending.ts).
+import type { IncomingMessage, ServerResponse } from "node:http"
+import type { Plugin, PreviewServer } from "vite"
+import { TEAM_INFO } from "../../src/data/teams"
+import { addDays, buildLeague, teamIds, zoneDate, type Line, type SimGame } from "./league"
+import { editionCalendar, editionFor } from "./edition"
+
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed"
+const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
+const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
+const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
+export const team = (id: number) => ({ id, ...TEAM_INFO[id] })
+
+export function createApi(now = new Date()) {
+  const league = buildLeague(now)
+  const { games, players, current, today } = league
+  const player = new Map(players.map(p => [p.id, p]))
+  const newest = [...games].reverse()
+  const has = (g: SimGame, id: number) => g.home === id || g.away === id
+  const won = (g: SimGame, id: number) => (g.home === id) === (g.hs > g.as)
+  const mine = (g: SimGame, id: number) => (g.home === id ? [g.hs, g.as] : [g.as, g.hs])
+  const seasonGames = (id: number, year = current) => newest.filter(g => g.season === year && has(g, id))
+  const record = (list: SimGame[], id: number) => { const w = list.filter(g => won(g, id)).length; return { wins: w, losses: list.length - w } }
+  const text = (o: { wins: number; losses: number }) => `${o.wins}-${o.losses}`
+  const tsOf = (l: Line) => (l.fga + l.fta ? l.pts / (2 * (l.fga + 0.44 * l.fta)) : 0)
+
+  function standings() {
+    const rows = teamIds.map(id => {
+      const list = seasonGames(id), rec = record(list, id)
+      let run = 0
+      while (run < list.length && won(list[run], id) === won(list[0], id)) run++
+      const off = mean(list.map(g => mine(g, id)[0])), def = mean(list.map(g => mine(g, id)[1]))
+      return {
+        team: team(id), conference: TEAM_INFO[id].conference, ...rec, winPct: round(rec.wins / Math.max(1, list.length), 3), confRank: 0, divRank: 0,
+        homeRecord: text(record(list.filter(g => g.home === id), id)), awayRecord: text(record(list.filter(g => g.away === id), id)),
+        last10: text(record(list.slice(0, 10), id)), streak: list.length ? `${won(list[0], id) ? "W" : "L"} ${run}` : "",
+        offRating: round(off), defRating: round(def), netRating: round(off - def), pace: 99.4,
+        // Proposed additions
+        lastSeven: list.slice(0, 7).reverse().map(g => (won(g, id) ? "W" : "L")),
+      }
+    }).sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses) || b.netRating - a.netRating)
+    for (const c of ["East", "West"]) rows.filter(r => r.conference === c).forEach((r, i) => { r.confRank = i + 1; r.divRank = Math.floor(i / 3) + 1 })
+    return rows
+  }
+  const table = standings()
+
+  const gameDto = (g: SimGame) => ({ id: g.id, date: g.date + "T00:00:00", status: "Final", homeTeamId: g.home, visitorTeamId: g.away, homeScore: g.hs, visitorScore: g.as, arena: `${TEAM_INFO[g.home].city} Arena` })
+  const statRow = (l: Line) => { const p = player.get(l.playerId)!; return { playerId: p.id, playerName: p.name, position: p.pos, jerseyNumber: p.num, minutes: l.min, points: l.pts, rebounds: l.reb, assists: l.ast, steals: l.stl, blocks: l.blk, turnovers: l.tov, fieldGoalPct: round(l.fgm / Math.max(1, l.fga), 3), threePointPct: round(l.tpm / Math.max(1, l.tpa), 3), freeThrowPct: round(l.ftm / Math.max(1, l.fta), 3), plusMinus: 0 } }
+  const rowsFor = (id: number, from = 0, to = 9999) => newest.filter(g => g.box && g.season >= from && g.season <= to).flatMap(g => g.box!.flatMap((side, k) => side.filter(l => l.playerId === id).map(l => ({ g, l, team: k ? g.away : g.home }))))
+
+  const TIPS = ["23:00", "23:00", "23:30", "00:00", "00:30", "02:00", ""]
+  function upcoming(state: Scenario) {
+    const out = []
+    for (let i = 0; i < 7; i++) {
+      const [home, away] = [league.tonight[i * 2], league.tonight[i * 2 + 1]]
+      // Midnight Eastern is how the current endpoint encodes "no tip time published".
+      const date = TIPS[i] ? `${TIPS[i] < "12" ? addDays(today, 1) : today}T${TIPS[i]}:00.0000000Z` : `${today}T05:00:00.0000000Z`
+      const live = state === "stale" && i === 0
+      out.push({ game: { id: `00299${i + 10001}`, date, status: live ? "In Progress" : "Scheduled", homeTeamId: home, visitorTeamId: away, homeScore: live ? 80 : 0, visitorScore: live ? 77 : 0, arena: `${TEAM_INFO[home].city} Arena` }, homeTeam: team(home), visitorTeam: team(away) })
+    }
+    return out
+  }
+
+  function averages(id: number) {
+    const list = seasonGames(id)
+    const side = (g: SimGame, k: "reb" | "ast") => g.box![g.home === id ? 0 : 1].reduce((s, l) => s + l[k], 0)
+    return { teamId: id, gamesPlayed: list.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: round(mean(list.map(g => side(g, "reb")))), assists: round(mean(list.map(g => side(g, "ast")))), lastPlayed: list[0]?.date ?? null }
+  }
+
+  function history(q: URLSearchParams) {
+    const id = Number(q.get("teamId")) || null, from = +(q.get("fromSeason") ?? 1996), to = +(q.get("toSeason") ?? 2025)
+    const list = games.filter(g => g.season >= from && g.season <= to && (!id || has(g, id)))
+    const years = [...new Set(list.map(g => g.season))]
+    const margin = (g: SimGame) => Math.abs(g.hs - g.as)
+    const dto = (g: SimGame) => ({ id: g.id, date: g.date, seasonYear: g.season, month: +g.date.slice(5, 7), homeTeamId: g.home, awayTeamId: g.away, homeScore: g.hs, awayScore: g.as })
+    const wins = (l: SimGame[]) => l.filter(g => (id ? won(g, id) : g.hs > g.as)).length
+    const months = [10, 11, 12, 1, 2, 3, 4], placement = id && from === to
+    const ranked = placement ? teamIds.map(t => ({ t, ...record(games.filter(g => g.season === from && has(g, t)), t) })).filter(x => x.wins + x.losses).sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses)) : []
+    const conf: Record<string, number> = {}
+    const teams = ranked.map((x, i) => { const c = TEAM_INFO[x.t].conference; conf[c] = (conf[c] ?? 0) + 1; return { teamId: x.t, teamName: TEAM_INFO[x.t].fullName, abbreviation: TEAM_INFO[x.t].abbreviation, conference: c, wins: x.wins, losses: x.losses, gameCount: x.wins + x.losses, winPct: round(x.wins / (x.wins + x.losses), 3), leagueRank: i + 1, conferenceRank: conf[c] } })
+    const self = teams.find(t => t.teamId === id)
+    const byMargin = [...list].sort((a, b) => margin(a) - margin(b) || b.date.localeCompare(a.date))
+    const pick = (l: SimGame[], f: (g: SimGame) => number) => (l.length ? dto(l.reduce((a, b) => (f(b) > f(a) ? b : a))) : null)
+    return {
+      metrics: { totalGames: list.length, seasonsCovered: years.length, avgMarginOfVictory: round(mean(list.map(margin))) },
+      seasonBarData: Array.from({ length: to - from + 1 }, (_, i) => ({ seasonYear: from + i, seasonLabel: label(from + i), gameCount: list.filter(g => g.season === from + i).length, annotation: { 1998: "lockout", 2011: "lockout", 2019: "bubble" }[from + i] ?? null })),
+      heatmapData: years.flatMap(y => months.map(m => { const c = list.filter(g => g.season === y && +g.date.slice(5, 7) === m), w = wins(c); return { seasonYear: y, month: m, wins: w, losses: c.length - w, winPct: c.length ? round(w / c.length, 3) : null } })),
+      closestGames: byMargin.slice(0, 20).map(dto),
+      blowoutGames: [...byMargin].reverse().filter(g => margin(g) >= 20).slice(0, 20).map(dto),
+      seasonStats: years.map(y => { const s = list.filter(g => g.season === y), w = wins(s); return { seasonYear: y, seasonLabel: label(y), gameCount: s.length, winPct: id ? round(w / s.length, 3) : null, homeWinPct: id && w ? round(s.filter(g => g.home === id && won(g, id)).length / w, 3) : null, awayWinPct: id && w ? round(s.filter(g => g.away === id && won(g, id)).length / w, 3) : null, avgTotalPoints: id ? null : round(mean(s.map(g => g.hs + g.as))), leagueHomeWinPct: id ? null : round(w / s.length, 3), closeGames: s.filter(g => margin(g) <= 5).length, moderateGames: s.filter(g => margin(g) > 5 && margin(g) < 20).length, blowoutGames: s.filter(g => margin(g) >= 20).length } }),
+      bestWorstGames: id ? { largestWin: pick(list.filter(g => won(g, id)), margin), largestLoss: pick(list.filter(g => !won(g, id)), margin), highestScoringGame: pick(list, g => g.hs + g.as), lowestScoringGame: pick(list, g => -g.hs - g.as) } : null,
+      leaguePlacement: self ? { seasonYear: from, seasonLabel: label(from), selectedTeamId: id, selectedLeagueRank: self.leagueRank, selectedConferenceRank: self.conferenceRank, selectedConference: self.conference, teams } : null,
+    }
+  }
+
+  function playerHistory(q: URLSearchParams) {
+    const p = player.get(Number(q.get("playerId")))
+    if (!p) return null
+    const all = rowsFor(p.id), years = [...new Set(all.map(x => x.g.season))].sort()
+    const rows = rowsFor(p.id, +(q.get("fromSeason") ?? 1996), +(q.get("toSeason") ?? 2025))
+    const adv = (l: Line) => ({ offRating: 112.4, defRating: 109.1, netRating: round(3.3 + (l.pts - p.ppg) / 2), astPct: round(l.ast / 30, 3), orebPct: 0.04, drebPct: 0.12, rebPct: round(l.reb / 70, 3), efgPct: round((l.fgm + 0.5 * l.tpm) / Math.max(1, l.fga), 3), tsPct: round(tsOf(l), 3), usgPct: round(Math.min(0.4, 0.1 + l.fga / 90), 3), pace: 99.2, pie: round(l.pts / 220, 3) })
+    const full = rows.map(({ g, l, team: t }) => ({
+      gameId: g.id, date: g.date, seasonYear: g.season, teamId: t, opponentTeamId: g.home === t ? g.away : g.home, isHome: g.home === t, won: won(g, t), homeTeamId: g.home, awayTeamId: g.away, homeScore: g.hs, awayScore: g.as, startPosition: p.ppg > 12 ? p.pos[0] : "",
+      minutes: l.min, points: l.pts, rebounds: l.reb, assists: l.ast, steals: l.stl, blocks: l.blk, turnovers: l.tov, personalFouls: l.pf, plusMinus: won(g, t) ? 6 : -5, fieldGoalsMade: l.fgm, fieldGoalsAttempted: l.fga, fieldGoalPct: round(l.fgm / Math.max(1, l.fga), 3), threePointersMade: l.tpm, threePointersAttempted: l.tpa, threePointPct: round(l.tpm / Math.max(1, l.tpa), 3), freeThrowsMade: l.ftm, freeThrowsAttempted: l.fta, freeThrowPct: round(l.ftm / Math.max(1, l.fta), 3), offensiveRebounds: l.oreb, defensiveRebounds: l.reb - l.oreb, ...adv(l),
+    }))
+    type Full = (typeof full)[number]
+    const avg = (list: Full[]) => {
+      const m = (k: keyof Full, d = 1) => round(mean(list.map(x => Number(x[k]))), d), s = (k: keyof Full) => list.reduce((a, x) => a + Number(x[k]), 0), ratio = (a: keyof Full, b: keyof Full) => round(s(a) / Math.max(1, s(b)), 3)
+      return { gamesPlayed: list.length, minutes: m("minutes"), points: m("points"), rebounds: m("rebounds"), assists: m("assists"), steals: m("steals"), blocks: m("blocks"), turnovers: m("turnovers"), plusMinus: m("plusMinus"), fieldGoalPct: ratio("fieldGoalsMade", "fieldGoalsAttempted"), threePointPct: ratio("threePointersMade", "threePointersAttempted"), freeThrowPct: ratio("freeThrowsMade", "freeThrowsAttempted"), efgPct: m("efgPct", 3), tsPct: m("tsPct", 3), netRating: m("netRating"), usgPct: m("usgPct", 3), astPct: m("astPct", 3), rebPct: m("rebPct", 3), pie: m("pie", 3) }
+    }
+    const best = (f: (x: Full) => number) => (full.length ? full.reduce((a, b) => (f(b) > f(a) ? b : a)) : null)
+    const split = (key: string, l: string, f: (x: Full) => boolean) => ({ key, label: l, ...avg(full.filter(f)) })
+    return {
+      player: { playerId: p.id, playerName: p.name, position: p.pos, jerseyNumber: p.num, isActive: true, currentTeamId: p.team, currentTeamName: TEAM_INFO[p.team].fullName, currentTeamAbbreviation: TEAM_INFO[p.team].abbreviation, firstSeasonYear: years[0], lastSeasonYear: years[years.length - 1] },
+      availableSeasonYears: years, metrics: (({ gamesPlayed, minutes, points, rebounds, assists }) => ({ totalGames: gamesPlayed, seasonsCovered: new Set(full.map(x => x.seasonYear)).size, avgMinutes: minutes, avgPoints: points, avgRebounds: rebounds, avgAssists: assists }))(avg(full)),
+      gameLog: full, seasonStats: years.filter(y => full.some(x => x.seasonYear === y)).map(y => ({ seasonYear: y, seasonLabel: label(y), ...avg(full.filter(x => x.seasonYear === y)) })),
+      homeAwaySplits: [split("home", "Home", x => x.isHome), split("away", "Away", x => !x.isHome)], winLossSplits: [split("wins", "Wins", x => x.won), split("losses", "Losses", x => !x.won)],
+      highlights: { highestPoints: best(x => x.points), highestRebounds: best(x => x.rebounds), highestAssists: best(x => x.assists), bestEfficiency: best(x => x.tsPct), worstShooting: best(x => (x.fieldGoalsAttempted ? -x.fieldGoalPct : -9)), bestPlusMinus: best(x => x.plusMinus), worstPlusMinus: best(x => -x.plusMinus) },
+    }
+  }
+
+  function form(window: number) {
+    return players.flatMap(p => {
+      const rows = rowsFor(p.id, current, current)
+      if (rows.length < window * 2) return []
+      const a = rows.slice(0, window), b = rows.slice(window)
+      const m = (l: typeof rows, f: (l: Line) => number, d = 1) => round(mean(l.map(x => f(x.l))), d)
+      const pair = (f: (l: Line) => number, d = 1) => [m(a, f, d), m(b, f, d), round(mean(a.map(x => f(x.l))) - mean(b.map(x => f(x.l))), d)]
+      const [pts, reb, ast, fg, ts] = [pair(l => l.pts), pair(l => l.reb), pair(l => l.ast), pair(l => l.fgm / Math.max(1, l.fga), 3), pair(tsOf, 3)]
+      return [{ playerId: p.id, playerName: p.name, position: p.pos, jerseyNumber: p.num, team: team(p.team), heatScore: round(pts[2] * 0.3 + ts[2] * 5 + ast[2] * 0.1 + reb[2] * 0.08, 3), gamesPlayed: a.length, baselineGamesPlayed: b.length, ptsAvg: pts[0], rebAvg: reb[0], astAvg: ast[0], fgPct: fg[0], tsPct: ts[0], netRating: 2.1, baselinePtsAvg: pts[1], baselineRebAvg: reb[1], baselineAstAvg: ast[1], baselineFgPct: fg[1], baselineTsPct: ts[1], baselineNetRating: 1.4, ptsDelta: pts[2], rebDelta: reb[2], astDelta: ast[2], fgPctDelta: fg[2], tsPctDelta: ts[2], netRatingDelta: 0.7 }]
+    })
+  }
+  function teamForm(window: number) {
+    return teamIds.flatMap(id => {
+      const l = seasonGames(id), a = l.slice(0, window), b = l.slice(window)
+      if (b.length < window) return []
+      const s = (x: SimGame[]) => { const w = record(x, id), o = mean(x.map(g => mine(g, id)[0])), d = mean(x.map(g => mine(g, id)[1])); return { ...w, pct: w.wins / x.length, o, d, n: o - d } }
+      const x = s(a), y = s(b)
+      return [{ team: team(id), heatScore: round((x.pct - y.pct) * 6 + (x.n - y.n) * 0.15 + (x.o - y.o) * 0.05 + (y.d - x.d) * 0.05, 3), windowWins: x.wins, windowLosses: x.losses, windowWinPct: round(x.pct, 3), windowPtsScored: round(x.o), windowPtsAllowed: round(x.d), windowNetRating: round(x.n), baselineWinPct: round(y.pct, 3), baselineOffRating: round(y.o), baselineDefRating: round(y.d), baselineNetRating: round(y.n), winPctDelta: round(x.pct - y.pct, 3), scoringDelta: round(x.o - y.o), netRatingDelta: round(x.n - y.n) }]
+    })
+  }
+
+  // ── Proposed contracts ─────────────────────────────────────────────
+  const result = (g: SimGame) => ({ id: g.id, gameDate: g.date, status: "Final", homeTeamId: g.home, visitorTeamId: g.away, homeScore: g.hs, visitorScore: g.as, overtimes: g.hp.length - 4 })
+  const lastDay = newest[0].date
+  function gameCenter(id: string, state: Scenario) {
+    const g = games.find(x => x.id === id)
+    if (g) return { ...result(g), tipoff: null, arena: `${TEAM_INFO[g.home].city} Arena`, neutralSite: false, updatedAt: now.toISOString(), homePeriods: g.hp, visitorPeriods: g.ap, period: null, clock: null, largestRun: null, homePlayers: g.box?.[0].map(statRow) ?? [], visitorPlayers: g.box?.[1].map(statRow) ?? [], homeAverages: null, visitorAverages: null }
+    const u = upcoming(state).find(x => x.game.id === id)
+    if (!u) return null
+    const live = u.game.status === "In Progress"
+    return { id, gameDate: today, status: u.game.status, tipoff: u.game.date.includes("T05:00") ? null : u.game.date, arena: u.game.arena, neutralSite: false, homeTeamId: u.game.homeTeamId, visitorTeamId: u.game.visitorTeamId, homeScore: live ? 80 : null, visitorScore: live ? 77 : null, overtimes: 0, updatedAt: new Date(Date.now() - (live ? 26 : 1) * 6e4).toISOString(), homePeriods: live ? [28, 27, 25] : [], visitorPeriods: live ? [31, 20, 26] : [], period: live ? 3 : null, clock: live ? "0:00" : null, homePlayers: [], visitorPlayers: [], homeAverages: averages(u.game.homeTeamId), visitorAverages: averages(u.game.visitorTeamId) }
+  }
+  const editionInput = { league, table, form, result, lastDay, chicago: zoneDate("America/Chicago", now), box: (id: string) => games.find(g => g.id === id)! }
+
+  return function route(url: URL, state: Scenario): unknown {
+    const p = url.pathname, q = url.searchParams
+    let m: RegExpMatchArray | null
+    if (p === "/api/games/upcoming") return state === "empty" ? [] : upcoming(state)
+    if (p === "/api/players/season-averages") {
+      const ids = (q.get("teamIds") ?? "").split(",").map(Number)
+      return Object.fromEntries(players.filter(x => ids.includes(x.team)).map(x => { const l = rowsFor(x.id, current, current).map(y => y.l), a = (f: (l: Line) => number, d = 1) => round(mean(l.map(f)), d); return [x.id, { playerId: x.id, playerName: x.name, position: x.pos, jerseyNumber: x.num, gamesPlayed: l.length, ptsAvg: a(y => y.pts), rebAvg: a(y => y.reb), astAvg: a(y => y.ast), stlAvg: a(y => y.stl), blkAvg: a(y => y.blk), fgPct: a(y => y.fgm / Math.max(1, y.fga), 3), fg3Pct: 0.36, tsPct: a(tsOf, 3) }] }))
+    }
+    if (p === "/api/players/search") {
+      const s = (q.get("query") ?? "").trim().toLowerCase() // accent sensitive, like the current endpoint
+      return state === "empty" || !s ? [] : players.filter(x => x.name.toLowerCase().includes(s)).slice(0, 20).map(x => { const y = rowsFor(x.id); return { playerId: x.id, playerName: x.name, position: x.pos, jerseyNumber: x.num, currentTeamId: x.team, currentTeamName: TEAM_INFO[x.team].fullName, currentTeamAbbreviation: TEAM_INFO[x.team].abbreviation, isActive: true, firstSeasonYear: Math.min(...y.map(z => z.g.season)), lastSeasonYear: Math.max(...y.map(z => z.g.season)), gamesPlayed: y.length } })
+    }
+    if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] } : h }
+    if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q)
+    if (p === "/api/standings") return state === "empty" ? [] : table
+    if (p === "/api/hot/players") { const l = form(q.get("window") === "10" ? 10 : 5).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.filter(x => x.heatScore > 0).slice(0, 25), cold: l.filter(x => x.heatScore < 0).reverse().slice(0, 25) } }
+    if (p === "/api/hot/teams") { const l = teamForm(q.get("window") === "10" ? 10 : 5).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.slice(0, 15), cold: l.slice(15).reverse() } }
+    if ((m = p.match(/^\/api\/teams\/(\d+)\/matchup\/(\d+)$/))) {
+      const [a, b] = [+m[1], +m[2]], l = newest.filter(g => g.box && has(g, a) && has(g, b)).slice(0, 5), w = l.filter(g => won(g, a)).length
+      return { team: team(a), opponent: team(b), games: state === "empty" ? [] : l.map(g => ({ game: gameDto(g), homeTeam: team(g.home), visitorTeam: team(g.away), homePlayerStats: g.box![0].map(statRow), visitorPlayerStats: g.box![1].map(statRow) })), teamWins: state === "empty" ? 0 : w, opponentWins: state === "empty" ? 0 : l.length - w }
+    }
+    // Proposed
+    if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
+    if ((m = p.match(/^\/api\/teams\/(\d+)\/recent$/))) { const id = +m[1]; return { teamId: id, seasonYear: current, games: state === "empty" ? [] : seasonGames(id).slice(0, Number(q.get("limit") ?? 9)).map(result) } }
+    if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(averages)
+    if (p === "/api/hot/scoring") return state === "empty" ? [] : form(q.get("window") === "10" ? 10 : 5).filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5)
+    if (p === "/api/daily") return editionCalendar(editionInput)
+    if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state)
+    if ((m = p.match(/^\/api\/games\/(\d{10})$/))) return gameCenter(m[1], state)
+    return null
+  }
+}
+
+export function fixtureServer(): Plugin {
+  let state: Scenario = "ok"
+  return {
+    name: "netball-fixtures",
+    configureServer: serve,
+    configurePreviewServer: serve,
+  }
+
+  function serve(server: Pick<PreviewServer, "middlewares">) {
+      let api: ReturnType<typeof createApi> | undefined
+      server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
+        const url = new URL(req.url ?? "/", "http://localhost")
+        const send = (code: number, body: unknown) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(body)) }
+        // Switch scenarios from a terminal or test: /__fixtures?state=error
+        if (url.pathname === "/__fixtures") { state = (url.searchParams.get("state") as Scenario) ?? "ok"; return send(200, { state }) }
+        if (!url.pathname.startsWith("/api/")) return next()
+        const reply = () => {
+          if (state === "error") return send(500, { error: "Fixture failure" })
+          const body = (api ??= createApi())(url, state)
+          return body === null ? send(404, { error: "Not found" }) : send(200, body)
+        }
+        if (state === "slow") setTimeout(reply, 4000)
+        else reply()
+      })
+  }
+}

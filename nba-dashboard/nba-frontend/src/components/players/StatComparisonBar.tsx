@@ -35,7 +35,7 @@ export default function StatComparisonBar({
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
         <Badge
           variant={isPositive ? "default" : "secondary"}
-          className="h-5 px-1.5 text-[10px] font-mono"
+          className="h-5 px-1.5 text-[11px]"
           style={isPositive ? { backgroundColor: teamColor, color: "#fff" } : undefined}
         >
           {deltaFmt}
@@ -45,28 +45,28 @@ export default function StatComparisonBar({
       <div className="space-y-1">
         {/* Season avg bar */}
         <div className="flex items-center gap-2">
-          <span className="w-12 text-right text-[10px] text-muted-foreground">Season</span>
+          <span className="w-12 text-right text-[11px] text-muted-foreground">Season</span>
           <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full bg-muted-foreground/30"
               style={{ width: `${seasonWidth}%` }}
             />
           </div>
-          <span className="w-12 text-right font-mono text-xs text-muted-foreground">
+          <span className="w-12 text-right text-xs text-muted-foreground">
             {fmt(seasonAvg)}
           </span>
         </div>
 
         {/* Vs opponent bar */}
         <div className="flex items-center gap-2">
-          <span className="w-12 text-right text-[10px] text-foreground">vs OPP</span>
+          <span className="w-12 text-right text-[11px] text-foreground">vs OPP</span>
           <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-muted">
             <div
               className="h-full rounded-full"
               style={{ width: `${vsWidth}%`, backgroundColor: teamColor }}
             />
           </div>
-          <span className="w-12 text-right font-mono text-xs font-semibold">
+          <span className="w-12 text-right text-xs font-semibold">
             {fmt(vsOpponentAvg)}
           </span>
         </div>

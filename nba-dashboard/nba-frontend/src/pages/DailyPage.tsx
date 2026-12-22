@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
+import { usePageTitle } from "../hooks/usePageTitle"
 import { readDaily, type Edition } from "../api/daily"
 
 function chicagoDate() {
@@ -8,6 +9,7 @@ function chicagoDate() {
 
 export default function DailyPage() {
   const [params] = useSearchParams()
+  usePageTitle("Daily")
   const demo = params.has("demo")
   return <DailyReader key={demo ? "demo" : "live"} demo={demo} />
 }
@@ -42,37 +44,31 @@ function DailyReader({ demo }: { demo: boolean }) {
 
 export function DailyView({ demo, paper, message }: { demo: boolean; paper: Edition | null; message: string }) {
   return (
-    <main className="min-h-screen bg-[#f7f2e6] px-6 py-10 text-[#20211f]">
-      <article className="mx-auto max-w-3xl">
-        <header className="flex items-center justify-between border-y-4 border-double border-current py-4">
-          <Link to="/" className="font-serif text-3xl font-black tracking-tight">.netBall</Link>
-          <Link to="/games" className="text-sm underline underline-offset-4">All games →</Link>
-        </header>
-        <p className="mt-10 font-mono text-xs font-bold uppercase tracking-widest text-[#99341f]">
+    <article className="mx-auto max-w-3xl py-9">
+        <p className="kicker">
           {demo ? "Fictional demo" : "Morning paper"}
           {paper?.reconstructed && " · Reconstructed"}
           {paper && <span className="inline-block"> / {paper.edition}</span>}
         </p>
         {paper?.lead === null ? <>
-          <h1 className="my-7 font-serif text-4xl font-bold">Limited edition</h1>
+          <h1 className="my-7">Limited edition</h1>
           <p role="status">{paper.reason}</p>
           <h2 className="mt-8 font-semibold">Final scores · {paper.gameDate}</h2>
-          <ul className="mt-3 divide-y divide-current border-y border-current text-xl tabular-nums">
+          <ul className="mt-3 divide-y divide-[color:var(--rule)] border-y border-[color:var(--rule)] text-xl tabular-nums">
             {paper.results.map((result, index) => <li className="py-3" key={index}>{result}</li>)}
           </ul>
         </> : paper ? <>
-          <h1 className="my-7 font-serif text-5xl font-bold leading-none tracking-tight sm:text-7xl">{paper.lead.headline}</h1>
-          {paper.tagline && <p className="mb-7 break-words font-serif text-2xl italic">{paper.tagline}</p>}
-          <p className="border-y border-current py-4 text-xl font-semibold tabular-nums">{paper.lead.result}</p>
+          <h1 className="my-7">{paper.lead.headline}</h1>
+          {paper.tagline && <p className="copy mb-7 break-words">{paper.tagline}</p>}
+          <p className="border-y border-[color:var(--rule)] py-4 text-xl font-semibold tabular-nums">{paper.lead.result}</p>
           <details className="mt-6">
             <summary className="cursor-pointer font-semibold">Behind the headline</summary>
             {paper.lead.points != null && paper.lead.teammates != null && (
               <p className="mt-3">{paper.lead.points} points by the featured player + {paper.lead.teammates} by teammates = {paper.lead.points + paper.lead.teammates} team points.</p>
             )}
-            <p className="mt-3 font-mono text-sm">{paper.gameDate} · Game {paper.lead.gameId}</p>
+            <p className="mt-3 text-sm">{paper.gameDate} · Game {paper.lead.gameId}</p>
           </details>
-        </> : <p role="status" className="my-8 font-serif text-3xl">{message}</p>}
-      </article>
-    </main>
+        </> : <p role="status" className="my-8 copy">{message}</p>}
+    </article>
   )
 }

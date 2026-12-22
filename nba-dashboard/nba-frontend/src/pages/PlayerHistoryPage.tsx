@@ -1,6 +1,7 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react"
-import Header from "@/components/layout/Header"
-import PageContainer from "@/components/layout/PageContainer"
+import { PageHead } from "@/components/paper/controls"
+import { usePageTitle } from "@/hooks/usePageTitle"
+import { useEffect, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import PlayerBestWorstPanel from "@/components/player-history/PlayerBestWorstPanel"
 import PlayerGameLogPanel from "@/components/player-history/PlayerGameLogPanel"
 import PlayerHeaderCard from "@/components/player-history/PlayerHeaderCard"
@@ -11,62 +12,47 @@ import PlayerSplitChart from "@/components/player-history/PlayerSplitChart"
 import PlayerSummaryCards from "@/components/player-history/PlayerSummaryCards"
 import PlayerTrendChart from "@/components/player-history/PlayerTrendChart"
 import { Skeleton } from "@/components/ui/skeleton"
-import { getPlayerHistory, searchPlayers } from "@/api/player-history"
-import { seasonRange } from "@/data/player-history"
-import { getTeamColorsDark } from "@/data/teams"
+import { getPlayerHistory } from "@/api/player-history"
+import { CHART } from "@/data/palette"
+import { PLAYER_HISTORY_METRICS } from "@/data/player-history"
+import { slug } from "@/lib/format"
+import { parsePlayer } from "@/lib/links"
+import { FIRST_SEASON, parseSeason, seasonOf } from "@/lib/season"
+import { getTeamInk } from "@/data/teams"
 import type {
   PlayerHistoryFilter,
+  PlayerHistoryMetricKey,
   PlayerHistoryResponse,
   PlayerHistorySearchResult,
 } from "@/types/player-history"
 
-const DEFAULT_FILTER: PlayerHistoryFilter = {
-  playerId: null,
-  fromSeason: 1996,
-  toSeason: 2025,
-  granularity: "season",
-  metric: "points",
-}
-
 export default function PlayerHistoryPage() {
-  const [filter, setFilter] = useState<PlayerHistoryFilter>(DEFAULT_FILTER)
-  const [searchQuery, setSearchQuery] = useState("")
-  const deferredQuery = useDeferredValue(searchQuery)
-  const [searchResults, setSearchResults] = useState<PlayerHistorySearchResult[]>([])
-  const [selectedPlayer, setSelectedPlayer] = useState<PlayerHistorySearchResult | null>(null)
-  const [searching, setSearching] = useState(false)
-  const [loading, setLoading] = useState(false)
+  usePageTitle("Player history")
+  const [params, setParams] = useSearchParams()
+  const latest = seasonOf()
   const [data, setData] = useState<PlayerHistoryResponse | null>(null)
+  const seasons = data?.availableSeasonYears ?? []
+  const view = params.get("view")
+  const metric = params.get("metric") as PlayerHistoryMetricKey | null
+  const fromSeason = parseSeason(params.get("from"), FIRST_SEASON)
+  const filter: PlayerHistoryFilter = {
+    playerId: parsePlayer(params.get("player")),
+    fromSeason,
+    toSeason: Math.max(fromSeason, parseSeason(params.get("to"), latest)),
+    granularity: view === "season" || view === "game" ? view : seasons.length > 1 ? "season" : "game",
+    metric: metric && metric in PLAYER_HISTORY_METRICS ? metric : "points",
+  }
+  const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    const query = deferredQuery.trim()
-    const selectedName = selectedPlayer?.playerName ?? ""
-
-    if (query.length < 2 || query === selectedName) {
-      setSearchResults([])
-      setSearching(false)
-      return
-    }
-
-    let cancelled = false
-    setSearching(true)
-
-    searchPlayers(query)
-      .then((results) => {
-        if (!cancelled) setSearchResults(results)
-      })
-      .catch((error) => {
-        console.error("Failed to search players", error)
-        if (!cancelled) setSearchResults([])
-      })
-      .finally(() => {
-        if (!cancelled) setSearching(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [deferredQuery, selectedPlayer?.playerName])
+  function setFilter(next: PlayerHistoryFilter) {
+    const query = new URLSearchParams(params)
+    const put = (key: string, value: string, plain: string) => value === plain ? query.delete(key) : query.set(key, value)
+    put("from", String(next.fromSeason), String(FIRST_SEASON))
+    put("to", String(next.toSeason), String(latest))
+    if (next.granularity !== filter.granularity) query.set("view", next.granularity)
+    put("metric", next.metric, "points")
+    setParams(query, { replace: true, preventScrollReset: true })
+  }
 
   useEffect(() => {
     if (filter.playerId === null) {
@@ -95,62 +81,28 @@ export default function PlayerHistoryPage() {
     }
   }, [filter.playerId, filter.fromSeason, filter.toSeason])
 
-  const availableSeasonYears = useMemo(() => {
-    if (data?.availableSeasonYears?.length) return data.availableSeasonYears
-    if (selectedPlayer) return seasonRange(selectedPlayer.firstSeasonYear, selectedPlayer.lastSeasonYear)
-    return []
-  }, [data?.availableSeasonYears, selectedPlayer])
-
-  const accentColor = data?.player.currentTeamId != null
-    ? getTeamColorsDark(data.player.currentTeamId).primary
-    : selectedPlayer?.currentTeamId != null
-      ? getTeamColorsDark(selectedPlayer.currentTeamId).primary
-      : "hsl(var(--primary))"
+  const accentColor = data?.player.currentTeamId != null ? getTeamInk(data.player.currentTeamId) : CHART.rust
 
   function handleSelectPlayer(player: PlayerHistorySearchResult) {
-    const granularity = player.firstSeasonYear === player.lastSeasonYear ? "game" : "season"
-    setSelectedPlayer(player)
-    setSearchQuery(player.playerName)
-    setSearchResults([])
-    setFilter((current) => ({
-      ...current,
-      playerId: player.playerId,
-      fromSeason: player.firstSeasonYear,
-      toSeason: player.lastSeasonYear,
-      granularity,
-    }))
+    setParams({ player: `${slug(player.playerName)}-${player.playerId}` })
   }
 
   function handleReset() {
-    setSelectedPlayer(null)
-    setSearchQuery("")
-    setSearchResults([])
-    setData(null)
-    setFilter(DEFAULT_FILTER)
+    setParams({})
   }
 
   return (
     <div>
-      <Header />
-      <PageContainer>
-        <div className="mb-6">
-          <h2 className="text-2xl font-semibold tracking-tight">Player History</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Browse player box scores and season-level trends across any available range.
-          </p>
-        </div>
+        <PageHead kicker="Box scores" title="Player history" note={<>Browse player box scores and season-level trends across any available range.</>} />
 
         <div className="mb-6">
           <PlayerHistoryFilterBar
             filter={filter}
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
             onSelectPlayer={handleSelectPlayer}
-            searchResults={searchResults}
-            availableSeasonYears={availableSeasonYears}
+            availableSeasonYears={seasons}
+            selectedName={data?.player.playerName ?? ""}
             onFilterChange={setFilter}
             onReset={handleReset}
-            isSearching={searching}
           />
         </div>
 
@@ -192,7 +144,7 @@ export default function PlayerHistoryPage() {
               seasonStats={data.seasonStats}
               metric={filter.metric}
               granularity={filter.granularity}
-              onMetricChange={(metric) => setFilter((current) => ({ ...current, metric }))}
+              onMetricChange={(metric) => setFilter({ ...filter, metric })}
               accentColor={accentColor}
             />
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -224,7 +176,6 @@ export default function PlayerHistoryPage() {
             <PlayerGameLogPanel games={data.gameLog} />
           </div>
         )}
-      </PageContainer>
     </div>
   )
 }

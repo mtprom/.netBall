@@ -1,6 +1,7 @@
+import { seasonLabel, seasonOf } from "@/lib/season"
+import { PageHead } from "@/components/paper/controls"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { useState, useEffect, useMemo } from "react"
-import Header from "@/components/layout/Header"
-import PageContainer from "@/components/layout/PageContainer"
 import StandingsTable from "@/components/standings/StandingsTable"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -8,6 +9,7 @@ import { getStandings } from "@/api/standings"
 import type { StandingsEntry } from "@/types"
 
 export default function StandingsPage() {
+  usePageTitle("Standings")
   const [standings, setStandings] = useState<StandingsEntry[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -43,14 +45,7 @@ export default function StandingsPage() {
 
   return (
     <div>
-      <Header />
-      <PageContainer>
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold">Standings</h2>
-          <p className="text-sm text-muted-foreground">
-            2025-26 Regular Season
-          </p>
-        </div>
+        <PageHead kicker="The race" title="Standings" note={<>{seasonLabel(seasonOf())} regular season</>} />
 
         {loading ? (
           <div className="space-y-3">
@@ -74,7 +69,6 @@ export default function StandingsPage() {
             </TabsContent>
           </Tabs>
         )}
-      </PageContainer>
     </div>
   )
 }

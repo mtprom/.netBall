@@ -35,7 +35,7 @@ export default function PlayerBestWorstPanel({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Best &amp; Worst Performances</CardTitle>
+        <CardTitle>Best &amp; Worst Performances</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -44,7 +44,7 @@ export default function PlayerBestWorstPanel({
             return (
               <div key={key} className="rounded-lg border border-border bg-card p-4">
                 <div
-                  className="text-[10px] font-semibold uppercase tracking-wider"
+                  className="text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: accentColor }}
                 >
                   {label}

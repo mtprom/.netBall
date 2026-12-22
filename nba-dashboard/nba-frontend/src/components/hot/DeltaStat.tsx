@@ -10,9 +10,9 @@ export default function DeltaStat({ value, delta, label, isPct }: DeltaStatProps
   const isPositive = delta > 0
   const isNegative = delta < 0
   const color = isPositive
-    ? "text-green-500"
+    ? "win"
     : isNegative
-      ? "text-red-500"
+      ? "loss"
       : "text-muted-foreground"
 
   const formatted = isPct

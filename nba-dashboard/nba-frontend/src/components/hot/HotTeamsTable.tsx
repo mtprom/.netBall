@@ -43,9 +43,9 @@ export default function HotTeamsTable({ teams }: HotTeamsTableProps) {
           const colors = getTeamColors(entry.team.id)
           const netDeltaColor =
             entry.netRatingDelta > 0
-              ? "text-green-500"
+              ? "win"
               : entry.netRatingDelta < 0
-                ? "text-red-500"
+                ? "loss"
                 : ""
 
           return (
@@ -78,9 +78,9 @@ export default function HotTeamsTable({ teams }: HotTeamsTableProps) {
                 <div
                   className={`text-xs font-medium ${
                     entry.winPctDelta > 0
-                      ? "text-green-500"
+                      ? "win"
                       : entry.winPctDelta < 0
-                        ? "text-red-500"
+                        ? "loss"
                         : "text-muted-foreground"
                   }`}
                 >
@@ -92,7 +92,7 @@ export default function HotTeamsTable({ teams }: HotTeamsTableProps) {
                 <div>{entry.windowPtsScored.toFixed(1)}</div>
                 <div
                   className={`text-xs font-medium ${
-                    entry.scoringDelta > 0 ? "text-green-500" : entry.scoringDelta < 0 ? "text-red-500" : ""
+                    entry.scoringDelta > 0 ? "win" : entry.scoringDelta < 0 ? "loss" : ""
                   }`}
                 >
                   {entry.scoringDelta > 0 ? "+" : ""}

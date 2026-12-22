@@ -78,10 +78,10 @@ export default function StandingsTable({ standings }: StandingsTableProps) {
               <TableCell className="text-center hidden sm:table-cell">
                 {entry.awayRecord}
               </TableCell>
-              <TableCell className="text-center">{entry.last10}</TableCell>
+              <TableCell className="whitespace-nowrap text-center">{entry.last10}</TableCell>
               <TableCell
                 className={`text-center font-medium ${
-                  isWinStreak ? "text-green-500" : "text-red-500"
+                  isWinStreak ? "win" : "loss"
                 }`}
               >
                 {entry.streak}
@@ -94,7 +94,7 @@ export default function StandingsTable({ standings }: StandingsTableProps) {
               </TableCell>
               <TableCell
                 className={`text-center hidden md:table-cell font-medium ${
-                  netRating > 0 ? "text-green-500" : netRating < 0 ? "text-red-500" : ""
+                  netRating > 0 ? "win" : netRating < 0 ? "loss" : ""
                 }`}
               >
                 {netRating > 0 ? "+" : ""}

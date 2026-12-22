@@ -6,7 +6,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { getTeamColorsDark, TEAM_INFO } from "@/data/teams"
+import { getTeamInk, TEAM_INFO } from "@/data/teams"
 import type { MatchupGame } from "@/types"
 
 interface MatchupHistoryTableProps {
@@ -28,7 +28,7 @@ export default function MatchupHistoryTable({ games }: MatchupHistoryTableProps)
         {games.map((mg) => {
           const homeWon = mg.game.homeScore > mg.game.visitorScore
           const winner = homeWon ? mg.homeTeam : mg.visitorTeam
-          const winnerColors = getTeamColorsDark(winner.id)
+          const winnerInk = getTeamInk(winner.id)
 
           const d = new Date(mg.game.date)
           const dateStr = d.toLocaleDateString("en-US", {
@@ -46,13 +46,13 @@ export default function MatchupHistoryTable({ games }: MatchupHistoryTableProps)
                 <span className="mx-1 text-muted-foreground">@</span>
                 <span className="font-medium">{mg.homeTeam.abbreviation || TEAM_INFO[mg.homeTeam.id]?.abbreviation || "?"}</span>
               </TableCell>
-              <TableCell className="text-right font-mono">
+              <TableCell className="text-right">
                 {mg.game.visitorScore} - {mg.game.homeScore}
               </TableCell>
               <TableCell className="text-right">
                 <span
                   className="font-semibold"
-                  style={{ color: winnerColors.primary }}
+                  style={{ color: winnerInk }}
                 >
                   {winner.abbreviation || TEAM_INFO[winner.id]?.abbreviation || "?"}
                 </span>

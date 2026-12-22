@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import {
   ChevronDown,
   ChevronUp,
@@ -87,9 +87,9 @@ export default function PlayerGameLogPanel({ games }: PlayerGameLogPanelProps) {
   return (
     <Card className="flex flex-col">
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Game Log</CardTitle>
+        <CardTitle>Game Log</CardTitle>
       </CardHeader>
-      <CardContent className="px-6 pb-6 pt-0">
+      <CardContent className=" pt-0">
         <ScrollArea className="h-[520px]">
           <Table>
             <TableHeader>
@@ -128,12 +128,14 @@ export default function PlayerGameLogPanel({ games }: PlayerGameLogPanelProps) {
                 sortedGames.map((game) => {
                   const expanded = expandedGames.includes(game.gameId)
                   return (
-                    <>
-                      <TableRow key={game.gameId}>
+                    <Fragment key={game.gameId}>
+                      <TableRow>
                         <TableCell>
                           <button
                             type="button"
-                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            aria-expanded={expanded}
+                            aria-label={`${expanded ? "Hide" : "Show"} full line for ${formatPlayerHistoryDate(game.date)}`}
+                            className="grid h-8 w-8 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground"
                             onClick={() => toggleExpanded(game.gameId)}
                           >
                             {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -148,16 +150,16 @@ export default function PlayerGameLogPanel({ games }: PlayerGameLogPanelProps) {
                         <TableCell className={`text-sm font-medium ${game.won ? "text-foreground" : "text-muted-foreground"}`}>
                           {game.won ? "W" : "L"} {game.homeScore}-{game.awayScore}
                         </TableCell>
-                        <TableCell className="text-right font-mono text-xs">{game.minutes.toFixed(1)}</TableCell>
-                        <TableCell className="text-right font-mono text-xs">{game.points}</TableCell>
-                        <TableCell className="text-right font-mono text-xs">{game.rebounds}</TableCell>
-                        <TableCell className="text-right font-mono text-xs">{game.assists}</TableCell>
-                        <TableCell className="text-right font-mono text-xs">
+                        <TableCell className="text-right text-xs">{game.minutes.toFixed(1)}</TableCell>
+                        <TableCell className="text-right text-xs">{game.points}</TableCell>
+                        <TableCell className="text-right text-xs">{game.rebounds}</TableCell>
+                        <TableCell className="text-right text-xs">{game.assists}</TableCell>
+                        <TableCell className="text-right text-xs">
                           {game.plusMinus > 0 ? "+" : ""}{game.plusMinus}
                         </TableCell>
                       </TableRow>
                       {expanded && (
-                        <TableRow key={`${game.gameId}-expanded`}>
+                        <TableRow>
                           <TableCell colSpan={9} className="bg-muted/25">
                             <div className="grid gap-3 py-2 md:grid-cols-3">
                               <div className="space-y-1 text-xs">
@@ -206,7 +208,7 @@ export default function PlayerGameLogPanel({ games }: PlayerGameLogPanelProps) {
                           </TableCell>
                         </TableRow>
                       )}
-                    </>
+                    </Fragment>
                   )
                 })
               )}

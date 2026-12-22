@@ -1,6 +1,5 @@
 import type {
   PlayerHistoryGame,
-  PlayerHistoryHighlightGame,
   PlayerHistoryMetricKey,
   PlayerHistorySeasonDatum,
   PlayerHistorySplit,
@@ -31,7 +30,7 @@ export const PLAYER_HISTORY_METRICS: Record<PlayerHistoryMetricKey, MetricDef> =
   pie: { label: "PIE", shortLabel: "PIE", format: "percent" },
 }
 
-type MetricSource = PlayerHistoryGame | PlayerHistorySeasonDatum | PlayerHistorySplit | PlayerHistoryHighlightGame
+type MetricSource = PlayerHistoryGame | PlayerHistorySeasonDatum | PlayerHistorySplit
 
 export function getMetricValue(source: MetricSource, metric: PlayerHistoryMetricKey): number | null {
   return source[metric] ?? null

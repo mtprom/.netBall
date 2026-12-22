@@ -62,7 +62,7 @@ export default function GameCard({ game, isSelected, onSelect }: GameCardProps) 
                 <span>{game.game.homeScore}</span>
               </div>
             )}
-            <Badge variant="secondary" className="text-[10px]">
+            <Badge variant="secondary" className="text-[11px]">
               {game.game.status === "Scheduled" ? gameTime : game.game.status}
             </Badge>
           </div>

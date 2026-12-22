@@ -1,12 +1,13 @@
+import { PageHead } from "@/components/paper/controls"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { useState, useEffect } from "react"
-import Header from "@/components/layout/Header"
-import PageContainer from "@/components/layout/PageContainer"
 import UpcomingGamesGrid from "@/components/games/UpcomingGamesGrid"
 import MatchupPanel from "@/components/matchup/MatchupPanel"
 import { getUpcomingGames, getMatchupHistory, getSeasonAverages } from "@/api/games"
 import type { UpcomingGame, MatchupHistory, PlayerSeasonAvg } from "@/types"
 
 export default function GamePreviewPage() {
+  usePageTitle("Today’s games")
   const [games, setGames] = useState<UpcomingGame[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null)
@@ -62,13 +63,13 @@ export default function GamePreviewPage() {
 
     let cancelled = false
 
-    async function loadMatchup() {
+    async function loadMatchup({ game }: UpcomingGame) {
       setMatchup(null)
       setMatchupError(null)
       setMatchupLoading(true)
 
       try {
-        const data = await getMatchupHistory(game.game.homeTeamId, game.game.visitorTeamId)
+        const data = await getMatchupHistory(game.homeTeamId, game.visitorTeamId)
         if (!cancelled) {
           setMatchup(data)
         }
@@ -85,7 +86,7 @@ export default function GamePreviewPage() {
       }
     }
 
-    loadMatchup()
+    loadMatchup(game)
 
     return () => {
       cancelled = true
@@ -98,14 +99,7 @@ export default function GamePreviewPage() {
 
   return (
     <div>
-      <Header />
-      <PageContainer>
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold">Today's Games</h2>
-          <p className="text-sm text-muted-foreground">
-            Select a game to view matchup history and players to watch
-          </p>
-        </div>
+        <PageHead kicker="The slate" title="Today’s games" note={<>Select a game to view matchup history and players to watch</>} />
 
         <UpcomingGamesGrid
           games={games}
@@ -133,7 +127,6 @@ export default function GamePreviewPage() {
             seasonAveragesError={seasonAveragesError}
           />
         )}
-      </PageContainer>
     </div>
   )
 }

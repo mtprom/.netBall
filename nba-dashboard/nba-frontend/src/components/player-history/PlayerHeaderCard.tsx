@@ -20,8 +20,8 @@ export default function PlayerHeaderCard({ player, accentColor }: PlayerHeaderCa
             <span
               className="rounded-full px-2 py-0.5 text-xs font-medium"
               style={{
-                backgroundColor: player.isActive ? "rgba(34,197,94,0.14)" : "rgba(148,163,184,0.14)",
-                color: player.isActive ? "rgb(34,197,94)" : "rgb(148,163,184)",
+                backgroundColor: player.isActive ? "#dfe9e2" : "var(--wash)",
+                color: player.isActive ? "var(--win)" : "var(--muted-ink)",
               }}
             >
               {player.isActive ? "Active" : "Inactive"}

@@ -1,6 +1,6 @@
+import { PageHead } from "@/components/paper/controls"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import { useState, useEffect } from "react"
-import Header from "@/components/layout/Header"
-import PageContainer from "@/components/layout/PageContainer"
 import HotPlayersTable from "@/components/hot/HotPlayersTable"
 import HotTeamsTable from "@/components/hot/HotTeamsTable"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -17,6 +17,7 @@ const WINDOW_LABELS: Record<WindowOption, string> = {
 }
 
 export default function HotPage() {
+  usePageTitle("Hot")
   const [window, setWindow] = useState<WindowOption>("5")
   const [players, setPlayers] = useState<HotPlayersResponse>({ hot: [], cold: [] })
   const [teams, setTeams] = useState<HotTeamsResponse>({ hot: [], cold: [] })
@@ -54,14 +55,7 @@ export default function HotPage() {
 
   return (
     <div>
-      <Header />
-      <PageContainer>
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold">Hot & Cold</h2>
-          <p className="text-sm text-muted-foreground">
-            Players and teams trending up or down compared to {baselineLabel}
-          </p>
-        </div>
+        <PageHead kicker="Form" title="Hot" note={<>Players and teams trending up or down compared to {baselineLabel}</>} />
 
         {/* Window selector */}
         <div className="mb-6 flex gap-1 rounded-lg bg-muted p-1 w-fit">
@@ -133,7 +127,6 @@ export default function HotPage() {
             </section>
           </div>
         )}
-      </PageContainer>
     </div>
   )
 }
