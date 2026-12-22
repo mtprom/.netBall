@@ -56,7 +56,7 @@ test("edition navigation follows the URL and clears unsupported issues", async t
       createElement(SlateReader)))
   }
   function assertNoGames(html) {
-    assert.doesNotMatch(html, /Final scores|OAK 98|PINE 107|BAY 91|Today’s games|Harbor Arena|Summit Center/)
+    assert.doesNotMatch(html, /<dialog|Final scores|OAK 98|PINE 107|BAY 91|Today’s games|Harbor Arena|Summit Center/)
     assert.doesNotMatch(html, /In brief|Pine pulls away|Ash rallies|closing run|trailed by six|Score checkpoints|PINE 95|BAY 75/)
   }
   const first = render("")
@@ -89,7 +89,7 @@ test("edition navigation follows the URL and clears unsupported issues", async t
       assert.match(evidence, /^[^>]*><summary[^>]*>Score checkpoints<\/summary>/)
       const [a, startA, addedA, b, startB, addedB] = scores
       const final = `${a} ${startA + addedA} · ${b} ${startB + addedB}`
-      assert.ok(strip[1].includes(`>${final}</li>`))
+      assert.ok(strip[1].includes(`>${final}</button>`))
       assert.deepEqual(Array.from(evidence.matchAll(/<li>(.*?)<\/li>/g), m => m[1]), [
         `${checkpoint} · ${a} ${startA} · ${b} ${startB}`,
         `${interval} · ${a} ${addedA} · ${b} ${addedB}`,
@@ -101,8 +101,20 @@ test("edition navigation follows the URL and clears unsupported issues", async t
     checkBrief(articles[1], "Ash rallies past Bay BAY 91 · ASH 96 Ash trailed by six entering the fourth quarter.",
       "After three quarters", "Fourth quarter", ["BAY", 75, 16, "ASH", 75 - 6, 27])
     assert.match(html, /Today’s games · 2024-02-28.*ELK at BAY.*5:30\sPM CT.*Harbor Arena.*FOX at PINE.*8:00\sPM CT.*Summit Center/)
-    assert.deepEqual(Array.from(strip[1].matchAll(/<li[^>]*>(.*?)<\/li>/g), m => m[1]),
+    const results = Array.from(strip[1].matchAll(/<button[^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/button>\s*<dialog[^>]*>(.*?)<\/dialog>/g))
+    assert.deepEqual(results.map(m => m[1]),
       ["OAK 98 · FOX 102", "PINE 107 · ELK 99", "BAY 91 · ASH 96"])
+    const points = html === saved ? 53 : 54
+    const evidence = [
+      new RegExp(`Rivers scores ${points}.*${points} by Rivers.*${102 - points} by teammates`),
+      /Pine pulls away.*PINE 95 · ELK 95.*PINE 12 · ELK 4/,
+      /Ash rallies past Bay.*BAY 75 · ASH 69.*BAY 16 · ASH 27/,
+    ]
+    results.forEach(([, score, dialog], index) => {
+      assert.ok(dialog.includes(score))
+      assert.match(dialog, evidence[index])
+      assert.match(dialog, /method="dialog".*>Close<\/button>/)
+    })
   }
   assert.match(original, /Original issue.*href="\?date=2024-02-28">View corrected issue/)
   assert.match(original, /Published.*Rivers scores 54.*OAK 98 · FOX 102/)

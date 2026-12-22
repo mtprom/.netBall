@@ -1,3 +1,4 @@
+import { useId, useRef } from "react"
 import { useSearchParams } from "react-router-dom"
 import { DailyView } from "../../src/pages/DailyPage"
 import { EditionNavigation } from "../../src/pages/EditionNavigation"
@@ -14,6 +15,36 @@ const tipTime = new Intl.DateTimeFormat("en-US", {
 const reconstructions = [replay, quiet, outage]
 const stored = [corrected]
 const editions = [...new Set([...stored, ...reconstructions].map(issue => issue.edition))].sort()
+
+type Story = { headline: string, result: string } & (
+  | { points: number, teammates: number }
+  | { fact: string, checkpoint: string, scoring: string }
+)
+
+function Result({ story }: { story: Story }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+
+  return <li>
+    <button type="button" aria-haspopup="dialog" className="py-2 underline underline-offset-4"
+      onClick={() => dialog.current?.showModal()}>{story.result}</button>
+    <dialog ref={dialog} aria-labelledby={title}
+      className="rounded" style={{ margin: "auto", width: "min(24rem, 92vw)", padding: "1.5rem", background: "#fafaf9", color: "#20211f" }}>
+      <h3 id={title} className="text-lg font-bold">Final · {story.result}</h3>
+      <p className="my-3 font-serif text-2xl">{story.headline}</p>
+      {"points" in story
+        ? <p>{story.points} by Rivers + {story.teammates} by teammates = {story.points + story.teammates} team points</p>
+        : <>
+          <p>{story.fact}</p>
+          <p className="mt-3">{story.checkpoint}</p>
+          <p>{story.scoring}</p>
+        </>}
+      <form method="dialog" className="mt-5 text-right">
+        <button className="rounded bg-[#20211f] px-3 py-2 text-white">Close</button>
+      </form>
+    </dialog>
+  </li>
+}
 
 export function SlateReader() {
   const [params] = useSearchParams()
@@ -33,8 +64,11 @@ export function SlateReader() {
       <EditionNavigation date={date} editions={editions} />
       {paper?.lead && <section className="mt-6 border-y border-current py-3 text-sm">
         <h2 className="font-semibold">Final scores · {paper.gameDate}</h2>
-        <ul className="flex flex-wrap gap-4 tabular-nums">
-          {paper.finals.map(result => <li key={result}>{result}</li>)}
+        <ul key={`${date}-${original}`} className="flex flex-wrap gap-4 tabular-nums">
+          {paper.finals.map(score => {
+            const story = [paper.lead, ...paper.briefs].find(item => item.result === score)
+            return story ? <Result key={score} story={story} /> : <li key={score}>{score}</li>
+          })}
         </ul>
       </section>}
       {paper && "briefs" in paper && paper.briefs.length > 0 && <section className="mt-6">
