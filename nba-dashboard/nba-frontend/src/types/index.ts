@@ -11,18 +11,36 @@ export interface Team {
 export interface Game {
   id: string
   date: string
-  status: "Scheduled" | "In Progress" | "Final"
+  status: "Scheduled" | "In Progress" | "Final" | "Postponed"
   homeTeamId: number
   visitorTeamId: number
   homeScore: number
   visitorScore: number
   arena: string
+  /** Proposed for the upcoming slate. Null means no time is published. Absent on the current API. */
+  tipoff?: string | null
+  /** Proposed for the upcoming slate. Absent means the feed does not say. */
+  neutralSite?: boolean
 }
 
 export interface UpcomingGame {
   game: Game
   homeTeam: Team
   visitorTeam: Team
+}
+
+/** Proposed: one team's regular-season averages from its own games. */
+export interface TeamAverages {
+  teamId: number
+  gamesPlayed: number
+  wins: number
+  losses: number
+  points: number
+  allowed: number
+  rebounds: number
+  assists: number
+  /** Provider game date of the latest finished game. */
+  lastPlayed: string | null
 }
 
 export interface PlayerGameStats {

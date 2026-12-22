@@ -7,7 +7,7 @@ import { TEAM_INFO } from "../../src/data/teams"
 import { addDays, buildLeague, teamIds, zoneDate, type Line, type SimGame } from "./league"
 import { editionCalendar, editionFor } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -52,15 +52,20 @@ export function createApi(now = new Date()) {
 
   const TIPS = ["23:00", "23:00", "23:30", "00:00", "00:30", "02:00", ""]
   function upcoming(state: Scenario) {
-    const out = []
-    for (let i = 0; i < 7; i++) {
+    return TIPS.map((tip, i) => {
       const [home, away] = [league.tonight[i * 2], league.tonight[i * 2 + 1]]
-      // Midnight Eastern is how the current endpoint encodes "no tip time published".
-      const date = TIPS[i] ? `${TIPS[i] < "12" ? addDays(today, 1) : today}T${TIPS[i]}:00.0000000Z` : `${today}T05:00:00.0000000Z`
-      const live = state === "stale" && i === 0
-      out.push({ game: { id: `00299${i + 10001}`, date, status: live ? "In Progress" : "Scheduled", homeTeamId: home, visitorTeamId: away, homeScore: live ? 80 : 0, visitorScore: live ? 77 : 0, arena: `${TEAM_INFO[home].city} Arena` }, homeTeam: team(home), visitorTeam: team(away) })
-    }
-    return out
+      const midnight = `${today}T05:00:00.0000000Z`
+      const at = tip ? `${tip < "12" ? addDays(today, 1) : today}T${tip}:00.0000000Z` : null
+      const live = i === 0 && (state === "stale" || state === "current"), over = i === 1 && state === "current", off = i === 5
+      const score = live ? [80, 77] : over ? [104, 111] : [0, 0]
+      const base = { id: `00299${i + 10001}`, homeTeamId: home, visitorTeamId: away, homeScore: score[0], visitorScore: score[1], arena: `${TEAM_INFO[home].city} Arena` }
+      const game = state === "current"
+        // What the API sends today: no tip time once a game starts, and TBD or postponed read as "In Progress" at 0-0.
+        ? { ...base, date: live || over || off || !at ? midnight : at, status: over ? "Final" : live || off || !at ? "In Progress" : "Scheduled" }
+        // Proposed: `tipoff` is null when none is published, postponements and neutral sites are stated.
+        : { ...base, date: at ?? midnight, tipoff: at, status: off ? "Postponed" : live ? "In Progress" : "Scheduled", neutralSite: i === 3, ...(i === 3 && { arena: "Neutral Site Arena" }) }
+      return { game, homeTeam: team(home), visitorTeam: team(away) }
+    })
   }
 
   function averages(id: number) {
@@ -151,7 +156,7 @@ export function createApi(now = new Date()) {
     const u = upcoming(state).find(x => x.game.id === id)
     if (!u) return null
     const live = u.game.status === "In Progress"
-    return { id, gameDate: today, status: u.game.status, tipoff: u.game.date.includes("T05:00") ? null : u.game.date, arena: u.game.arena, neutralSite: false, homeTeamId: u.game.homeTeamId, visitorTeamId: u.game.visitorTeamId, homeScore: live ? 80 : null, visitorScore: live ? 77 : null, overtimes: 0, updatedAt: new Date(Date.now() - (live ? 26 : 1) * 6e4).toISOString(), homePeriods: live ? [28, 27, 25] : [], visitorPeriods: live ? [31, 20, 26] : [], period: live ? 3 : null, clock: live ? "0:00" : null, homePlayers: [], visitorPlayers: [], homeAverages: averages(u.game.homeTeamId), visitorAverages: averages(u.game.visitorTeamId) }
+    return { id, gameDate: today, status: u.game.status, tipoff: "tipoff" in u.game ? u.game.tipoff : null, arena: u.game.arena, neutralSite: "neutralSite" in u.game && u.game.neutralSite, homeTeamId: u.game.homeTeamId, visitorTeamId: u.game.visitorTeamId, homeScore: live ? 80 : null, visitorScore: live ? 77 : null, overtimes: 0, updatedAt: new Date(Date.now() - (live ? 26 : 1) * 6e4).toISOString(), homePeriods: live ? [28, 27, 25] : [], visitorPeriods: live ? [31, 20, 26] : [], period: live ? 3 : null, clock: live ? "0:00" : null, homePlayers: [], visitorPlayers: [], homeAverages: averages(u.game.homeTeamId), visitorAverages: averages(u.game.visitorTeamId) }
   }
   const editionInput = { league, table, form, result, lastDay, chicago: zoneDate("America/Chicago", now), box: (id: string) => games.find(g => g.id === id)! }
 

@@ -39,7 +39,7 @@ export default function DailyPage() {
   const gameDate = paper?.gameDate ?? dayBefore
   const slate = useRequest(settled && !demo ? `results-${gameDate}` : null, () => getResults(gameDate), 5 * MINUTE)
   const standings = useRequest(demo ? null : "standings", getStandings)
-  const upcoming = useRequest(demo ? null : "upcoming", getUpcomingGames, 5 * MINUTE)
+  const upcoming = useRequest(demo ? null : "upcoming", getUpcomingGames)
 
   const teamId = parseTeam(params.get("team")) ?? storedTeam() ?? paper?.stories[0]?.teamId ?? standings.data?.[0]?.team.id ?? 1610612759
 

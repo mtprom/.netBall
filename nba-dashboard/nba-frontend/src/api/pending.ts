@@ -4,6 +4,7 @@
 // To adopt a finished endpoint, move its function to the matching API module without the guard.
 import axios from "axios"
 import { apiClient } from "./client"
+import type { TeamAverages } from "../types"
 import type { EditionListing, Paper, Result, SlateResults } from "../types/daily"
 
 export class Unavailable extends Error {}
@@ -19,6 +20,9 @@ export const getResults = (date: string) => request<SlateResults>("/api/games/re
 
 export const getRecentGames = async (teamId: number) =>
   (await request<{ games: Result[] }>(`/api/teams/${teamId}/recent`, { limit: 9 })).games
+
+export const getTeamAverages = (teamIds: number[]) =>
+  request<TeamAverages[]>("/api/teams/season-averages", { teamIds: teamIds.join(",") })
 
 export const getEditions = async () => (await request<{ editions: EditionListing[] }>("/api/daily")).editions
 
