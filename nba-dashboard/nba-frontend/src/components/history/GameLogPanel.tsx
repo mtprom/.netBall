@@ -5,8 +5,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { HistoryGame, SortField, SortDirection } from "@/types/history"
-import { getMargin } from "@/data/mock-history"
-import { TEAM_INFO, getTeamColorsDark } from "@/data/teams"
+import { getMargin } from "@/data/history"
+import { TEAM_INFO, getTeamInk } from "@/data/teams"
 
 interface GameLogPanelProps {
   closestGames: HistoryGame[]
@@ -16,7 +16,7 @@ interface GameLogPanelProps {
 type Tab = "closest" | "blowouts"
 
 function TeamCell({ teamId }: { teamId: number }) {
-  const { primary } = getTeamColorsDark(teamId)
+  const primary = getTeamInk(teamId)
   const abbr = TEAM_INFO[teamId]?.abbreviation ?? "???"
   return (
     <div className="flex items-center gap-1.5">
@@ -103,7 +103,7 @@ function GameTable({ games }: { games: HistoryGame[] }) {
                 <TableCell>
                   <TeamCell teamId={g.homeTeamId} />
                 </TableCell>
-                <TableCell className="text-center text-xs font-mono font-medium">
+                <TableCell className="text-center text-xs font-medium">
                   <span className={homeWon ? "text-foreground" : "text-muted-foreground"}>
                     {g.homeScore}
                   </span>
@@ -138,9 +138,9 @@ export default function GameLogPanel({ closestGames, blowoutGames }: GameLogPane
   return (
     <Card className="flex flex-col">
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Game Log</CardTitle>
+        <CardTitle>Game Log</CardTitle>
       </CardHeader>
-      <CardContent className="flex-1 p-0 px-6 pb-6">
+      <CardContent className="flex-1 p-0 ">
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as Tab)}>
           <TabsList className="mb-3">
             <TabsTrigger value="closest">Closest</TabsTrigger>

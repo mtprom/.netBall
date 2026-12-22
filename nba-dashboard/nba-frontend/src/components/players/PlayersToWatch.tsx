@@ -1,185 +1,90 @@
-import { useMemo } from "react"
-import PlayerOutperformCard from "./PlayerOutperformCard"
-import { getTeamColors } from "@/data/teams"
-import type { MatchupHistory, MatchupGame, PlayerSeasonAvg, OutperformingPlayer } from "@/types"
+import { useState } from "react"
+import { Link } from "react-router-dom"
+import Icon from "@/components/paper/Icon"
+import Portrait from "@/components/paper/Portrait"
+import { Message } from "@/components/paper/States"
+import { formatDay, percent, signed } from "@/lib/format"
+import { playerPath } from "@/lib/links"
+import { seasonOf } from "@/lib/season"
+import { shortName } from "@/lib/slate"
+import type { MatchupGame, MatchupHistory, OutperformingPlayer, PlayerSeasonAvg } from "@/types"
 
-interface PlayersToWatchProps {
-  matchup: MatchupHistory
-  seasonAverages: Record<number, PlayerSeasonAvg>
-  seasonAveragesError: boolean
-}
+const SHORT_LIST = 5
 
-function getCurrentSeasonYear(): number {
-  const now = new Date()
-  return now.getMonth() >= 9 ? now.getFullYear() : now.getFullYear() - 1
-}
+type Props = { matchup: MatchupHistory; seasonAverages: Record<number, PlayerSeasonAvg> }
 
-function getRelevantMatchupGame(matchup: MatchupHistory): {
-  game: MatchupGame | null
-  usesFallback: boolean
-} {
-  const seasonYear = getCurrentSeasonYear()
-  const seasonStart = `${seasonYear}-10-01`
-  const currentSeasonGame = matchup.games.find((mg) => mg.game.date >= seasonStart)
-
-  if (currentSeasonGame) {
-    return { game: currentSeasonGame, usesFallback: false }
-  }
-
-  return { game: matchup.games[0] ?? null, usesFallback: matchup.games.length > 0 }
-}
-
-function formatGameDate(gameDate: string): string {
-  return new Date(gameDate).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  })
-}
-
-function computeOutperformers(
-  game: MatchupGame,
-  seasonAverages: Record<number, PlayerSeasonAvg>
-): { comparablePlayers: number; outperformers: OutperformingPlayer[] } {
-  const allStats = [
-    ...game.homePlayerStats.map((ps) => ({ ps, teamId: game.homeTeam.id })),
-    ...game.visitorPlayerStats.map((ps) => ({ ps, teamId: game.visitorTeam.id })),
+/** Players who beat their current season average the last time these teams met. */
+function computeOutperformers(game: MatchupGame, seasonAverages: Record<number, PlayerSeasonAvg>) {
+  const lines = [
+    ...game.homePlayerStats.map(line => ({ line, teamId: game.homeTeam.id })),
+    ...game.visitorPlayerStats.map(line => ({ line, teamId: game.visitorTeam.id })),
   ]
-
   const outperformers: OutperformingPlayer[] = []
-  let comparablePlayers = 0
-
-  for (const { ps, teamId } of allStats) {
-    const sa = seasonAverages[ps.playerId]
-    if (!sa) continue
-    comparablePlayers += 1
-
-    const vsAvg = {
-      ptsAvg: ps.points,
-      rebAvg: ps.rebounds,
-      astAvg: ps.assists,
-      fgPct: ps.fieldGoalPct,
-      gamesPlayed: 1,
-    }
-
+  let comparable = 0
+  for (const { line, teamId } of lines) {
+    const season = seasonAverages[line.playerId]
+    if (!season || line.minutes <= 0) continue
+    comparable++
     const delta = {
-      pts: vsAvg.ptsAvg - sa.ptsAvg,
-      reb: vsAvg.rebAvg - sa.rebAvg,
-      ast: vsAvg.astAvg - sa.astAvg,
-      fgPct: vsAvg.fgPct - sa.fgPct,
+      pts: line.points - season.ptsAvg,
+      reb: line.rebounds - season.rebAvg,
+      ast: line.assists - season.astAvg,
+      fgPct: line.fieldGoalPct - season.fgPct,
     }
-
-    const significant =
-      delta.pts >= 3 || delta.reb >= 2 || delta.ast >= 2 || delta.fgPct >= 0.03
-
-    if (significant) {
+    if (delta.pts >= 3 || delta.reb >= 2 || delta.ast >= 2 || delta.fgPct >= 0.03) {
       outperformers.push({
-        playerId: ps.playerId,
-        playerName: sa.playerName,
-        position: sa.position,
-        jerseyNumber: ps.jerseyNumber || sa.jerseyNumber,
+        playerId: line.playerId,
+        playerName: season.playerName,
+        position: season.position,
+        jerseyNumber: line.jerseyNumber || season.jerseyNumber,
         teamId,
-        vsOpponent: vsAvg,
-        seasonAvg: {
-          ptsAvg: sa.ptsAvg,
-          rebAvg: sa.rebAvg,
-          astAvg: sa.astAvg,
-          fgPct: sa.fgPct,
-          gamesPlayed: sa.gamesPlayed,
-        },
+        vsOpponent: { ptsAvg: line.points, rebAvg: line.rebounds, astAvg: line.assists, fgPct: line.fieldGoalPct, gamesPlayed: 1 },
+        seasonAvg: { ptsAvg: season.ptsAvg, rebAvg: season.rebAvg, astAvg: season.astAvg, fgPct: season.fgPct, gamesPlayed: season.gamesPlayed },
         delta,
       })
     }
   }
-
-  return {
-    comparablePlayers,
-    outperformers: outperformers.sort((a, b) => b.delta.pts - a.delta.pts),
-  }
+  return { comparable, outperformers: outperformers.sort((a, b) => b.delta.pts - a.delta.pts) }
 }
 
-function FallbackNote({ gameDate }: { gameDate: string }) {
+export default function PlayersToWatch({ matchup, seasonAverages }: Props) {
+  const [all, setAll] = useState(false)
+  const last = matchup.games[0]
+  if (!last) return null
+  const day = formatDay(last.game.date)
+  const thisSeason = last.game.date.slice(0, 10) >= `${seasonOf()}-10-01`
+  const { comparable, outperformers } = computeOutperformers(last, seasonAverages)
+
+  if (comparable === 0) return <Message title="Nobody to compare">No current season averages match the players from the {day} meeting.</Message>
+  if (outperformers.length === 0) return <Message title="No standouts last time">Nobody clearly beat a season average in the {day} meeting.</Message>
+
+  const teamName = (id: number) => shortName(last.homeTeam.id === id ? last.homeTeam : last.visitorTeam)
+  const shown = all ? outperformers : outperformers.slice(0, SHORT_LIST)
+  const cell = (value: string | number, change: string) => <td>{value}<small>{change}</small></td>
   return (
-    <p className="mb-4 text-sm text-muted-foreground">
-      Using the most recent head-to-head from {formatGameDate(gameDate)} because these teams have
-      not met this season yet.
-    </p>
-  )
-}
-
-export default function PlayersToWatch({
-  matchup,
-  seasonAverages,
-  seasonAveragesError,
-}: PlayersToWatchProps) {
-  const selectedMatchup = useMemo(() => getRelevantMatchupGame(matchup), [matchup])
-
-  const comparison = useMemo(
-    () =>
-      selectedMatchup.game
-        ? computeOutperformers(selectedMatchup.game, seasonAverages)
-        : { comparablePlayers: 0, outperformers: [] },
-    [selectedMatchup, seasonAverages]
-  )
-
-  if (matchup.games.length === 0) {
-    return (
-      <div className="py-8 text-center text-sm text-muted-foreground">
-        No matchup history is available for these teams yet.
-      </div>
-    )
-  }
-
-  if (seasonAveragesError) {
-    return (
-      <div className="py-8 text-center text-sm text-muted-foreground">
-        Current season averages are unavailable right now, so players to watch cannot be computed.
-      </div>
-    )
-  }
-
-  if (!selectedMatchup.game) {
-    return (
-      <div className="py-8 text-center text-sm text-muted-foreground">
-        No usable matchup data is available for players to watch.
-      </div>
-    )
-  }
-
-  if (comparison.comparablePlayers === 0) {
-    return (
-      <div className="py-8 text-center text-sm text-muted-foreground">
-        {selectedMatchup.usesFallback && <FallbackNote gameDate={selectedMatchup.game.game.date} />}
-        Current season averages are not available for players from the latest matchup.
-      </div>
-    )
-  }
-
-  if (comparison.outperformers.length === 0) {
-    return (
-      <div className="py-8 text-center text-sm text-muted-foreground">
-        {selectedMatchup.usesFallback && <FallbackNote gameDate={selectedMatchup.game.game.date} />}
-        No standouts in the latest matchup with available season averages.
-      </div>
-    )
-  }
-
-  return (
-    <div>
-      {selectedMatchup.usesFallback && <FallbackNote gameDate={selectedMatchup.game.game.date} />}
-      <p className="mb-4 text-sm text-muted-foreground">
-        Players who significantly outperformed their season averages in the last matchup.
+    <>
+      <p className="copy">Each beat a season average when these teams last met, on {thisSeason ? formatDay(last.game.date, { month: "long", day: "numeric" }) : day}.</p>
+      <table className="ledger watch">
+        <caption className="sr-only">Each number is from the {day} meeting. The smaller number is the difference from the player’s current season average.</caption>
+        <thead><tr><th scope="col">Player</th><th scope="col">PTS</th><th scope="col">REB</th><th scope="col">AST</th><th scope="col">FG%</th></tr></thead>
+        <tbody>
+          {shown.map(({ playerId, playerName, position, teamId, vsOpponent, delta }) => (
+            <tr key={playerId}>
+              <th scope="row">
+                <Link to={playerPath(playerId, playerName)} className="watch-name"><Portrait name={playerName} teamId={teamId} size={34} /><span>{playerName}<small>{[teamName(teamId), position].filter(Boolean).join(" · ")}</small></span></Link>
+              </th>
+              {cell(vsOpponent.ptsAvg, signed(delta.pts))}
+              {cell(vsOpponent.rebAvg, signed(delta.reb))}
+              {cell(vsOpponent.astAvg, signed(delta.ast))}
+              {cell(percent(vsOpponent.fgPct, 0), signed(delta.fgPct * 100, 0))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="flex flex-wrap items-center justify-between gap-x-5">
+        <small>Smaller numbers show the difference from the season average.</small>
+        {outperformers.length > SHORT_LIST && <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${outperformers.length}`} <Icon name={all ? "up" : "down"} /></button>}
       </p>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {comparison.outperformers.map((player) => (
-          <PlayerOutperformCard
-            key={player.playerId}
-            player={player}
-            teamColor={getTeamColors(player.teamId).primary}
-          />
-        ))}
-      </div>
-    </div>
+    </>
   )
 }

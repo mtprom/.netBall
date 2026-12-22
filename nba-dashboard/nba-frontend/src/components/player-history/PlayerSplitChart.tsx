@@ -1,73 +1,18 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
+import { CHART } from "@/data/palette"
+import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  formatMetricValue,
-  getMetricValue,
-  metricLabel,
-} from "@/data/player-history"
-import type {
-  PlayerHistoryMetricKey,
-  PlayerHistorySplit,
-} from "@/types/player-history"
+import { formatMetricValue, getMetricValue, metricLabel } from "@/data/player-history"
+import type { PlayerHistoryMetricKey, PlayerHistorySplit } from "@/types/player-history"
 
-interface PlayerSplitChartProps {
-  title: string
-  data: PlayerHistorySplit[]
-  metric: PlayerHistoryMetricKey
-  accentColor: string
-}
-
-export default function PlayerSplitChart({
-  title,
-  data,
-  metric,
-  accentColor,
-}: PlayerSplitChartProps) {
-  const chartData = data.map((row) => ({
-    label: row.label,
-    gamesPlayed: row.gamesPlayed,
-    value: getMetricValue(row, metric),
-  }))
-
+export default function PlayerSplitChart({ title, data, metric }: { title: string; data: PlayerHistorySplit[]; metric: PlayerHistoryMetricKey }) {
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">{title}</CardTitle>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <small>{metricLabel(metric)} · {data.map(row => `${row.gamesPlayed} ${row.label.toLowerCase()}`).join(", ")}</small>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={250}>
-          <BarChart data={chartData} margin={{ top: 12, right: 16, left: -10, bottom: 12 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-            />
-            <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "hsl(var(--card))",
-                border: "1px solid hsl(var(--border))",
-                borderRadius: "6px",
-                color: "hsl(var(--foreground))",
-                fontSize: 12,
-              }}
-              formatter={(value: number | null) => [formatMetricValue(metric, value), metricLabel(metric)]}
-              labelFormatter={(label, payload) => {
-                const gamesPlayed = payload?.[0]?.payload?.gamesPlayed
-                return `${label} · ${gamesPlayed ?? 0} games`
-              }}
-            />
-            <Bar dataKey="value" fill={accentColor} radius={[3, 3, 0, 0]} maxBarSize={56} />
-          </BarChart>
-        </ResponsiveContainer>
+        <Plot title={`${metricLabel(metric)}, ${title}`} kind="bar" height={220} labelHeading="Split" labels={data.map(row => row.label)} details={data.map(row => `${row.label} · ${row.gamesPlayed} games`)} series={[{ name: metricLabel(metric), color: CHART.rust, values: data.map(row => (row.gamesPlayed ? getMetricValue(row, metric) : null)) }]} format={value => formatMetricValue(metric, value)} />
       </CardContent>
     </Card>
   )

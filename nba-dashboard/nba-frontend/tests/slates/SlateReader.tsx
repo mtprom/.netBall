@@ -1,6 +1,6 @@
 import { type ReactNode, useId, useRef } from "react"
 import { useSearchParams } from "react-router-dom"
-import { DailyView } from "../../src/pages/DailyPage"
+import { DailyView } from "../../src/pages/DailyFixtureView"
 import { EditionNavigation } from "../../src/pages/EditionNavigation"
 import { quiet, outage, corrected, replay } from "./examples"
 

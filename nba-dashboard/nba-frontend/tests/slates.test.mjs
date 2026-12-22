@@ -19,7 +19,7 @@ async function setup(t) {
 
 test("only a confirmed empty schedule supports a day off", async t => {
   const vite = await setup(t)
-  const { DailyView } = await vite.ssrLoadModule("/src/pages/DailyPage.tsx")
+  const { DailyView } = await vite.ssrLoadModule("/src/pages/DailyFixtureView.tsx")
   function render(paper) {
     assert.throws(() => readDaily(paper, false, paper.edition))
     const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/daily" },

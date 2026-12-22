@@ -1,5 +1,6 @@
 import { apiClient } from "./client"
-import type { HotPlayersResponse, HotTeamsResponse } from "@/types"
+import { getScoring, PROPOSED } from "./pending"
+import type { HotPlayersResponse, HotTeamsResponse, ScoringBoard } from "@/types"
 
 export async function getHotPlayers(window: string): Promise<HotPlayersResponse> {
   const { data } = await apiClient.get<HotPlayersResponse>("/api/hot/players", {
@@ -13,4 +14,14 @@ export async function getHotTeams(window: string): Promise<HotTeamsResponse> {
     params: { window },
   })
   return data
+}
+
+/**
+ * Scoring gains across every eligible player. The current API only returns the players at either
+ * end of its overall form score, so until the new endpoint exists the board is marked partial.
+ */
+export async function loadScoring(window: number): Promise<ScoringBoard> {
+  if (PROPOSED) return getScoring(window)
+  const { hot, cold } = await getHotPlayers(String(window))
+  return { window, through: null, eligible: null, players: [...hot, ...cold] }
 }

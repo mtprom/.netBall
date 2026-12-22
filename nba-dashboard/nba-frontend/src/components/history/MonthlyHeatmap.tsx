@@ -1,7 +1,9 @@
+import { Fragment } from "react"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { HeatmapCell } from "@/types/history"
-import { HEATMAP_MONTHS, HEATMAP_MONTH_LABELS, formatSeasonLabel } from "@/data/mock-history"
+import { seasonLabel } from "@/lib/season"
+import { HEATMAP_MONTHS, HEATMAP_MONTH_LABELS } from "@/data/history"
 
 interface MonthlyHeatmapProps {
   data: HeatmapCell[]
@@ -43,11 +45,11 @@ function winPctToColor(winPct: number | null, teamColor: string): string {
 }
 
 function cellTitle(seasonYear: number, month: number, cell: HeatmapCell | undefined): string {
-  const seasonLabel = formatSeasonLabel(seasonYear)
+  const season = seasonLabel(seasonYear)
   const monthLabel = HEATMAP_MONTH_LABELS[month]
-  if (!cell || cell.winPct === null) return `${seasonLabel} · ${monthLabel}\nNo data`
+  if (!cell || cell.winPct === null) return `${season} · ${monthLabel}\nNo data`
   const pct = (cell.winPct * 100).toFixed(1)
-  return `${seasonLabel} · ${monthLabel}\n${cell.wins}W–${cell.losses}L · ${pct}%`
+  return `${season} · ${monthLabel}\n${cell.wins}W–${cell.losses}L · ${pct}%`
 }
 
 export default function MonthlyHeatmap({ data, seasonYears, teamColor }: MonthlyHeatmapProps) {
@@ -63,7 +65,7 @@ export default function MonthlyHeatmap({ data, seasonYears, teamColor }: Monthly
   return (
     <Card className="flex flex-col">
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Monthly Win % Heatmap</CardTitle>
+        <CardTitle>Monthly Win % Heatmap</CardTitle>
       </CardHeader>
       <CardContent className="pb-4">
         <ScrollArea className="h-[480px]">
@@ -74,7 +76,7 @@ export default function MonthlyHeatmap({ data, seasonYears, teamColor }: Monthly
               {HEATMAP_MONTHS.map((mo) => (
                 <div
                   key={mo}
-                  className="text-center text-[10px] text-muted-foreground font-medium pb-1"
+                  className="text-center text-[11px] text-muted-foreground font-medium pb-1"
                 >
                   {HEATMAP_MONTH_LABELS[mo]}
                 </div>
@@ -82,13 +84,12 @@ export default function MonthlyHeatmap({ data, seasonYears, teamColor }: Monthly
 
               {/* Data rows */}
               {seasons.map((sy) => (
-                <>
+                <Fragment key={sy}>
                   {/* Season label */}
                   <div
-                    key={`label-${sy}`}
-                    className="flex items-center text-[10px] text-muted-foreground pr-1 leading-none"
+                    className="flex items-center text-[11px] text-muted-foreground pr-1 leading-none"
                   >
-                    {formatSeasonLabel(sy)}
+                    {seasonLabel(sy)}
                   </div>
                   {/* Month cells */}
                   {HEATMAP_MONTHS.map((mo) => {
@@ -104,7 +105,7 @@ export default function MonthlyHeatmap({ data, seasonYears, teamColor }: Monthly
                       />
                     )
                   })}
-                </>
+                </Fragment>
               ))}
             </div>
           </div>
@@ -112,16 +113,16 @@ export default function MonthlyHeatmap({ data, seasonYears, teamColor }: Monthly
 
         {/* Legend */}
         <div className="mt-4 flex items-center gap-2">
-          <span className="text-[10px] text-muted-foreground">0%</span>
+          <span className="text-[11px] text-muted-foreground">0%</span>
           <div
             className="h-2.5 flex-1 rounded-sm"
             style={{
               background: `linear-gradient(to right, rgb(94,100,112), ${teamColor})`,
             }}
           />
-          <span className="text-[10px] text-muted-foreground">100%</span>
+          <span className="text-[11px] text-muted-foreground">100%</span>
         </div>
-        <p className="mt-1 text-[10px] text-muted-foreground">
+        <p className="mt-1 text-[11px] text-muted-foreground">
           Hover cells for details · Gray = no data · Team color ramp = low to high win rate
         </p>
       </CardContent>

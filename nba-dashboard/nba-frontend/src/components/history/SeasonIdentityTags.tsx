@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { SeasonStatDatum } from "@/types/history"
 
@@ -55,27 +56,27 @@ function tagStyle(tag: TagName, teamColor: string): React.CSSProperties {
       }
     case "Blowout Heavy":
       return {
-        backgroundColor: isHex ? rgba(teamColor, 0.55) : teamColor,
-        color: "#fff",
+        backgroundColor: isHex ? rgba(teamColor, 0.3) : teamColor,
+        color: "var(--ink)",
         border: "none",
       }
     case "Close Games":
       return {
-        backgroundColor: isHex ? rgba(teamColor, 0.4) : teamColor,
-        color: "#fff",
+        backgroundColor: isHex ? rgba(teamColor, 0.16) : teamColor,
+        color: "var(--ink)",
         border: "none",
       }
     case "Struggling":
       return {
-        backgroundColor: "rgba(245, 158, 11, 0.18)",
-        color: "rgb(217, 119, 6)",
-        border: "1px solid rgba(245, 158, 11, 0.35)",
+        backgroundColor: "#f3e3c4",
+        color: "#6b4708",
+        border: "1px solid #d9bd85",
       }
     case "Rebuilding":
       return {
-        backgroundColor: "rgba(239, 68, 68, 0.12)",
-        color: "rgb(220, 38, 38)",
-        border: "1px solid rgba(239, 68, 68, 0.3)",
+        backgroundColor: "transparent",
+        color: "var(--loss)",
+        border: "1px solid var(--loss)",
       }
     case "Balanced":
     default:
@@ -93,9 +94,9 @@ export default function SeasonIdentityTags({ data, teamColor }: SeasonIdentityTa
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">Season Identity</CardTitle>
+        <CardTitle>Season Identity</CardTitle>
       </CardHeader>
-      <CardContent className="px-6 pb-6">
+      <CardContent className="">
         <div
           className="grid gap-x-4 gap-y-6"
           style={{ gridTemplateColumns: "repeat(auto-fit, minmax(112px, 1fr))" }}
@@ -108,11 +109,11 @@ export default function SeasonIdentityTags({ data, teamColor }: SeasonIdentityTa
                 key={d.seasonYear}
                 className="flex min-h-[56px] flex-col items-center justify-start gap-2 text-center"
               >
-                <span className="text-[10px] leading-none text-muted-foreground">
-                  {d.seasonLabel}
+                <span className="text-[11px] leading-none text-muted-foreground">
+                  {seasonLabel(d.seasonYear)}
                 </span>
                 <span
-                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap"
+                  className="rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"
                   style={style}
                 >
                   {tag}

@@ -11,18 +11,36 @@ export interface Team {
 export interface Game {
   id: string
   date: string
-  status: "Scheduled" | "In Progress" | "Final"
+  status: "Scheduled" | "In Progress" | "Final" | "Postponed"
   homeTeamId: number
   visitorTeamId: number
   homeScore: number
   visitorScore: number
   arena: string
+  /** Proposed for the upcoming slate. Null means no time is published. Absent on the current API. */
+  tipoff?: string | null
+  /** Proposed for the upcoming slate. Absent means the feed does not say. */
+  neutralSite?: boolean
 }
 
 export interface UpcomingGame {
   game: Game
   homeTeam: Team
   visitorTeam: Team
+}
+
+/** Proposed: one team's regular-season averages from its own games. */
+export interface TeamAverages {
+  teamId: number
+  gamesPlayed: number
+  wins: number
+  losses: number
+  points: number
+  allowed: number
+  rebounds: number
+  assists: number
+  /** Provider game date of the latest finished game. */
+  lastPlayed: string | null
 }
 
 export interface PlayerGameStats {
@@ -91,6 +109,34 @@ export interface StandingsEntry {
   defRating: number
   netRating: number
   pace: number
+  /** Proposed: up to seven latest results, oldest first. Absent on the current API. */
+  lastSeven?: ("W" | "L")[]
+  /** Proposed: provider date of the latest final counted in this record. */
+  through?: string
+  /** Proposed: when the snapshot was taken, UTC. */
+  updatedAt?: string
+}
+
+export interface ScoringJump {
+  playerId: number
+  playerName: string
+  team: Team
+  /** Appearances in the recent window. */
+  gamesPlayed: number
+  /** Proposed: earlier appearances this season. Absent on the current API. */
+  baselineGamesPlayed?: number
+  ptsAvg: number
+  baselinePtsAvg: number
+  ptsDelta: number
+}
+
+export interface ScoringBoard {
+  window: number
+  /** Provider date of the latest game counted. Null when the feed does not say. */
+  through: string | null
+  /** How many players had enough appearances. Null when the list was cut before ranking by points. */
+  eligible: number | null
+  players: ScoringJump[]
 }
 
 export interface HotPlayer {

@@ -1,73 +1,19 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
+import { seasonLabel } from "@/lib/season"
+import { CHART } from "@/data/palette"
+import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  formatMetricValue,
-  getMetricValue,
-  metricLabel,
-} from "@/data/player-history"
-import type {
-  PlayerHistoryMetricKey,
-  PlayerHistorySeasonDatum,
-} from "@/types/player-history"
+import { formatMetricValue, getMetricValue, metricLabel } from "@/data/player-history"
+import type { PlayerHistoryMetricKey, PlayerHistorySeasonDatum } from "@/types/player-history"
 
-interface PlayerSeasonBarChartProps {
-  seasonStats: PlayerHistorySeasonDatum[]
-  metric: PlayerHistoryMetricKey
-  accentColor: string
-}
-
-export default function PlayerSeasonBarChart({
-  seasonStats,
-  metric,
-  accentColor,
-}: PlayerSeasonBarChartProps) {
-  const data = seasonStats.map((season) => ({
-    seasonLabel: season.seasonLabel,
-    gamesPlayed: season.gamesPlayed,
-    value: getMetricValue(season, metric),
-  }))
-
+export default function PlayerSeasonBarChart({ seasonStats, metric }: { seasonStats: PlayerHistorySeasonDatum[]; metric: PlayerHistoryMetricKey }) {
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-medium">
-          Season Summary Bars
-        </CardTitle>
+      <CardHeader>
+        <CardTitle>By season</CardTitle>
+        <small>{metricLabel(metric)}, season average</small>
       </CardHeader>
       <CardContent>
-        <ResponsiveContainer width="100%" height={280}>
-          <BarChart data={data} margin={{ top: 12, right: 16, left: -10, bottom: 48 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis
-              dataKey="seasonLabel"
-              tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-              angle={-45}
-              textAnchor="end"
-              height={60}
-            />
-            <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: "hsl(var(--card))",
-                border: "1px solid hsl(var(--border))",
-                borderRadius: "6px",
-                color: "hsl(var(--foreground))",
-                fontSize: 12,
-              }}
-              formatter={(value: number | null) => [formatMetricValue(metric, value), metricLabel(metric)]}
-              labelFormatter={(label) => `Season ${label}`}
-            />
-            <Bar dataKey="value" fill={accentColor} radius={[3, 3, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
+        <Plot title={`${metricLabel(metric)} by season`} kind="bar" labelHeading="Season" labels={seasonStats.map(s => seasonLabel(s.seasonYear))} details={seasonStats.map(s => `${seasonLabel(s.seasonYear)} · ${s.gamesPlayed} games`)} series={[{ name: metricLabel(metric), color: CHART.rust, values: seasonStats.map(s => getMetricValue(s, metric)) }]} format={value => formatMetricValue(metric, value)} />
       </CardContent>
     </Card>
   )
