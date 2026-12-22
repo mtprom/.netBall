@@ -14,6 +14,92 @@ public class ScoringReplayTests(ITestOutputHelper output)
 
     private static readonly GameNames Names = new("0022300015", 1, "Sam Rivers", 1, "Portland", 2, "Boston");
 
+    private static readonly GameNames Volume = new(Names.GameId, 2, "Jo", 2, "Boston", 1, "Portland");
+    private static readonly GameNames Run = new("0022300016", 3, "Lee", 3, "Denver", 4, "Miami");
+    private static readonly GameNames Drop = new("0022300016", 4, "Ali", 4, "Miami", 3, "Denver");
+
+    [Fact]
+    public void VolumeKeepsTiedHighAcrossTeamsAndRechecksCorrectedPoints()
+    {
+        Assert.Null(Replay().Write(Volume, 0));
+        ScoringReplay VolumeReplay(int points) =>
+            Replay(second: [50, 50, 4, 5, 7, 9, 5, points, 40], transfer: true);
+        var copy = VolumeReplay(50).Write(Volume, 1)!;
+        Assert.Contains("matches", copy.Headline);
+        Assert.Equal(2, copy.Comparison!.PriorLeaders.Count);
+        Assert.All(copy.Comparison.Baseline, r => Assert.Equal(5, r.TeamId));
+        Assert.Contains("18.6 points", copy.Expanded);
+        Assert.Contains("Boston beat Portland 70–61", copy.Brief);
+        Assert.Null(VolumeReplay(49).Write(Volume, 1));
+        var lower = Replay(second: [55, 0, 0, 0, 0, 0, 0, 50, 40]).Write(Volume, 1)!;
+        Assert.DoesNotContain("matches", lower.Headline);
+        Assert.Contains("55", lower.Introduction);
+    }
+
+    [Fact]
+    public void RunsUseSeparateSamplesAndFollowTheWinningClaim()
+    {
+        var replay = Replay(finish: 41);
+        var story = replay.Selection.Library.Single(c => c.Evidence.Featured.PlayerId == 3);
+        Assert.IsType<VerifiedScoringRun>(story.Evidence);
+        Assert.Single(story.Story.Claims.OfType<VerifiedScoringBreakout>());
+        Assert.Null(replay.WriteBreakout(Run, 0));
+        var copy = replay.Write(Run, 0)!;
+        Assert.Equal(story.Evidence.ClaimKey, copy.ClaimKey);
+        Assert.Equal(5, copy.Run!.Earlier.Count);
+        Assert.Empty(copy.Run.Earlier.Intersect(copy.Run.Recent));
+        Assert.Contains("40.3 points", copy.Introduction);
+        Assert.Contains("10 points", copy.Introduction);
+        Assert.Contains("40 points", copy.Expanded);
+        Assert.Equal(JsonSerializer.Serialize(copy),
+            JsonSerializer.Serialize(Replay(reverse: true, finish: 41).Write(Run, 0)));
+        foreach (var id in new[] { "0022300002", "0022300014" })
+        {
+            var simple = replay.Write(Run, 0, withdrawnGames: [id])!;
+            Assert.Null(simple.Run);
+            Assert.Null(simple.ClaimKey);
+            Assert.Null(simple.Comparison);
+            Assert.Null(simple.Expanded);
+            Assert.DoesNotContain("40", string.Join(" ", simple.Headlines) + simple.Brief + simple.Introduction);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "0 points")]
+    [InlineData(1, "1 point")]
+    public void DropsKeepTheResultWithoutAttributingTheOutcome(int points, string label)
+    {
+        var replay = Replay(drop: points);
+        var copy = replay.Write(Drop, 0)!;
+        Assert.Contains(label + " for Miami", copy.Introduction);
+        Assert.Contains("30 points", copy.Brief);
+        Assert.Contains("20 points", copy.Expanded);
+        var simple = replay.Write(Drop, 0, withdrawnGames: ["0022300002"])!;
+        Assert.Contains(label + " for Miami", simple.Brief);
+        Assert.DoesNotContain("despite", string.Join(" ", simple.Headlines));
+        Assert.Null(replay.Write(Drop, 0, withdrawnGames: [Drop.GameId]));
+    }
+
+    [Fact]
+    public void EveryEligibleStoryUsesOneRankedAngleAndThreeLeadChoices()
+    {
+        var replay = Replay(second: [50, 50, 4, 5, 7, 9, 5, 50, 40], finish: 41);
+        var before = replay.Explain();
+        foreach (var names in new[] { Names, Volume, Run, Drop })
+        {
+            var ranked = replay.Selection.Library.Single(c => c.Evidence.Featured.PlayerId == names.PlayerId);
+            for (uint seed = 0; seed < 3; seed++)
+            {
+                var copy = replay.Write(names, seed)!;
+                Assert.Equal(ranked.Evidence.ClaimKey, copy.ClaimKey);
+                Assert.Equal(3, copy.Headlines.Distinct().Count());
+                Assert.InRange(copy.Introduction.Split(' ').Length, 30, 75);
+                Assert.NotEqual(copy.Introduction, replay.Write(names, seed, copy.Template)!.Introduction);
+            }
+        }
+        Assert.Equal(before, replay.Explain());
+    }
+
     [Fact]
     public void BreakoutCopyFollowsEligibleReplayAndRotatesWithoutChangingEvidence()
     {
@@ -129,7 +215,8 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Empty(quiet.Selection.Decisions);
     }
 
-    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8)
+    private static ScoringReplay Replay(bool reverse = false, int future = 60, int omit = 0, int day = 8,
+        int[]? second = null, int finish = 51, int drop = 0, bool transfer = false)
     {
         var games = new List<HistoricalStageGame>();
         var rows = new List<HistoricalStageAppearance>();
@@ -137,9 +224,9 @@ public class ScoringReplayTests(ITestOutputHelper output)
         var roster = new List<HistoricalAppearanceKey>();
         int[][] points = [
             [17, 0, 4, 5, 4, 6, 6, 39, future],
-            [55, 50, 50, 50, 50, 50, 50, 50, 40],
-            [10, 10, 10, 10, 10, 40, 40, 51, 70],
-            [30, 30, 30, 30, 30, 30, 30, 0, 10]
+            second ?? [55, 50, 50, 50, 50, 50, 50, 50, 40],
+            [10, 10, 10, 10, 10, 40, 40, finish, 70],
+            [30, 30, 30, 30, 30, 30, 30, drop, 10]
         ];
         for (int i = 0; i < 9; i++)
         for (int home = 1; home <= 3; home += 2)
@@ -154,14 +241,16 @@ public class ScoringReplayTests(ITestOutputHelper output)
             HistoricalStageTeam Team(int team, int extra)
             {
                 int score = points[team - 1][i];
-                foreach (var (player, value) in new[] { (team, score), (team + 10, extra) })
+                var scorer = team;
+                if (transfer && team == 2 && i < 7) team = 5;
+                foreach (var (player, value) in new[] { (scorer, score), (team + 10, extra) })
                 {
                     if (i < day) roster.Add(new(id, team, player));
                     if (number != omit)
                         rows.Add(new($"box:{id}:{player}", id, Season.League, team, new(player,
                             new HistoricalAppearance.Played(HistoricalField<int>.Recorded(value), default, default))));
                 }
-                return new(team, score + extra, [team, team + 10]);
+                return new(team, score + extra, [scorer, team + 10]);
             }
         }
         if (reverse)

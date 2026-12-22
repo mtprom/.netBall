@@ -9,19 +9,36 @@ public sealed record ScoringReplay(HistoricalCoverageEntry Coverage, IReadOnlyLi
 {
     // Draft only. Withdrawals narrow an existing draft, never restore eligibility to a blocked slate.
     public ScoringCopy? WriteBreakout(GameNames names, uint seed, string? previousTemplate = null,
-        IReadOnlyCollection<string>? withdrawnGames = null)
+        IReadOnlyCollection<string>? withdrawnGames = null) =>
+        Draft(names, seed, previousTemplate, withdrawnGames, breakoutOnly: true);
+
+    public ScoringCopy? Write(GameNames names, uint seed, string? previousTemplate = null,
+        IReadOnlyCollection<string>? withdrawnGames = null) =>
+        Draft(names, seed, previousTemplate, withdrawnGames, breakoutOnly: false);
+
+    private ScoringCopy? Draft(GameNames names, uint seed, string? previousTemplate,
+        IReadOnlyCollection<string>? withdrawnGames, bool breakoutOnly)
     {
-        if (Coverage.ContinuousVerifiedStart is null || Coverage.Scope.Field != HistoricalCoverageField.Points ||
+        if (Coverage.ContinuousVerifiedStart != Coverage.Scope.Interval.FirstDate || Coverage.Scope.Field != HistoricalCoverageField.Points ||
             Coverage.Scope.Season is not { League: HistoricalGameLeague.BaaNba, Competition: HistoricalCompetition.RegularSeason } ||
             !GameIds.Contains(names.GameId)) return null;
 
         var candidate = Selection.Library.SingleOrDefault(c => c.Evidence.Featured.GameId == names.GameId &&
             c.Evidence.Featured.PlayerId == names.PlayerId);
-        var claim = candidate?.Story.Claims.OfType<VerifiedScoringBreakout>()
-            .SingleOrDefault(c => c.Coverage == Coverage && c.Featured.Date == Coverage.Scope.Interval.LastDate);
-        return claim is null ? null : ScoringCopy.Breakout(candidate!.Story.StoryId,
-            claim.Fact, claim.Context.Result, claim.ClaimKey, names,
-            seed, previousTemplate, withdrawnGames ?? []);
+        if (candidate is null) return null;
+        var claim = candidate.Evidence;
+        if (breakoutOnly && claim is not VerifiedScoringBreakout) return null;
+        if (claim.Featured.Date != Coverage.Scope.Interval.LastDate) return null;
+        var coverage = claim switch
+        {
+            VerifiedScoringBreakout b => b.Coverage,
+            VerifiedScoringVolume v => v.Coverage,
+            VerifiedScoringDrop d => d.Coverage,
+            VerifiedScoringRun r => r.Coverage,
+            _ => null
+        };
+        return coverage == Coverage ? ScoringCopy.Draft(candidate.Story.StoryId, claim, names,
+            seed, previousTemplate, withdrawnGames ?? []) : null;
     }
 
     // Offline inspection only. Claims in each group share a window and game context.
