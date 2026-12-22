@@ -117,9 +117,11 @@ export function SlateReader() {
         <ol>
           {[...paper.fixtures].sort((a, b) => Date.parse(a.tip) - Date.parse(b.tip)).map(game =>
             <li key={game.matchup} className="py-2">
+              {game.featured && <p className="font-serif text-xl font-bold">Featured matchup</p>}
               <strong>{game.matchup}</strong> ·{" "}
               <time className="tabular-nums" dateTime={game.tip}>{tipTime.format(new Date(game.tip))} CT</time> ·{" "}
               <span>{game.venue}</span>
+              <p className="mt-1 max-w-prose">{game.preview}</p>
             </li>
           )}
         </ol>

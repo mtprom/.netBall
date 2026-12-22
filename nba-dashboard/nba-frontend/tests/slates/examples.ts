@@ -26,8 +26,16 @@ export const published = {
     },
   ],
   fixtures: [
-    { matchup: "FOX at PINE", tip: "2024-02-29T02:00:00Z", venue: "Summit Center" },
-    { matchup: "ELK at BAY", tip: "2024-02-28T23:30:00Z", venue: "Harbor Arena" },
+    {
+      matchup: "FOX at PINE", tip: "2024-02-29T02:00:00Z", venue: "Summit Center",
+      featured: true,
+      preview: "Both teams won last night. Fox edged Oak by four, while Pine scored 12 of the last 16 points against Elk.",
+    },
+    {
+      matchup: "ELK at BAY", tip: "2024-02-28T23:30:00Z", venue: "Harbor Arena",
+      featured: false,
+      preview: "Both teams lost last night. Elk gave up a 12–4 closing run, and Bay let a six-point lead slip away in the fourth.",
+    },
   ],
   lead: {
     headline: "Rivers scores 54", result: finals[0],
