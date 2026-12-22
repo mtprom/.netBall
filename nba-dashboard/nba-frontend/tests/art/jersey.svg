@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420">
+  <rect width="900" height="420" fill="#202933"/>
+  <g fill="none" stroke="#49535a" stroke-width="4">
+    <circle cx="450" cy="210" r="312"/>
+    <path d="M0 210h900"/>
+  </g>
+  <path d="M272 373V188Q330 178 315 54L391 30Q450 128 509 30L585 54Q570 178 628 188V373Z"
+        fill="#a5311e" stroke="#ffebc7" stroke-width="10"/>
+  <text x="450" y="245" text-anchor="middle" fill="#ffebc7" font-family="serif" font-size="98" font-weight="bold">FOX</text>
+  <path d="M277 343h346" stroke="#ffebc7" stroke-width="12"/>
+</svg>
