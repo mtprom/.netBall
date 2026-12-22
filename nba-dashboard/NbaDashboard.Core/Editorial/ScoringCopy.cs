@@ -11,7 +11,7 @@ public sealed record ScoringCopy(string StoryId, ScoringRow Featured, ScoringRes
     string Template, IReadOnlyList<string> Headlines, string Headline, string Introduction,
     string BriefHeadline, string Brief, string? Expanded)
 {
-    public string Version => "scoring-copy:v2";
+    public string Version => "scoring-copy:v3";
 
     public ScoringRun? Run { get; init; }
 
@@ -27,7 +27,7 @@ public sealed record ScoringCopy(string StoryId, ScoringRow Featured, ScoringRes
             game.OpponentId != names.OpponentId || game.TeamId == game.OpponentId ||
             game.Points == game.OpponentPoints || game.OpponentPoints < 0 ||
             row.Points is not int points || points < 0 || points > game.Points ||
-            withdrawnGames.Contains(row.GameId) || names.Team == names.Opponent ||
+            withdrawnGames.Contains(row.GameId) || string.Equals(names.Team, names.Opponent, StringComparison.OrdinalIgnoreCase) ||
             new[] { names.Player, names.Team, names.Opponent }.Any(s =>
                 string.IsNullOrWhiteSpace(s) || s.Trim() != s || s.Any(char.IsControl)))
             return null;
@@ -41,7 +41,7 @@ public sealed record ScoringCopy(string StoryId, ScoringRow Featured, ScoringRes
         var date = game.Date.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
         var datedOutcome = $"{final} in the regular-season game on {date}.";
         var result = game.Won ? $"win over {opponent}" : $"loss to {opponent}";
-        var briefTitle = $"{points} for {player}";
+        var briefTitle = $"{player} scores {points}";
         var performance = $"{player} scores {points} in {team}’s {result}";
         var scoreboard = window.QualifiesForDrop ? $"{final}, {player} finishes with {Points(points)}"
             : game.Won ? $"{team} beats {opponent} behind {points} from {player}"
@@ -50,9 +50,14 @@ public sealed record ScoringCopy(string StoryId, ScoringRow Featured, ScoringRes
         static string Points(int n) => n == 1 ? "1 point" : $"{n} points";
         if (window.Baseline.Concat(window.DidNotPlay).Any(r => withdrawnGames.Contains(r.GameId)))
         {
+            var resultFirst = seed % 3 == 2;
+            if (previousTemplate == "result-score") resultFirst = false;
+            if (previousTemplate == "result-player") resultFirst = true;
             var simple = $"{player} scored {Points(points)} for {team}. {outcome}";
-            return new(storyId, row, game, null, null, seed, previousTemplate, "result",
-                [performance, scoreboard], performance, simple, briefTitle, simple, null);
+            return new(storyId, row, game, null, null, seed, previousTemplate,
+                resultFirst ? "result-score" : "result-player",
+                [performance, scoreboard], resultFirst ? scoreboard : performance, simple,
+                resultFirst ? scoreboard : briefTitle, simple, null);
         }
 
         var count = window.Baseline.Count;
@@ -94,9 +99,18 @@ public sealed record ScoringCopy(string StoryId, ScoringRow Featured, ScoringRes
         var index = (int)(seed % variants.Length);
         if (variants[index].Id == previousTemplate) index = (index + 1) % variants.Length;
         var (template, headline, intro) = variants[index];
+        var brief = $"{outcome} {support}";
+        if (template == "comparison")
+        {
+            briefTitle = $"{Points(points)} for {player}";
+            brief = $"{support} {outcome}";
+        }
+        else if (template == "score")
+            briefTitle = scoreboard;
+
         return new(storyId, row, game, claim.ClaimKey, window, seed, previousTemplate, template,
             Array.AsReadOnly(variants.Select(v => v.Title).ToArray()), headline, intro, briefTitle,
-            $"{outcome} {support}", expanded) { Run = claim.Run };
+            brief, expanded) { Run = claim.Run };
     }
 
     private static string Average(decimal value)

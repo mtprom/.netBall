@@ -19,6 +19,66 @@ public class ScoringReplayTests(ITestOutputHelper output)
     private static readonly GameNames Drop = new("0022300016", 4, "Ali", 4, "Miami", 3, "Denver");
 
     [Fact]
+    public void CombinedEditionPreservesPlacementsAndWithdrawsSharedProof()
+    {
+        var cutoff = new DateTimeOffset(2023, 12, 9, 14, 0, 0, TimeSpan.Zero);
+        var fixture = new PreviewFixture("0022300017", new(2023, 12, 9), cutoff.AddHours(11),
+            new(2, "Boston", 5, 3), new(1, "Portland", 3, 5), "schedule:v1", cutoff, true, true);
+
+        (ScoringCopy[] Stories, FixtureCopy Preview) Edition(bool reverse = false, params string[] withdrawn)
+        {
+            var replay = Replay(reverse, future: reverse ? 99 : 60,
+                second: [50, 50, 4, 5, 7, 9, 5, 50, 40], finish: 41);
+            var stories = new List<ScoringCopy>();
+            Assert.Equal(new[] { StoryPlacement.Lead, StoryPlacement.Brief, StoryPlacement.Brief },
+                replay.Selection.Decisions.Take(3).Select(d => d.Placement));
+            foreach (var decision in replay.Selection.Decisions.Where(d =>
+                d.Placement is StoryPlacement.Lead or StoryPlacement.Brief))
+            {
+                var row = decision.Candidate.Evidence.Featured;
+                var names = new[] { Names, Volume, Run, Drop }.Single(n => n.PlayerId == row.PlayerId);
+                var copy = replay.Write(names, (uint)(decision.Rank - 1), stories.LastOrDefault()?.Template, withdrawn);
+                if (copy != null) stories.Add(copy);
+            }
+            var final = replay.Selection.Library.First(c => c.Evidence.Featured.PlayerId == 1).Evidence.Context.Result;
+            var meeting = new PreviewMeeting(final, cutoff, !withdrawn.Contains(final.GameId));
+            return (stories.ToArray(), FixtureCopy.Draft(fixture, cutoff, meeting)!);
+        }
+
+        var (stories, preview) = Edition();
+        foreach (var s in stories)
+            output.WriteLine($"{s.Headline}\n{s.Introduction}\n{s.Expanded}\n{s.BriefHeadline}\n{s.Brief}");
+        output.WriteLine(preview.Text);
+        Assert.Equal(3, stories.Length);
+        Assert.Equal(3, stories.Select(s => s.Template).Distinct().Count());
+        var lead = stories[0];
+        Assert.Equal("Ali scores 0 in Miami’s loss to Denver", lead.Headline);
+        Assert.Equal("Against Denver, Ali scored 0 points for Miami. Ali averaged 30 points per game over the previous 7 regular-season appearances. Miami lost to Denver 63–20 in the regular-season game on December 8, 2023.", lead.Introduction);
+        Assert.Equal("The median for those 7 appearances was 30 points. The rest of the team combined for 20 points against Denver.", lead.Expanded);
+        Assert.Equal("39 points for Sam Rivers", stories[1].BriefHeadline);
+        Assert.Equal("In the previous 7 regular-season appearances, Sam Rivers topped out at 17 points. Portland lost to Boston 70–61.", stories[1].Brief);
+        Assert.Equal("Denver beats Miami behind 41 from Lee", stories[2].BriefHeadline);
+        Assert.Equal("Denver beat Miami 63–20. Lee averaged 40.3 points over the last 3 regular-season appearances, up from 10 points over the preceding 5.", stories[2].Brief);
+        Assert.Equal("Boston beat Portland 70–61 on December 8, 2023. They meet again on December 9 at 7:00 PM CT.", preview.Text);
+
+        var rerun = Edition(reverse: true);
+        Assert.Equal(JsonSerializer.Serialize(stories), JsonSerializer.Serialize(rerun.Stories));
+        Assert.Equal(preview, rerun.Preview);
+
+        var reduced = Edition(false, "0022300002");
+        Assert.Equal("result-player", reduced.Stories[0].Template);
+        Assert.Equal("result-score", reduced.Stories[2].Template);
+        Assert.Null(reduced.Stories[2].Expanded);
+        Assert.Equal(stories[1].Brief, reduced.Stories[1].Brief);
+
+        var rematch = Edition(false, Names.GameId);
+        Assert.Equal(new[] { Drop.PlayerId, Run.PlayerId }, rematch.Stories.Select(s => s.Featured.PlayerId));
+        Assert.Null(rematch.Preview.Meeting);
+        Assert.Equal("Boston (5–3) face Portland (3–5). Tipoff is December 9 at 7:00 PM CT.", rematch.Preview.Text);
+        Assert.Null(Replay().Write(Names with { Opponent = "PORTLAND" }, 0));
+    }
+
+    [Fact]
     public void VolumeKeepsTiedHighAcrossTeamsAndRechecksCorrectedPoints()
     {
         Assert.Null(Replay().Write(Volume, 0));
