@@ -16,10 +16,21 @@ test("the dated library reaches past the editor's ten and stops at the publicati
   const render = articles => renderToStaticMarkup(createElement(ReadingRoom, { issue: { ...issue, articles } }))
   const html = render(issue.articles)
   assert.match(html, /2024-03-01/)
-  assert.equal(html.match(/<summary>/g).length, 11)
+  assert.equal(html.match(/<details id=/g).length, 11)
   for (const story of issue.articles.slice(0, 11)) {
     assert.ok(html.includes(story.headline) && html.includes(story.body))
   }
+  const [rivers, reed] = issue.articles
+  const proof = render([rivers])
+  assert.match(proof, /<details><summary>How Fox scored<\/summary>/)
+  assert.match(proof, /Sam Rivers · 54 points/)
+  assert.match(proof, /Fox teammates · 102 − 54 = 48 points/)
+  assert.match(proof, /Source · Fictional Fox–Oak box score, March 1, 2024/)
+  for (const evidence of [undefined, { ...rivers.evidence, source: " " },
+    { ...rivers.evidence, figures: [] }, { ...rivers.evidence, figures: [" "] }]) {
+    assert.doesNotMatch(render([{ ...rivers, evidence }]), /How Fox scored|Source ·/)
+  }
+  assert.equal(render([reed]).match(/<summary>/g).length, 1)
   const withheld = issue.articles[11]
   assert.ok(!html.includes(withheld.headline) && !html.includes(withheld.body))
   assert.match(render([withheld]), /No qualifying articles/)

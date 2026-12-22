@@ -6,6 +6,11 @@ export const issue: Issue = {
   articles: [
     {
       id: "rivers", decision: "qualified",
+      evidence: {
+        label: "How Fox scored",
+        figures: ["Fox · 102 points", "Sam Rivers · 54 points", "Fox teammates · 102 − 54 = 48 points"],
+        source: "Fictional Fox–Oak box score, March 1, 2024",
+      },
       headline: "Rivers outscores the rest of Fox",
       body: "Sam Rivers scored 54 of Fox’s 102 points against Oak. His teammates combined for 48 in a game Fox won by four.",
     },

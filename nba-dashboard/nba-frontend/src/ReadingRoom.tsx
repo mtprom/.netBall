@@ -4,6 +4,7 @@ export type Issue = {
     id: string
     headline: string
     body: string
+    evidence?: { label: string, figures: string[], source: string }
     decision: "qualified" | "below-threshold"
   }[]
 }
@@ -21,6 +22,13 @@ export function ReadingRoom({ issue }: { issue: Issue }) {
     {stories.map(story => <details key={story.id} id={story.id}>
       <summary>{story.headline}</summary>
       <p>{story.body}</p>
+      {story.evidence?.label.trim() && story.evidence.source.trim() &&
+        story.evidence.figures.length > 0 && story.evidence.figures.every(line => line.trim()) &&
+        <details>
+          <summary>{story.evidence.label}</summary>
+          <ul>{story.evidence.figures.map(line => <li key={line}>{line}</li>)}</ul>
+          <p>Source · {story.evidence.source}</p>
+        </details>}
     </details>)}
     {stories.length > 0 && <a href="#top">Back to top</a>}
   </main>
