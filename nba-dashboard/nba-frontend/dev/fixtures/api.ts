@@ -175,7 +175,9 @@ export function createApi(now = new Date()) {
       const s = (q.get("query") ?? "").trim().toLowerCase() // accent sensitive, like the current endpoint
       return state === "empty" || !s ? [] : players.filter(x => x.name.toLowerCase().includes(s)).slice(0, 20).map(x => { const y = rowsFor(x.id); return { playerId: x.id, playerName: x.name, position: x.pos, jerseyNumber: x.num, currentTeamId: x.team, currentTeamName: TEAM_INFO[x.team].fullName, currentTeamAbbreviation: TEAM_INFO[x.team].abbreviation, isActive: true, firstSeasonYear: Math.min(...y.map(z => z.g.season)), lastSeasonYear: Math.max(...y.map(z => z.g.season)), gamesPlayed: y.length } })
     }
-    if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] } : h }
+    if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] }
+      // Short records: the last digit of an odd player id is the number of appearances.
+      : h && state === "partial" && h.player.playerId % 2 ? { ...h, gameLog: h.gameLog.slice(0, h.player.playerId % 10) } : h }
     if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q)
     if (p === "/api/standings") return state === "empty" ? [] : state === "current" ? table.map(({ lastSeven, through, updatedAt, ...row }) => row)
       : state === "partial" ? table.filter((_, i) => i !== 11 && i !== 20)

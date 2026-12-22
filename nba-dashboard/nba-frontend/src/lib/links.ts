@@ -2,7 +2,10 @@ import { TEAM_INFO } from "../data/teams"
 import { slug } from "./format"
 
 // Readable, shareable addresses. The trailing number is the stable identity; the name is for people.
-export const playerPath = (id: number, name: string) => `/player-history?player=${slug(name)}-${id}`
+export const playerKey = (id: number, name: string) => `${slug(name)}-${id}`
+export const playerPath = (id: number, name: string) => `/player-history?player=${playerKey(id, name)}`
+/** Opens the comparison with one player in place and the other side still to choose. */
+export const comparePath = (player: { id: number; name: string }) => `/compare?a=${playerKey(player.id, player.name)}`
 
 export function parsePlayer(value: string | null): number | null {
   const match = value?.match(/(\d+)$/)

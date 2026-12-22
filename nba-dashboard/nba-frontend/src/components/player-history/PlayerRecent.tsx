@@ -1,20 +1,14 @@
 import { Link } from "react-router-dom"
 import { Segments } from "@/components/paper/controls"
+import Icon from "@/components/paper/Icon"
 import Plot from "@/components/paper/Plot"
 import Poster from "@/components/paper/Poster"
 import TeamMark from "@/components/paper/TeamMark"
 import { CHART } from "@/data/palette"
-import { TEAM_INFO } from "@/data/teams"
+import { latestAppearances, opponentOf as opponent, RECENT_STATS, type RecentStat } from "@/lib/appearances"
 import { formatDay, initials, plural } from "@/lib/format"
+import { comparePath } from "@/lib/links"
 import type { PlayerHistoryGame, PlayerHistoryPlayer } from "@/types/player-history"
-
-export const RECENT_STATS = [
-  { value: "points", label: "PTS", title: "Points" },
-  { value: "rebounds", label: "REB", title: "Rebounds" },
-  { value: "assists", label: "AST", title: "Assists" },
-  { value: "blocks", label: "BLK", title: "Blocks" },
-] as const
-export type RecentStat = (typeof RECENT_STATS)[number]["value"]
 
 type Props = {
   player: PlayerHistoryPlayer
@@ -27,12 +21,11 @@ type Props = {
 }
 
 export default function PlayerRecent({ player, games, size, stat, onSize, onStat }: Props) {
-  const latest = games.filter(game => game.minutes > 0).sort((a, b) => b.date.localeCompare(a.date)).slice(0, size)
+  const latest = latestAppearances(games, size)
   const oldest = [...latest].reverse()
   const [first, ...rest] = player.playerName.split(" ")
   const teamId = player.currentTeamId
   const chosen = RECENT_STATS.find(entry => entry.value === stat)!
-  const opponent = (game: PlayerHistoryGame) => `${game.isHome ? "" : "@ "}${TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "NBA"}`
 
   return (
     <>
@@ -49,6 +42,7 @@ export default function PlayerRecent({ player, games, size, stat, onSize, onStat
               <Segments label="Games shown" value={size} onChange={onSize} options={[{ value: 5, label: "Last 5" }, { value: 10, label: "Last 10" }]} />
             </div>
           </>}
+          <Link className="secondary" to={comparePath({ id: player.playerId, name: player.playerName })}>Compare <Icon name="right" /></Link>
         </div>
         <Poster teamId={teamId} value={player.jerseyNumber || initials(player.playerName)} label={player.isActive ? player.position : "Inactive"} caption={player.currentTeamName || undefined} />
       </section>

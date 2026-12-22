@@ -1,11 +1,12 @@
 import { useSearchParams } from "react-router-dom"
 import { getPlayerHistory } from "@/api/player-history"
 import { SectionHead } from "@/components/paper/controls"
+import RecentPlayers from "@/components/paper/RecentPlayers"
 import { Bones, Message, Notice } from "@/components/paper/States"
 import PlayerBestWorstPanel from "@/components/player-history/PlayerBestWorstPanel"
 import PlayerGameLogPanel from "@/components/player-history/PlayerGameLogPanel"
 import PlayerHistoryFilterBar, { PlayerPicker } from "@/components/player-history/PlayerHistoryFilterBar"
-import PlayerRecent, { RECENT_STATS } from "@/components/player-history/PlayerRecent"
+import PlayerRecent from "@/components/player-history/PlayerRecent"
 import PlayerRoleUsageChart from "@/components/player-history/PlayerRoleUsageChart"
 import PlayerSeasonBarChart from "@/components/player-history/PlayerSeasonBarChart"
 import PlayerSplitChart from "@/components/player-history/PlayerSplitChart"
@@ -13,9 +14,10 @@ import PlayerSummaryCards from "@/components/player-history/PlayerSummaryCards"
 import PlayerTrendChart from "@/components/player-history/PlayerTrendChart"
 import { PLAYER_HISTORY_METRICS } from "@/data/player-history"
 import { usePageTitle } from "@/hooks/usePageTitle"
+import { useRememberPlayer } from "@/hooks/useRememberPlayer"
 import { useRequest } from "@/hooks/useRequest"
-import { slug } from "@/lib/format"
-import { parsePlayer } from "@/lib/links"
+import { parseStat } from "@/lib/appearances"
+import { parsePlayer, playerKey, playerPath } from "@/lib/links"
 import { FIRST_SEASON, parseSeason, seasonOf } from "@/lib/season"
 import type { PlayerHistoryFilter, PlayerHistoryMetricKey, PlayerHistorySearchResult } from "@/types/player-history"
 
@@ -37,7 +39,7 @@ export default function PlayerHistoryPage() {
 
   const view = params.get("view")
   const metric = params.get("metric") as PlayerHistoryMetricKey | null
-  const stat = RECENT_STATS.find(entry => entry.value === params.get("stat"))?.value ?? "points"
+  const stat = parseStat(params.get("stat"))
   const filter: PlayerHistoryFilter = {
     playerId,
     fromSeason,
@@ -45,6 +47,7 @@ export default function PlayerHistoryPage() {
     granularity: view === "season" || view === "game" ? view : seasons.length > 1 ? "season" : "game",
     metric: metric && metric in PLAYER_HISTORY_METRICS ? metric : "points",
   }
+  useRememberPlayer(profile?.player)
   usePageTitle(profile ? profile.player.playerName : "Player history")
 
   function put(changes: Record<string, string | null>) {
@@ -63,7 +66,7 @@ export default function PlayerHistoryPage() {
       ...(next.granularity !== filter.granularity && { view: next.granularity }),
     })
   }
-  const selectPlayer = (player: PlayerHistorySearchResult) => setParams({ player: `${slug(player.playerName)}-${player.playerId}` })
+  const selectPlayer = (player: PlayerHistorySearchResult) => setParams({ player: playerKey(player.playerId, player.playerName) })
 
   return (
     <>
@@ -72,7 +75,10 @@ export default function PlayerHistoryPage() {
       </SectionHead>
 
       {playerId === null ? (
-        <Message title="Pick a player to begin">Search by name above. Every player with a regular-season box score since 1996–97 is here.</Message>
+        <>
+          <Message title="Pick a player to begin">Search by name above. Every player with a regular-season box score since 1996–97 is here.</Message>
+          <RecentPlayers to={player => playerPath(player.id, player.name)} />
+        </>
       ) : career.state === "loading" ? (
         <Bones rows={2} height={330} label="Loading player history" />
       ) : !profile ? (

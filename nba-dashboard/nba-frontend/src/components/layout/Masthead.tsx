@@ -71,6 +71,8 @@ function Navigation() {
     return () => document.removeEventListener("pointerdown", outside)
   }, [more])
 
+  const place = ({ extra }: Section) => (extra === "narrow" ? "narrow" : extra ? "extra" : undefined)
+  const current = extras.find(isCurrent)
   const link = (section: Section) => (
     <Link to={section.path} aria-current={isCurrent(section) ? "page" : undefined}>
       <span className="full-label">{section.label}</span><span className="brief-label">{section.brief}</span>
@@ -85,10 +87,10 @@ function Navigation() {
       onKeyDown={event => { if (event.key === "Escape" && more) { setMore(false); button.current?.focus() } }}
     >
       <ul>
-        {SECTIONS.map(section => <li key={section.path} className={section.extra ? "extra" : undefined}>{link(section)}</li>)}
+        {SECTIONS.map(section => <li key={section.path} className={place(section)}>{link(section)}</li>)}
         {extras.length > 0 && (
           <li>
-            <button ref={button} type="button" className={extras.some(isCurrent) ? "nav-more current" : "nav-more"} aria-expanded={more} aria-controls="more-sections" onClick={() => setMore(!more)}>
+            <button ref={button} type="button" className={current ? `nav-more current ${place(current)}` : "nav-more"} aria-expanded={more} aria-controls="more-sections" onClick={() => setMore(!more)}>
               More <Icon name="down" />
             </button>
           </li>
@@ -96,7 +98,7 @@ function Navigation() {
       </ul>
       {extras.length > 0 && (
         <div className="nav-sheet" id="more-sections" data-open={more}>
-          <ul>{extras.map(section => <li key={section.path}>{link(section)}</li>)}</ul>
+          <ul>{extras.map(section => <li key={section.path} className={place(section)}>{link(section)}</li>)}</ul>
         </div>
       )}
     </nav>
