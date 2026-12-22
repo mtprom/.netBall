@@ -27,6 +27,12 @@ export function SlateReader() {
   return <DailyView standalone demo paper={paper}
     navigation={<>
       <EditionNavigation date={date} editions={editions} />
+      {paper?.lead && <section className="mt-6 border-y border-current py-3 text-sm">
+        <h2 className="font-semibold">Final scores · {paper.gameDate}</h2>
+        <ul className="flex flex-wrap gap-4 tabular-nums">
+          {paper.finals.map(result => <li key={result}>{result}</li>)}
+        </ul>
+      </section>}
       {paper && correction && <aside className="mt-6 border-l-2 border-current pl-4 text-sm">
         {original ? <>
           <strong>Original issue</strong> · <a className="underline" href={`?date=${date}`}>View corrected issue</a>

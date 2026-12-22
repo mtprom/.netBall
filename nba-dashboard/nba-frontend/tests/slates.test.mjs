@@ -55,7 +55,11 @@ test("edition navigation follows the URL and clears unsupported issues", async t
     return renderToStaticMarkup(createElement(StaticRouter, { location: "/tests/slates/" + search },
       createElement(SlateReader)))
   }
+  function assertNoScores(html) {
+    assert.doesNotMatch(html, /Final scores|OAK 98|PINE 107|BAY 91/)
+  }
   const first = render("")
+  assertNoScores(first)
   assert.match(first, /type="date"[^>]*value="2024-03-01"/)
   assert.match(first, /Fictional demo · Reconstructed/)
   assert.match(first, /href="\?date=2024-02-28">Previous/)
@@ -71,6 +75,12 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   const link = saved.match(/href="([^"]+)">View original issue/)
   assert.ok(link)
   const original = render(link[1].replaceAll("&amp;", "&"))
+  for (const html of [saved, original]) {
+    const strip = html.match(/Final scores · 2024-02-27<\/h2>.*?<ul[^>]*>(.*?)<\/ul>/)
+    assert.ok(strip)
+    assert.deepEqual(Array.from(strip[1].matchAll(/<li[^>]*>(.*?)<\/li>/g), m => m[1]),
+      ["OAK 98 · FOX 102", "PINE 107 · ELK 99", "BAY 91 · ASH 96"])
+  }
   assert.match(original, /Original issue.*href="\?date=2024-02-28">View corrected issue/)
   assert.match(original, /Published.*Rivers scores 54.*OAK 98 · FOX 102/)
   assert.match(original, /54 points by the featured player \+ 48 by teammates = 102 team points/)
@@ -78,11 +88,13 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   assert.match(original, /href="\?date=2024-03-01">Next/)
   for (const query of ["2024-03-01&revision=1", "2024-02-28&revision=3", "2024-02-28&revision=1&revision=2"]) {
     const unavailable = render("?date=" + query)
+    assertNoScores(unavailable)
     assert.match(unavailable, /No sample revision/)
     assert.doesNotMatch(unavailable, /Rivers|Fox wins|Quiet day|Correction/)
   }
   assert.match(first, /href="\?date=2024-03-02">Next/)
   const last = render("?date=2024-03-02")
+  assertNoScores(last)
   assert.equal(last, render("?outage"))
   assert.match(last, /Schedule unavailable/)
   assert.match(last, /href="\?date=2024-03-01">Previous/)
@@ -90,6 +102,7 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   assert.equal(render("?date=2024-03-01&outage"), first)
   for (const date of ["2024-02-29", "2024-03-03", "", "invalid", "2024-03-01&date=2024-03-02"]) {
     const html = render("?date=" + date)
+    assertNoScores(html)
     assert.match(html, /No sample edition/)
     assert.doesNotMatch(html, /Quiet day|Schedule unavailable|Reconstructed|Published|Rivers|Fox wins/)
     const neighbor = date === "2024-02-29" ? quiet.edition

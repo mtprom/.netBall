@@ -9,10 +9,12 @@ export const outage = {
   lead: null, schedule: "unconfirmed",
 } as const
 
+const finals = ["OAK 98 · FOX 102", "PINE 107 · ELK 99", "BAY 91 · ASH 96"] as const
+
 export const published = {
-  edition: "2024-02-28", gameDate: "2024-02-27", reconstructed: false,
+  edition: "2024-02-28", gameDate: "2024-02-27", reconstructed: false, finals,
   lead: {
-    headline: "Rivers scores 54", result: "OAK 98 · FOX 102",
+    headline: "Rivers scores 54", result: finals[0],
     gameId: "sample-0227", points: 54, teammates: 48,
   },
 } as const
