@@ -1,10 +1,14 @@
 import { useSearchParams } from "react-router-dom"
 import { DailyView } from "../../src/pages/DailyPage"
 import { EditionNavigation } from "../../src/pages/EditionNavigation"
-import { quiet, outage, published, replay } from "./examples"
+import { quiet, outage, corrected, replay } from "./examples"
+
+const chicagoTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", dateStyle: "long", timeStyle: "short",
+})
 
 const reconstructions = [replay, quiet, outage]
-const stored = [published]
+const stored = [corrected]
 const editions = [...new Set([...stored, ...reconstructions].map(issue => issue.edition))].sort()
 
 export function SlateReader() {
@@ -12,11 +16,27 @@ export function SlateReader() {
   const dates = params.getAll("date")
   const fallback = params.has("outage") ? outage.edition : quiet.edition
   const date = dates.length > 1 ? "" : dates[0] ?? fallback
-  const paper = stored.find(issue => issue.edition === date)
-    ?? reconstructions.find(issue => issue.edition === date)
-    ?? null
+  const saved = stored.find(issue => issue.edition === date)
+  const revisions = params.getAll("revision")
+  const original = revisions.length === 1 && revisions[0] === "1"
+  const paper = revisions.length === 0
+    ? saved ?? reconstructions.find(issue => issue.edition === date) ?? null
+    : original && saved ? saved.correction.previous : null
+  const correction = saved?.correction
 
   return <DailyView standalone demo paper={paper}
-    navigation={<EditionNavigation date={date} editions={editions} />}
-    message="No sample edition for this date. Choose February 28, March 1 or March 2, 2024." />
+    navigation={<>
+      <EditionNavigation date={date} editions={editions} />
+      {paper && correction && <aside className="mt-6 border-l-2 border-current pl-4 text-sm">
+        {original ? <>
+          <strong>Original issue</strong> · <a className="underline" href={`?date=${date}`}>View corrected issue</a>
+        </> : <>
+          <strong>Correction</strong> · <time dateTime={correction.timestamp}>{chicagoTime.format(new Date(correction.timestamp))} CT</time>
+          <p className="my-1">{correction.reason} {correction.facts}</p>
+          <a className="underline" href={`?date=${date}&revision=1`}>View original issue</a>
+        </>}
+      </aside>}
+    </>}
+    message={revisions.length ? "No sample revision for this date. Choose a date to open the latest issue."
+      : "No sample edition for this date. Choose February 28, March 1 or March 2, 2024."} />
 }

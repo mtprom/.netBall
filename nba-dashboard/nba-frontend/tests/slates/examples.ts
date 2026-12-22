@@ -21,3 +21,14 @@ export const replay = {
   ...published, reconstructed: true,
   lead: { ...published.lead, headline: "Fox wins by four" },
 } as const
+
+export const corrected = {
+  ...published,
+  lead: { ...published.lead, headline: "Rivers scores 53", points: 53, teammates: 49 },
+  correction: {
+    previous: published,
+    timestamp: "2024-02-28T09:15:00-06:00",
+    reason: "The scorer reassigned a free throw to a teammate.",
+    facts: "That changes Rivers from 54 to 53 points and his teammates from 48 to 49.",
+  },
+} as const
