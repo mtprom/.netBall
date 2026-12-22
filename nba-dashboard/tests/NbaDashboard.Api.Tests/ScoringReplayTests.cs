@@ -731,6 +731,63 @@ public class ScoringReplayTests(ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void OfflineApprovalBindsLatestEvidenceAndRestoresPriorReportAcrossReopens()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            var cutoff = Start.AddDays(8);
+            var training = Replay();
+            var original = training.Explain();
+            var evaluation = Replay(day: 9, scores: Enumerable.Range(1, 4)
+                .Select(id => new[] { 8, 8, 8, 8, 8, 8, 8, 8, 40 + id }).ToArray());
+            var batch = new TrainerBatch([training, evaluation], cutoff);
+            TrainerStore Open() => new(path);
+            batch.Prepare(Open(), id => $"Test {id}");
+            string? Review(string? id = null, string hash = "fixture") =>
+                Open().Review(batch, "synthetic", hash, cutoff, id).ApprovalId;
+
+            Assert.Null(Review());
+            Assert.Throws<InvalidDataException>(() => Review("missing"));
+            var state = Open().Execute()!;
+            for (int i = 0; i < state.Pairs.Length; i++)
+            {
+                var pair = state.Pairs[i];
+                state = Open().Execute(new(Guid.NewGuid(), state.Revision, i,
+                    pair.Left.Points < pair.Right.Points ? "Left" : "Right", null, 0, 0))!;
+                if (i == 0) Assert.Null(Review());
+            }
+
+            var stale = Assert.IsType<string>(Review());
+            var first = Assert.IsType<string>(Review());
+            Assert.Null(Open().Active());
+            Assert.Throws<InvalidDataException>(() => Review(stale));
+            Assert.Throws<InvalidDataException>(() => Review(first, "different"));
+            Assert.Equal(first, Review(first));
+            Assert.Throws<InvalidDataException>(() => Review(first));
+            var saved = JsonSerializer.Serialize(Open().Active());
+            Assert.Equal(first, Open().Active()!.Id);
+
+            var outdated = Assert.IsType<string>(Review());
+            Open().Execute(new(Guid.NewGuid(), state.Revision, state.Decisions.Length - 1,
+                null, PreferenceReason.RepresentationOfTheNight, 0, 0));
+            Assert.Throws<InvalidDataException>(() => Review(outdated));
+            var second = Assert.IsType<string>(Review());
+            Assert.Equal(second, Review(second));
+            Assert.Throws<InvalidDataException>(() => Open().Rollback(first));
+            var pending = Assert.IsType<string>(Review());
+            Assert.Equal(first, Open().Rollback(second)!.Id);
+            Assert.Throws<InvalidDataException>(() => Review(pending));
+            Assert.Equal(saved, JsonSerializer.Serialize(Open().Active()));
+            Assert.Null(Open().Rollback(first));
+            Assert.Null(Open().Active());
+            Assert.Throws<InvalidDataException>(() => Open().Rollback(first));
+            Assert.Equal(original, training.Explain());
+        }
+        finally { File.Delete(path); }
+    }
+
     internal static ScoringTrial[] PracticeTrials(int draw = 0)
     {
         var names = new Dictionary<int, string>();

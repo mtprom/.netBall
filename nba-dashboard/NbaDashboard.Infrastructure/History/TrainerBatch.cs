@@ -49,8 +49,10 @@ public sealed class TrainerBatch
     }
 
     public ScoringReview Review(TrainerStore store)
+        => Review(store.Decisions());
+
+    internal ScoringReview Review(IReadOnlyList<ScoringDecision> decisions)
     {
-        var decisions = store.Decisions();
         var originals = stories.ToDictionary(s => s.Revision);
         foreach (var decision in decisions)
         foreach (var side in new[] { decision.Left, decision.Right })

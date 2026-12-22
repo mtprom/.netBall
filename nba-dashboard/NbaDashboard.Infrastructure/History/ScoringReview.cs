@@ -30,7 +30,7 @@ public sealed record ScoringReview(int TrainingCount, int EvaluationCount, Scori
                 eligible.Add((edition, lead.Evidence.Featured.Date, lead.Story.StoryId));
             if (leads.Changed)
                 changes.Add(new(leads.Baseline!.Evidence.Featured.Date, leads.Baseline.Story.StoryId,
-                    leads.Candidate!.Story.StoryId));
+                    leads.Candidate!.Story.StoryId, Describe(leads.Baseline), Describe(leads.Candidate)));
         }
 
         var limits = examples.Evaluation.Count == 0 ? "No held-out choices. " : "";
@@ -42,6 +42,12 @@ public sealed record ScoringReview(int TrainingCount, int EvaluationCount, Scori
         {
             Stability = stability
         };
+    }
+
+    private static LeadExample Describe(NbaDashboard.Core.Editorial.RankedScoringStory lead)
+    {
+        var window = lead.Evidence.Window;
+        return new(window.Featured.PlayerId, window.Featured.Points!.Value, window.PregameAverage, window.Baseline.Count);
     }
 
     private static LeadStability? MeasureStability(IReadOnlyList<ScoringExample> training,
@@ -66,7 +72,9 @@ public sealed record ScoringReview(int TrainingCount, int EvaluationCount, Scori
     }
 }
 
-public sealed record LeadChange(DateOnly Date, string Baseline, string Candidate);
+public sealed record LeadExample(int PlayerId, int Points, decimal PregameAverage, int PriorAppearances);
+public sealed record LeadChange(DateOnly Date, string Baseline, string Candidate,
+    LeadExample BaselinePerformance, LeadExample CandidatePerformance);
 
 public sealed record LeadStability(int Refits, int EligibleEditions, IReadOnlyList<LeadShift> Changes);
 public sealed record LeadShift(int OmittedTrainingIndex, DateOnly Date, string FullLead, string RefitLead);

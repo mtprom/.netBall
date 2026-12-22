@@ -50,3 +50,29 @@ trainer_local review "$batch/snapshot.json" "$hash" "$cutoff" "$batch/session" >
 ```
 
 Only lead-eligible performances enter the sampler. Each round draws up to four earlier pairs and one held-out pair, stopping after 20 rounds or exhaustion. Randomized sides and alternating identity modes span both sets. A partial session can be reviewed. Only directional choices count. A missing candidate means no training wins. A null agreement rate means no held-out wins in that group. Check sample sizes before interpreting agreement. The report includes the source version, baseline comparison, stability and changed lead IDs. It cannot promote weights.
+
+## Review and recover offline versions
+
+Keep the host stopped throughout review, approval and rollback. Use one writer and the same updated binary for every operation. Older hosts may discard version fields when saving choices. Only the owner should have filesystem access. The commands below rehearse a **fictional** session only. No browser route accepts approval. The offline version never changes production, the baseline comparison or the pairs already prepared.
+
+Read the entire private review before making any decision. Compare Decisions with TrainingCount and EvaluationCount. Inspect ProposedWeights and Units, held-out Overall, Identified and Anonymous agreement against baseline, Stability and Limitations. ChangedLeads pairs the original and proposed performances by date, with points and prior averages. These examples can include training dates. A small held-out set gives little evidence about future choices.
+
+Review saves a pending identifier in the session without changing the active version. ApprovalId is null without fitted weights and at least one directional evaluation choice. Each new review replaces the identifier. A saved choice, feedback, approval or rollback invalidates it. Approval recomputes the report from the pinned snapshot and current decisions. A mismatch requires fresh review.
+
+For an explicit fictional approval, enter the exact ApprovalId from the report when prompted by read. Keep all outputs private.
+
+```sh
+read -r approval_id
+trainer_local approve "$batch/snapshot.json" "$hash" "$cutoff" "$batch/session" "$approval_id"
+trainer_local status "$batch/session"
+```
+
+To rehearse recovery, review after five directional choices, approve as above, then resume the fictional session and add more choices. Stop the host, review and approve the new candidate. Check status in a fresh process. Enter its OfflineVersion below to restore the preceding approval, including the original timestamp, report and weights.
+
+```sh
+read -r active_id
+trainer_local rollback "$batch/session" "$active_id"
+trainer_local status "$batch/session"
+```
+
+Rollback removes the current version from the stack. Repeating with the restored ID returns to baseline after the first approval is removed. Choices remain intact. Keep private backups for any longer-term audit needs.

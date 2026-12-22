@@ -26,8 +26,25 @@ try
         return 0;
     }
 
+    var json = new JsonSerializerOptions { WriteIndented = true };
+    void Show(ApprovedReview? active) => Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        OfflineVersion = active?.Id ?? "baseline", Approval = active
+    }, json));
+
+    if (args is ["status", var statusFile])
+    {
+        Show(new TrainerStore(statusFile).Active());
+        return 0;
+    }
+    if (args is ["rollback", var rollbackFile, var activeId])
+    {
+        Show(new TrainerStore(rollbackFile).Rollback(activeId));
+        return 0;
+    }
+
     if (args is [var action, var snapshot, var hash, var date, var file, ..] &&
-        (action == "prepare" && args.Length == 6 || action == "review" && args.Length == 5))
+        ((action == "prepare" || action == "approve") && args.Length == 6 || action == "review" && args.Length == 5))
     {
         var cutoff = DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var editions = HistoricalOfflineBatch.TrainerEditions(snapshot, hash);
@@ -41,16 +58,15 @@ try
         }
         else
         {
-            var review = batch.Review(store);
-            Console.WriteLine(JsonSerializer.Serialize(new
-            {
-                Source = editions.First().Coverage.StagedSourceVersion,
-                SnapshotSha256 = hash, EvaluationStart = cutoff, Review = review
-            }, new JsonSerializerOptions { WriteIndented = true }));
+            var (review, id) = store.Review(batch, editions.First().Coverage.StagedSourceVersion,
+                hash, cutoff, action == "approve" ? args[5] : null);
+            if (action == "approve") Show(store.Active());
+            else Console.WriteLine(JsonSerializer.Serialize(new { review.Source, review.SnapshotSha256,
+                review.EvaluationStart, review.Revision, review.Decisions, review.Review, ApprovalId = id }, json));
         }
         return 0;
     }
-    Console.Error.WriteLine("Trainer prepare SNAPSHOT SHA256 YYYY-MM-DD SESSION NAMES | serve SESSION DIST CERT KEY | review SNAPSHOT SHA256 YYYY-MM-DD SESSION");
+    Console.Error.WriteLine("Trainer prepare SNAPSHOT SHA256 YYYY-MM-DD SESSION NAMES | serve SESSION DIST CERT KEY | review SNAPSHOT SHA256 YYYY-MM-DD SESSION | approve SNAPSHOT SHA256 YYYY-MM-DD SESSION ID | status SESSION | rollback SESSION ID");
     return 2;
 }
 catch (InvalidDataException error)

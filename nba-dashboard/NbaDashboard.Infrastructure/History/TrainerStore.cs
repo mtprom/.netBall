@@ -12,12 +12,13 @@ public sealed record TrainerCommand(Guid RequestId, Guid Revision, [property: Js
     string? Choice, PreferenceReason? Reason, DiscoveryFlags LeftFlags, DiscoveryFlags RightFlags);
 
 // One owner, one bounded batch. Only the offline producer can prepare trials.
-public sealed class TrainerStore(string path)
+public sealed partial class TrainerStore(string path)
 {
     private sealed record Entry(TrainerPair Display, DecisionStory Left, DecisionStory Right, bool Swapped,
         string SamplingReason, string Model);
     private sealed record Change(TrainerCommand Command, DateTimeOffset Time);
-    private sealed record Batch(Guid InitialRevision, Entry[] Entries, List<Change> Changes)
+    private sealed record Batch(Guid InitialRevision, Entry[] Entries, List<Change> Changes,
+        PendingReview? Pending = null, ApprovedReview[]? Versions = null)
     {
         public Guid Revision => Changes.Count == 0 ? InitialRevision : Changes[^1].Command.RequestId;
     }
@@ -94,6 +95,7 @@ public sealed class TrainerStore(string path)
                     batch.Changes.Any(c => c.Command.RequestId == command.RequestId))
                     return null;
                 batch.Changes.Add(new(command, DateTimeOffset.UtcNow));
+                batch = batch with { Pending = null };
             }
             var decisions = Replay(batch);
             if (append) Write(batch, true);
