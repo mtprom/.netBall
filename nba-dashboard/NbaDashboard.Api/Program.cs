@@ -53,6 +53,7 @@ if (!app.Environment.IsEnvironment("Testing"))
     }
 }
 
+app.MapPrivateTrainer();
 app.UseCors("Frontend");
 app.MapControllers();
 

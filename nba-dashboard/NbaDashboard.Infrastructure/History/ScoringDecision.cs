@@ -63,22 +63,28 @@ public sealed class ScoringDecision
 
     internal ScoringDecision(ScoringTrial trial, TrialChoice choice, string samplingReason,
         string activeModelVersion, DateTimeOffset decidedAt, bool reverseDisplay = false)
+        : this(Snapshot(reverseDisplay ? trial.DisplayRight : trial.DisplayLeft),
+            Snapshot(reverseDisplay ? trial.DisplayLeft : trial.DisplayRight),
+            trial.Swapped ^ reverseDisplay, trial.Anonymous, choice, samplingReason, activeModelVersion, decidedAt) { }
+
+    internal static DecisionStory Snapshot(TrainerStoryRevision story) =>
+        new(story.Candidate.Story.StoryId, story.Revision, story.Candidate.Score);
+
+    internal ScoringDecision(DecisionStory left, DecisionStory right, bool swapped, bool anonymous,
+        TrialChoice choice, string samplingReason, string activeModelVersion, DateTimeOffset decidedAt)
     {
         if (!Enum.IsDefined(choice))
             throw new ArgumentOutOfRangeException(nameof(choice));
         ArgumentException.ThrowIfNullOrWhiteSpace(samplingReason);
         ArgumentException.ThrowIfNullOrWhiteSpace(activeModelVersion);
 
-        Left = Snapshot(reverseDisplay ? trial.DisplayRight : trial.DisplayLeft);
-        Right = Snapshot(reverseDisplay ? trial.DisplayLeft : trial.DisplayRight);
-        Swapped = trial.Swapped ^ reverseDisplay;
-        Anonymous = trial.Anonymous;
+        Left = left;
+        Right = right;
+        Swapped = swapped;
+        Anonymous = anonymous;
         Choice = choice;
         SamplingReason = samplingReason;
         ActiveModelVersion = activeModelVersion;
         DecidedAtUtc = decidedAt.ToUniversalTime();
-
-        static DecisionStory Snapshot(TrainerStoryRevision story) =>
-            new(story.Candidate.Story.StoryId, story.Revision, story.Candidate.Score);
     }
 }

@@ -694,10 +694,10 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Throws<JsonException>(Read);
     }
 
-    private static ScoringTrial[] PracticeTrials()
+    internal static ScoringTrial[] PracticeTrials(int draw = 0)
     {
         var names = new Dictionary<int, string>();
-        var session = new ScoringTrialSession(id => names[id], new Draws(0, 0, 0, 0, 0));
+        var session = new ScoringTrialSession(id => names[id], new Draws(draw, draw, draw, draw, draw));
         return [
             Trial("Sam Rivers", 39, 6, "Alex Lake", 50, 28),
             Trial("Hidden A", 0, 24, "Hidden B", 45, 19),

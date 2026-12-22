@@ -59,3 +59,7 @@ fieldset { margin: 0; min-width: 0; border: 1px solid #adb4ba; }
 legend { font-weight: bold; }
 fieldset label { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
 input { width: 1.2rem; height: 1.2rem; }
+
+.private-session { border: 0; padding: 0; margin: 0; min-width: 0; }
+.private-session:disabled { opacity: .65; }
+input[type=password] { display: block; width: 100%; box-sizing: border-box; padding: .75rem; font: inherit; margin: .5rem 0; }

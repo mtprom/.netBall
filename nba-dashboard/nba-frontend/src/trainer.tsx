@@ -1,13 +1,8 @@
 import { addFeedback, choose, controls, practiceTrial, type Choice, type Decision, type ScoringSummary } from "./trainer-choice"
-import { useEffect, useState } from "react"
+import { trainerRequest } from "./trainer-api"
+import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import trials from "./trainer-trials.json"
 import "./trainer.css"
-
-// Vite serves trainer.html locally. Only index.html is a production build entry.
-function session() {
-  return trials.map((trial, index) => practiceTrial(trial, index, Math.random() < 0.5))
-}
 
 // PreferenceReason and DiscoveryFlags from History/ScoringDecision.cs
 const reasons = [
@@ -26,7 +21,9 @@ function Feedback({ decision, pair, save }: {
     <summary>Pair {decision.trialIndex + 1} · {choice} · {reason || leftFlags || rightFlags ? "Feedback saved" : "Optional feedback"}</summary>
     <form onSubmit={event => {
       event.preventDefault()
-      save(addFeedback(decision, new FormData(event.currentTarget)))
+      const updated = addFeedback(decision, new FormData(event.currentTarget))
+      if (updated.reason !== reason || updated.leftFlags !== leftFlags || updated.rightFlags !== rightFlags)
+        save(updated)
       const details = event.currentTarget.closest("details")!
       details.open = false
       details.querySelector("summary")?.focus()
@@ -63,18 +60,78 @@ function Story({ story, side }: { story: ScoringSummary, side: string }) {
   </article>
 }
 
-function Trainer() {
+function Practice({ session }: { session: () => ReturnType<typeof practiceTrial>[] }) {
   const [pairs, setPairs] = useState(session)
   const [decisions, setDecisions] = useState<Decision[]>([])
+  return <Trainer pairs={pairs} decisions={decisions}
+    restart={() => { setPairs(session()); setDecisions([]) }}
+    save={(decision) => setDecisions([...decisions.slice(0, decision.trialIndex), decision])} />
+}
+
+function PrivateTrainer() {
+  const [state, setState] = useState<Awaited<ReturnType<typeof trainerRequest>>>()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const token = useRef("")
+  const pending = useRef(false)
+
+  async function sync(decision?: Decision) {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setFailed(false)
+    try {
+      setState(await trainerRequest(token.current, state?.revision, decision,
+        decision && decision.trialIndex < (state?.decisions.length ?? 0)))
+    } catch {
+      setFailed(true)
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+
+  if (!state) return <main>
+    <header>Daily <small>Private trainer</small></header>
+    <h1>Owner sign-in</h1>
+    {location.protocol !== "https:" ? <p>Open the trainer over HTTPS to sign in.</p> :
+      <form onSubmit={event => {
+        event.preventDefault()
+        token.current = String(new FormData(event.currentTarget).get("token"))
+        void sync()
+      }}>
+        <label>Owner token <input type="password" name="token" autoComplete="off" required /></label>
+        <button disabled={busy}>Open trainer</button>
+        {failed && <p role="alert">Couldn’t open the trainer. Check access and try again.</p>}
+      </form>}
+  </main>
+
+  return <>
+    {failed && <main role="alert">Save unconfirmed. <button onClick={() => sync()}>Reload saved session</button></main>}
+    <fieldset disabled={busy || failed} className="private-session">
+      <Trainer key={state.revision} {...state} save={sync} blocked={busy || failed} />
+    </fieldset>
+    <footer><button disabled={busy} onClick={() => {
+      token.current = ""
+      setState(undefined)
+      setFailed(false)
+    }}>Sign out</button></footer>
+  </>
+}
+
+function Trainer({ pairs, decisions, save, restart, blocked }: {
+  pairs: ReturnType<typeof practiceTrial>[], decisions: Decision[], save: (decision: Decision) => void,
+  restart?: () => void, blocked?: boolean
+}) {
   const trial = pairs[decisions.length]
   const pair = trial?.pair
 
   function record(choice: Choice) {
-    setDecisions([...decisions, choose(trial, choice)])
+    save(choose(trial, choice))
   }
 
   useEffect(() => {
-    if (!pair) return
+    if (!pair || blocked) return
     function onKey(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest("form")) return
       if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return
@@ -86,10 +143,10 @@ function Trainer() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [pair, decisions])
+  }, [pair, decisions, blocked, save])
 
   return <main>
-    <header>Daily <small>Lead trainer · Synthetic</small></header>
+    <header>Daily <small>Lead trainer · {restart ? "Synthetic" : "Private"}</small></header>
     <section aria-live="polite" aria-atomic="true">
       {pair ? <>
         <small>Pair {decisions.length + 1} of {pairs.length} · {trial.anonymous ? "Anonymous" : "Identified"}</small>
@@ -108,13 +165,17 @@ function Trainer() {
         <button key={choice} aria-keyshortcuts={key} onClick={() => record(choice)}>
           {choice} <kbd>{label}</kbd>
         </button>)}
-    </div> : <button onClick={() => { setPairs(session()); setDecisions([]) }}>Start over</button>}
+    </div> : restart && <button onClick={restart}>Start over</button>}
     {decisions.length > 0 && <Feedback key={decisions.length} pair={pairs[decisions.length - 1].pair}
       decision={decisions[decisions.length - 1]}
-      save={updated => setDecisions([...decisions.slice(0, -1), updated])} />}
-    <footer>Practice only. Reloading clears choices and feedback.</footer>
+      save={save} />}
+    {restart && <footer>Practice only. Reloading clears choices and feedback.</footer>}
   </main>
 }
 
-if (import.meta.env.DEV && import.meta.env.MODE === "trainer")
-  createRoot(document.getElementById("root")!).render(<Trainer />)
+const root = createRoot(document.getElementById("root")!)
+if (import.meta.env.DEV && import.meta.env.MODE === "trainer") {
+  void import("./trainer-trials.json").then(({ default: trials }) =>
+    root.render(<Practice session={() => trials.map((trial, index) =>
+      practiceTrial(trial, index, Math.random() < 0.5))} />))
+} else root.render(<PrivateTrainer />)
