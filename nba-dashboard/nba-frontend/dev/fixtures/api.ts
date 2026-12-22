@@ -5,11 +5,11 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, PreviewServer } from "vite"
 import { TEAM_INFO } from "../../src/data/teams"
 import { addDays, buildLeague, teamIds, zoneDate, type Line, type SimGame } from "./league"
-import { RECORDED } from "./recorded"
+import { SOURCED } from "./sourced"
 import type { GameDetail } from "../../src/types/game"
 import { editionCalendar, editionFor } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "recorded"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -196,8 +196,8 @@ export function createApi(now = new Date()) {
   return function route(url: URL, state: Scenario): unknown {
     const p = url.pathname, q = url.searchParams
     let m: RegExpMatchArray | null
-    // One real game and nothing fictional beside it.
-    if (state === "recorded") return p === `/api/games/${RECORDED.id}` ? RECORDED : /matchup/.test(p) ? { team: team(RECORDED.homeTeamId), opponent: team(RECORDED.visitorTeamId), games: [], teamWins: 0, opponentWins: 0 } : null
+    // One game with a credit and nothing else in the league.
+    if (state === "sourced") return p === `/api/games/${SOURCED.id}` ? SOURCED : /matchup/.test(p) ? { team: team(SOURCED.homeTeamId), opponent: team(SOURCED.visitorTeamId), games: [], teamWins: 0, opponentWins: 0 } : null
     if (p === "/api/games/upcoming") return state === "empty" ? [] : upcoming(state)
     if (p === "/api/players/season-averages") {
       const ids = (q.get("teamIds") ?? "").split(",").map(Number)
