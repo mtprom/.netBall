@@ -1,0 +1,63 @@
+/** A finished game as the paper prints it. `gameDate` is the provider's game date, not the tipoff instant. */
+export type Result = {
+  id: string
+  gameDate: string
+  status: string
+  homeTeamId: number
+  visitorTeamId: number
+  homeScore: number
+  visitorScore: number
+  overtimes: number
+}
+
+export type Evidence = {
+  title: string
+  /** Scope and sample size in plain words. */
+  sample: string
+  columns: string[]
+  rows: (string | number)[][]
+  /** Column to emphasize, counted from zero. */
+  strong?: number
+}
+
+export type Story = {
+  id: string
+  place: string
+  headline: string
+  deck: string
+  body: string[]
+  game: Result | null
+  /** Used when the edition supplies a printed score without team identities. */
+  resultText?: string
+  gameId: string | null
+  teamId: number | null
+  playerId: number | null
+  playerName: string | null
+  figure: { value: string; label: string; line?: string } | null
+  split: { label: string; value: number }[] | null
+  evidence: Evidence | null
+  related: string[]
+  sources: string[]
+}
+
+export type Paper = {
+  edition: string
+  gameDate: string
+  status: "complete" | "limited"
+  reason: string | null
+  reconstructed: boolean
+  note: string | null
+  stories: Story[]
+  /** Printed finals for a limited edition. */
+  finals: string[]
+}
+
+export type SlateResults = {
+  gameDate: string
+  coverage: "complete" | "partial"
+  expected: number
+  updatedAt: string
+  games: Result[]
+}
+
+export type EditionListing = { date: string; status: Paper["status"]; reconstructed: boolean }

@@ -7,6 +7,8 @@ const PATHS = {
   close: "m5 5 14 14M5 19 19 5",
   info: "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18m0 8v5m0-9v.3",
   swap: "M3 8h18l-5-5m5 13H3l5 5",
+  paper: "M6 17V4h15v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8h3m4 0h7m-7 4h7m-7 4h4",
+  warning: "M12 3 2 21h20ZM12 9v6m0 3v.3",
   check: "m4 13 5 5L20 6",
   retry: "M3 4v6h6M3 10a9 9 0 1 1 1 7",
   save: "M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z",

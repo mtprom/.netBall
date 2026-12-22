@@ -61,7 +61,7 @@ function Navigation() {
   const nav = useRef<HTMLElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const extras = SECTIONS.filter(section => section.extra)
-  const isCurrent = (section: Section) => section.path === pathname
+  const isCurrent = (section: Section) => section.path === (pathname === "/daily" ? "/" : pathname)
 
   useEffect(() => setMore(false), [pathname])
   useEffect(() => {

@@ -36,3 +36,8 @@ export function plural(count: number, noun: string, many = `${noun}s`): string {
 export function percent(value: number, digits = 1): string {
   return `${(value * 100).toFixed(digits)}%`
 }
+
+/** Keeps scores such as 139–113 on one line inside running text. */
+export function prose(text: string): string {
+  return text.replace(/(\d)–(?=\d)/g, "$1\u2060–\u2060")
+}

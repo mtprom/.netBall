@@ -1,0 +1,33 @@
+// Endpoints the redesign needs that the API does not serve yet. The fixture server in
+// `dev/fixtures/api.ts` answers them. Without the build flag each call reports itself
+// unavailable and sends no request, so pages can say so plainly.
+// To adopt a finished endpoint, move its function to the matching API module without the guard.
+import axios from "axios"
+import { apiClient } from "./client"
+import type { EditionListing, Paper, Result, SlateResults } from "../types/daily"
+
+export class Unavailable extends Error {}
+export const PROPOSED = import.meta.env.VITE_PROPOSED_API === "1"
+
+async function request<T>(path: string, params?: Record<string, string | number>): Promise<T> {
+  if (!PROPOSED) throw new Unavailable(path)
+  const { data } = await apiClient.get<T>(path, { params })
+  return data
+}
+
+export const getResults = (date: string) => request<SlateResults>("/api/games/results", { date })
+
+export const getRecentGames = async (teamId: number) =>
+  (await request<{ games: Result[] }>(`/api/teams/${teamId}/recent`, { limit: 9 })).games
+
+export const getEditions = async () => (await request<{ editions: EditionListing[] }>("/api/daily")).editions
+
+/** Null means the date has no edition. A failed request throws. */
+export async function getEdition(date: string): Promise<Paper | null> {
+  try {
+    return await request<Paper>(`/api/daily/${date}`)
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) return null
+    throw error
+  }
+}

@@ -48,7 +48,7 @@ export default function Plot({ title, kind, labels, details = labels, labelHeadi
 
   useLayoutEffect(() => {
     if (!box) return
-    const measure = () => setWidth(Math.max(240, Math.floor(box.clientWidth)))
+    const measure = () => { if (box.clientWidth) setWidth(Math.max(240, Math.floor(box.clientWidth))) }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(box)

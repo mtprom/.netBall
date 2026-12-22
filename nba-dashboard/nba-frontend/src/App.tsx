@@ -11,7 +11,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<HistoryPage />} />
+        <Route path="/" element={<DailyPage />} />
         <Route path="/daily" element={<DailyPage />} />
         <Route path="/games" element={<GamePreviewPage />} />
         <Route path="/player-history" element={<PlayerHistoryPage />} />

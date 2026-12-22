@@ -1,74 +1,93 @@
-import { useEffect, useState } from "react"
+// The replay test loads this module without the app's Vite config, so imports stay relative.
 import { useSearchParams } from "react-router-dom"
+import type { Edition } from "../api/daily"
+import { loadEdition, toPaper } from "../api/editions"
+import { getUpcomingGames } from "../api/games"
+import { getResults } from "../api/pending"
+import { getStandings } from "../api/standings"
+import EditionBar from "../components/daily/EditionBar"
+import FrontPage from "../components/daily/FrontPage"
+import TeamPanel from "../components/daily/TeamPanel"
+import Tonight from "../components/daily/Tonight"
+import { Bones, Message, Notice } from "../components/paper/States"
+import ScoreStrip from "../components/results/ScoreStrip"
 import { usePageTitle } from "../hooks/usePageTitle"
-import { readDaily, type Edition } from "../api/daily"
+import { useRequest } from "../hooks/useRequest"
+import { chicagoDate, formatDay } from "../lib/format"
+import { parseTeam } from "../lib/links"
+import { TEAM_INFO } from "../data/teams"
 
-function chicagoDate() {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Chicago" }).format(new Date())
+const MINUTE = 60_000
+const TEAM_KEY = "netball.team"
+
+function storedTeam(): number | null {
+  try { return parseTeam(localStorage.getItem(TEAM_KEY)) } catch { return null }
 }
 
 export default function DailyPage() {
-  const [params] = useSearchParams()
   usePageTitle("Daily")
+  const [params, setParams] = useSearchParams()
   const demo = params.has("demo")
-  return <DailyReader key={demo ? "demo" : "live"} demo={demo} />
-}
+  const today = chicagoDate()
+  const asked = params.get("date")
+  const date = asked && /^\d{4}-\d\d-\d\d$/.test(asked) && Number.isFinite(Date.parse(asked)) && asked <= today ? asked : today
+  const dayBefore = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10)
 
-function DailyReader({ demo }: { demo: boolean }) {
-  const [paper, setPaper] = useState<Edition | null>(null)
-  const [message, setMessage] = useState("Checking the morning edition…")
+  const edition = useRequest(demo ? "edition-demo" : `edition-${date}`, () => loadEdition(date, demo), MINUTE)
+  const paper = edition.data
+  const settled = edition.state !== "loading"
+  const gameDate = paper?.gameDate ?? dayBefore
+  const slate = useRequest(settled && !demo ? `results-${gameDate}` : null, () => getResults(gameDate), 5 * MINUTE)
+  const standings = useRequest(demo ? null : "standings", getStandings)
+  const upcoming = useRequest(demo ? null : "upcoming", getUpcomingGames, 5 * MINUTE)
 
-  useEffect(() => {
-    let active = true
-    async function load() {
-      const date = chicagoDate()
-      try {
-        const response = await fetch(demo ? "/desk-demo.json" : `/editions/${date}.json`, { cache: "no-store" })
-        if (!response.ok) throw Error()
-        const data = readDaily(await response.json(), demo, date)
-        if (active) setPaper(data)
-      } catch {
-        if (active) {
-          setPaper(null)
-          setMessage(demo ? "Sample unavailable." : "No edition available yet. Check the scores or come back later.")
-        }
-      }
-    }
-    void load()
-    const timer = window.setInterval(load, 60000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [demo])
+  const teamId = parseTeam(params.get("team")) ?? storedTeam() ?? paper?.stories[0]?.teamId ?? standings.data?.[0]?.team.id ?? 1610612759
 
-  return <DailyView demo={demo} paper={paper} message={message} />
-}
+  function change(name: string, value: string | null) {
+    const next = new URLSearchParams(params)
+    if (value === null) next.delete(name)
+    else next.set(name, value)
+    setParams(next, { replace: name === "team", preventScrollReset: true })
+  }
+  function chooseTeam(id: number) {
+    const team = TEAM_INFO[id].abbreviation
+    try { localStorage.setItem(TEAM_KEY, team) } catch { /* the address still carries the choice */ }
+    change("team", team)
+  }
 
-export function DailyView({ demo, paper, message }: { demo: boolean; paper: Edition | null; message: string }) {
+  if (demo) return <DailyView demo paper={paper} message={settled ? "Sample unavailable." : "Checking the morning edition…"} />
+
+  const results = slate.data
+  const lastNight = date === today && gameDate === dayBefore
   return (
-    <article className="mx-auto max-w-3xl py-9">
-        <p className="kicker">
-          {demo ? "Fictional demo" : "Morning paper"}
-          {paper?.reconstructed && " · Reconstructed"}
-          {paper && <span className="inline-block"> / {paper.edition}</span>}
-        </p>
-        {paper?.lead === null ? <>
-          <h1 className="my-7">Limited edition</h1>
-          <p role="status">{paper.reason}</p>
-          <h2 className="mt-8 font-semibold">Final scores · {paper.gameDate}</h2>
-          <ul className="mt-3 divide-y divide-[color:var(--rule)] border-y border-[color:var(--rule)] text-xl tabular-nums">
-            {paper.results.map((result, index) => <li className="py-3" key={index}>{result}</li>)}
-          </ul>
-        </> : paper ? <>
-          <h1 className="my-7">{paper.lead.headline}</h1>
-          {paper.tagline && <p className="copy mb-7 break-words">{paper.tagline}</p>}
-          <p className="border-y border-[color:var(--rule)] py-4 text-xl font-semibold tabular-nums">{paper.lead.result}</p>
-          <details className="mt-6">
-            <summary className="cursor-pointer font-semibold">Behind the headline</summary>
-            {paper.lead.points != null && paper.lead.teammates != null && (
-              <p className="mt-3">{paper.lead.points} points by the featured player + {paper.lead.teammates} by teammates = {paper.lead.points + paper.lead.teammates} team points.</p>
-            )}
-            <p className="mt-3 text-sm">{paper.gameDate} · Game {paper.lead.gameId}</p>
-          </details>
-        </> : <p role="status" className="my-8 copy">{message}</p>}
-    </article>
+    <>
+      <EditionBar date={date} today={today} paper={paper} onChange={day => change("date", day === today ? null : day)} />
+      {edition.state === "error" && paper && <Notice onRetry={edition.retry} busy={edition.refreshing}>The latest check failed. This is the edition loaded earlier.</Notice>}
+      {!settled ? <div className="py-7"><Bones rows={1} height={430} label="Loading the edition" /></div>
+        : paper ? <FrontPage key={paper.edition} paper={paper} demo={false} />
+        : edition.state === "error" ? <div className="py-7"><Message level={1} title="The edition didn’t load" onRetry={edition.retry} busy={edition.refreshing}>Scores and team pages still work.</Message></div>
+        : <NoEdition date={date} today={today} />}
+      {results && <ScoreStrip slate={results} title={lastNight ? "Last night" : formatDay(gameDate, { month: "short", day: "numeric" })} />}
+      {results?.coverage === "partial" && <Notice onRetry={slate.retry} busy={slate.refreshing}>{results.games.length} of {results.expected} finals are in. The rest are still being checked.</Notice>}
+      {slate.state === "error" && <Notice onRetry={slate.retry} busy={slate.refreshing}>{results ? "The latest score check failed. These finals may be out of date." : "Final scores didn’t load."}</Notice>}
+      {date === today && upcoming.data && <Tonight games={upcoming.data} standings={standings.data ?? []} />}
+      <TeamPanel teamId={teamId} onTeam={chooseTeam} standings={standings.data ?? []} />
+    </>
   )
+}
+
+function NoEdition({ date, today }: { date: string; today: string }) {
+  return (
+    <div className="no-edition">
+      <p className="kicker">Morning paper</p>
+      <h1>{date === today ? "No edition yet." : "No edition for this date."}</h1>
+      <p className="copy" role="status">{date === today ? "Today’s paper hasn’t been published. The numbers below are current." : `Nothing was published on ${formatDay(date, { month: "long", day: "numeric", year: "numeric" })}.`}</p>
+    </div>
+  )
+}
+
+/** Renders one validated edition file. Used by the demo and the replay test. */
+export function DailyView({ demo, paper, message }: { demo: boolean; paper: Edition | ReturnType<typeof toPaper> | null; message: string }) {
+  if (!paper) return <p role="status" className="copy py-9">{message}</p>
+  return <FrontPage paper={"stories" in paper ? paper : toPaper(paper)} demo={demo} />
 }
