@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { readDaily, type Edition } from "../api/daily"
 
@@ -40,20 +40,43 @@ function DailyReader({ demo }: { demo: boolean }) {
   return <DailyView demo={demo} paper={paper} message={message} />
 }
 
-export function DailyView({ demo, paper, message }: { demo: boolean; paper: Edition | null; message: string }) {
+// Offline reader fixtures only. The v1 wire format requires verified scores.
+type ScheduleFixture = {
+  edition: string
+  gameDate: string
+  reconstructed: true
+  lead: null
+  schedule: "confirmedEmpty" | "unconfirmed"
+}
+
+type DailyViewProps = { message: string; standalone?: boolean; navigation?: ReactNode; leadAction?: ReactNode } & (
+  | { demo: boolean; paper: Edition | null }
+  | { demo: true; paper: Edition | ScheduleFixture | null }
+)
+
+export function DailyView({ demo, paper, message, standalone, navigation, leadAction }: DailyViewProps) {
   return (
     <main className="min-h-screen bg-[#f7f2e6] px-6 py-10 text-[#20211f]">
       <article className="mx-auto max-w-3xl">
         <header className="flex items-center justify-between border-y-4 border-double border-current py-4">
-          <Link to="/" className="font-serif text-3xl font-black tracking-tight">.netBall</Link>
-          <Link to="/games" className="text-sm underline underline-offset-4">All games →</Link>
+          <Link reloadDocument={standalone} to="/" className="font-serif text-3xl font-black tracking-tight">.netBall</Link>
+          <Link reloadDocument={standalone} to="/games" className="text-sm underline underline-offset-4">All games →</Link>
         </header>
+        {navigation}
         <p className="mt-10 font-mono text-xs font-bold uppercase tracking-widest text-[#99341f]">
           {demo ? "Fictional demo" : "Morning paper"}
+          {standalone && demo && paper?.reconstructed === false && " · Published"}
           {paper?.reconstructed && " · Reconstructed"}
           {paper && <span className="inline-block"> / {paper.edition}</span>}
         </p>
-        {paper?.lead === null ? <>
+        {paper && "schedule" in paper ? paper.schedule === "confirmedEmpty" ? <>
+          <h1 className="my-7 font-serif text-4xl font-bold">Quiet day</h1>
+          <p>No NBA games were scheduled for {paper.gameDate}.</p>
+          <Link reloadDocument className="mt-6 inline-block underline underline-offset-4" to="/history">Explore team history →</Link>
+        </> : <>
+          <h1 className="my-7 font-serif text-4xl font-bold">Schedule unavailable</h1>
+          <p role="status">We could not verify the NBA schedule for {paper.gameDate} by the morning cutoff.</p>
+        </> : paper?.lead === null ? <>
           <h1 className="my-7 font-serif text-4xl font-bold">Limited edition</h1>
           <p role="status">{paper.reason}</p>
           <h2 className="mt-8 font-semibold">Final scores · {paper.gameDate}</h2>
@@ -64,6 +87,7 @@ export function DailyView({ demo, paper, message }: { demo: boolean; paper: Edit
           <h1 className="my-7 font-serif text-5xl font-bold leading-none tracking-tight sm:text-7xl">{paper.lead.headline}</h1>
           {paper.tagline && <p className="mb-7 break-words font-serif text-2xl italic">{paper.tagline}</p>}
           <p className="border-y border-current py-4 text-xl font-semibold tabular-nums">{paper.lead.result}</p>
+          {leadAction}
           <details className="mt-6">
             <summary className="cursor-pointer font-semibold">Behind the headline</summary>
             {paper.lead.points != null && paper.lead.teammates != null && (
