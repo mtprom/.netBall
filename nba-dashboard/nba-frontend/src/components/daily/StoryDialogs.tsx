@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 import type { Story } from "../../types/daily"
 import { prose } from "../../lib/format"
-import { playerPath } from "../../lib/links"
+import { gamePath, playerPath } from "../../lib/links"
 import Dialog from "../paper/Dialog"
 import Icon from "../paper/Icon"
 import { matchLine } from "../results/results"
@@ -14,6 +14,7 @@ export function StoryDialog({ story, onClose, onEvidence }: { story: Story; onCl
       <div className="flex flex-wrap gap-2.5 pt-2">
         {story.evidence && <button type="button" className="primary" onClick={onEvidence}>See the evidence <Icon name="right" /></button>}
         {story.playerId !== null && story.playerName && <Link className="secondary" to={playerPath(story.playerId, story.playerName)} onClick={onClose}>Player history</Link>}
+        {story.game && <Link className="secondary" to={gamePath(story.game)} onClick={onClose}>The game</Link>}
       </div>
     </Dialog>
   )

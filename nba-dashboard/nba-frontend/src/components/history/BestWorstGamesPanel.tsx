@@ -1,5 +1,6 @@
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { BestWorstGames, HistoryGame } from "@/types/history"
+import GameLink from "@/components/results/GameLink"
 import { TEAM_INFO } from "@/data/teams"
 import { formatDate } from "./GameLogPanel"
 
@@ -35,7 +36,7 @@ function GameCard({ label, game, statLabel, statValue, teamColor }: GameCardProp
           <div className="flex items-center gap-1.5 text-sm font-medium">
             <span>{TEAM_INFO[game.homeTeamId]?.abbreviation ?? "???"}</span>
             <span className="text-foreground">
-              {game.homeScore}–{game.awayScore}
+              <GameLink game={{ id: game.id, visitorTeamId: game.awayTeamId, homeTeamId: game.homeTeamId }}>{game.homeScore}–{game.awayScore}</GameLink>
             </span>
             <span>{TEAM_INFO[game.awayTeamId]?.abbreviation ?? "???"}</span>
           </div>

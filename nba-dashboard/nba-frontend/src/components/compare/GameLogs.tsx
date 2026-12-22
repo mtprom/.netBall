@@ -1,4 +1,5 @@
 import Dialog from "@/components/paper/Dialog"
+import GameLink from "@/components/results/GameLink"
 import { opponentOf, RECENT_STATS, type RecentStat } from "@/lib/appearances"
 import { playerScore } from "@/data/player-history"
 import { formatDay } from "@/lib/format"
@@ -28,7 +29,7 @@ export default function GameLogs({ sides, only, stat, onClose }: Props) {
                 <tbody>{rows.map(({ game, index }) => (
                   <tr key={game.gameId}>
                     <th scope="row">G{index + 1} <small className="date">{formatDay(game.date)}</small></th>
-                    <td className="left"><span className="nowrap">{opponentOf(game)}</span> <small className="nowrap">{playerScore(game)}</small></td>
+                    <td className="left"><span className="nowrap">{opponentOf(game)}</span> <small className="nowrap"><GameLink game={{ id: game.gameId, visitorTeamId: game.awayTeamId, homeTeamId: game.homeTeamId }} onClick={onClose}>{playerScore(game)}</GameLink></small></td>
                     {RECENT_STATS.map(entry => <td key={entry.value} className={entry.value === stat ? "strong" : undefined}>{game[entry.value]}</td>)}
                   </tr>
                 ))}</tbody>

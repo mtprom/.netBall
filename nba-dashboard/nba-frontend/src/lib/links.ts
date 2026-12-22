@@ -19,3 +19,14 @@ export function parseTeam(value: string | null): number | null {
   const found = Object.entries(TEAM_INFO).find(([id, info]) => id === value || info.abbreviation === value.toUpperCase())
   return found ? Number(found[0]) : null
 }
+
+type Fixture = { id: string; visitorTeamId: number; homeTeamId: number }
+
+/** A game's own page, such as `/games/bos-at-sas-0022600300`. The teams let it load from their recent meetings. */
+export const gamePath = ({ id, visitorTeamId, homeTeamId }: Fixture) =>
+  `/games/${[visitorTeamId, homeTeamId].map(team => (TEAM_INFO[team]?.abbreviation ?? String(team)).toLowerCase()).join("-at-")}-${id}`
+
+export function parseGame(value: string | undefined): { id: string; visitorTeamId: number | null; homeTeamId: number | null } | null {
+  const match = value?.match(/^(?:([a-z0-9]+)-at-([a-z0-9]+)-)?(\d{10})$/i)
+  return match ? { id: match[3], visitorTeamId: parseTeam(match[1] ?? null), homeTeamId: parseTeam(match[2] ?? null) } : null
+}

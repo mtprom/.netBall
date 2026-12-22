@@ -17,6 +17,7 @@ import { FinalsDialog } from "@/components/results/ScoreStrip"
 import { TEAM_INFO } from "@/data/teams"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRequest } from "@/hooks/useRequest"
+import { gamePath } from "@/lib/links"
 import { chicagoDate, formatDay, plural } from "@/lib/format"
 import { daysOff, easternToday, featured, inTipOrder, longName, nickname, phaseOf, previewFacts, shortName, slateDay, tipoff, whenText } from "@/lib/slate"
 import type { StandingsEntry, UpcomingGame } from "@/types"
@@ -127,6 +128,7 @@ function Preview({ entry, standings, standingsFailed, featureRef, children }: Pr
             {phase === "postponed" && <p>This game is off. No new date is listed here.</p>}
             {facts.length > 0 && <p>{facts.join(" ")}</p>}
           </div>
+          <p className="game-actions"><Link className="secondary" to={gamePath(game)}>{phase === "final" || phase === "started" ? "Score and recap" : "Game Center"} <Icon name="right" /></Link></p>
           {stories.length > 0 && (
             <ul className="in-paper">
               {stories.map(story => <li key={story.id}><Link to="/"><small>In today’s paper</small>{story.headline} <Icon name="right" /></Link></li>)}

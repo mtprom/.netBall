@@ -5,6 +5,7 @@
 import axios from "axios"
 import { apiClient } from "./client"
 import type { ScoringBoard, TeamAverages } from "../types"
+import type { GameDetail } from "../types/game"
 import type { EditionListing, Paper, Result, SlateResults } from "../types/daily"
 
 export class Unavailable extends Error {}
@@ -28,12 +29,15 @@ export const getScoring = (window: number) => request<ScoringBoard>("/api/hot/sc
 
 export const getEditions = async () => (await request<{ editions: EditionListing[] }>("/api/daily")).editions
 
-/** Null means the date has no edition. A failed request throws. */
-export async function getEdition(date: string): Promise<Paper | null> {
+/** Null means the server has no such record. A failed request throws. */
+async function find<T>(path: string): Promise<T | null> {
   try {
-    return await request<Paper>(`/api/daily/${date}`)
+    return await request<T>(path)
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 404) return null
     throw error
   }
 }
+
+export const getEdition = (date: string) => find<Paper>(`/api/daily/${date}`)
+export const getGame = (id: string) => find<GameDetail>(`/api/games/${id}`)
