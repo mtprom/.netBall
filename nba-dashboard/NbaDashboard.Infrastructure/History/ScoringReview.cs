@@ -11,7 +11,7 @@ public sealed record ScoringReview(int TrainingCount, int EvaluationCount, Scori
         (IReadOnlyList<ScoringExample> Training, IReadOnlyList<ScoringExample> Evaluation) examples,
         IEnumerable<ScoringReplay> editions)
     {
-        const string scope = "Synthetic directional choices only. Ties count as misses. " +
+        const string scope = "Directional choices only. Ties count as misses. " +
             "Lead examples reuse baseline eligibility and may include training games. Production is unchanged.";
         var candidate = ScoringCandidate.Fit(examples);
         if (candidate is null)

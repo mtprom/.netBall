@@ -694,6 +694,43 @@ public class ScoringReplayTests(ITestOutputHelper output)
         Assert.Throws<JsonException>(Read);
     }
 
+    [Fact]
+    public void TrainerBatchRequiresBothPartitionsAndReviewsOnlyMatchingSavedDecisions()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            var store = new TrainerStore(path);
+            var cutoff = Start.AddDays(8);
+            var training = Replay();
+            var evaluation = Replay(day: 9, scores: Enumerable.Range(1, 4)
+                .Select(id => new[] { 8, 8, 8, 8, 8, 8, 8, 8, 40 + id }).ToArray());
+            var incomplete = new TrainerBatch([training], cutoff);
+            Assert.Throws<InvalidDataException>(() => incomplete.Prepare(store, id => $"Test {id}"));
+            Assert.False(File.Exists(path));
+
+            ScoringReplay[] editions = [training, evaluation];
+            var batch = new TrainerBatch(editions, cutoff);
+            batch.Prepare(store, id => $"Test {id}");
+            var state = store.Execute()!;
+            for (var index = 0; index < state.Pairs.Length; index++)
+            {
+                var pair = state.Pairs[index];
+                Assert.Equal(index % 2 == 1, pair.Anonymous);
+                state = store.Execute(new(Guid.NewGuid(), state.Revision, index,
+                    pair.Left.Points > pair.Right.Points ? "Left" : "Right", null, 0, 0))!;
+            }
+            var review = batch.Review(new TrainerStore(path));
+            Assert.True(review.TrainingCount > 0);
+            Assert.Equal(6, review.EvaluationCount);
+            Assert.Equal(6, review.Overall!.Total);
+            Assert.NotNull(review.ProposedWeights);
+            Assert.Throws<InvalidDataException>(() => new TrainerBatch(editions, cutoff.AddDays(1)).Review(store));
+            Assert.Throws<InvalidDataException>(() => incomplete.Review(store));
+        }
+        finally { File.Delete(path); }
+    }
+
     internal static ScoringTrial[] PracticeTrials(int draw = 0)
     {
         var names = new Dictionary<int, string>();

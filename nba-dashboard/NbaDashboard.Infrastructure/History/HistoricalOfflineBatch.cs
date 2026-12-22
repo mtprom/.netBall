@@ -55,6 +55,25 @@ public static class HistoricalOfflineBatch
     // is reusable only when it matches the complete evidence of this run.
     public static void Run(string snapshotPath, string expectedSha256, string reportPath)
     {
+        var (snapshot, staged, checksum) = Load(snapshotPath, expectedSha256);
+        var coverage = snapshot.Coverage.SelectMany(item => Enum.GetValues<HistoricalCoverageField>()
+            .Select(field => HistoricalCoverageLedger.Measure(new(item.Season, item.Interval, field),
+                item.Expectations, staged, snapshot.SourceVersion))).ToArray();
+        var report = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            SchemaVersion = 1,
+            snapshot.SourceVersion,
+            SnapshotSha256 = checksum,
+            staged.Accepted,
+            staged.Rejected,
+            Coverage = coverage
+        }, Json);
+
+        SaveReport(Path.GetFullPath(reportPath), report);
+    }
+
+    private static (Snapshot, HistoricalStageResult, string) Load(string snapshotPath, string expectedSha256)
+    {
         var snapshotBytes = File.ReadAllBytes(snapshotPath);
         var checksum = Convert.ToHexString(SHA256.HashData(snapshotBytes)).ToLowerInvariant();
         if (!string.Equals(checksum, expectedSha256, StringComparison.OrdinalIgnoreCase))
@@ -74,20 +93,34 @@ public static class HistoricalOfflineBatch
 
         var staged = HistoricalStaging.Stage(snapshot.Games, snapshot.Appearances.Select(row => row.ToStageRow()),
             snapshot.Windows.ToDictionary(window => window.SeasonStartYear), snapshot.IdentityDecisions);
-        var coverage = snapshot.Coverage.SelectMany(item => Enum.GetValues<HistoricalCoverageField>()
-            .Select(field => HistoricalCoverageLedger.Measure(new(item.Season, item.Interval, field),
-                item.Expectations, staged, snapshot.SourceVersion))).ToArray();
-        var report = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            SchemaVersion = 1,
-            snapshot.SourceVersion,
-            SnapshotSha256 = checksum,
-            staged.Accepted,
-            staged.Rejected,
-            Coverage = coverage
-        }, Json);
+        return (snapshot, staged, checksum);
+    }
 
-        SaveReport(Path.GetFullPath(reportPath), report);
+    // One independently checked interval per batch. Replay each date with its own
+    // schedule prefix so later games never enter the pregame window.
+    public static ScoringReplay[] TrainerEditions(string snapshotPath, string expectedSha256)
+    {
+        var (snapshot, staged, _) = Load(snapshotPath, expectedSha256);
+        var request = snapshot.Coverage.Single();
+        var expected = request.Expectations;
+        var coverage = HistoricalCoverageLedger.Measure(
+            new(request.Season, request.Interval, HistoricalCoverageField.Points),
+            expected, staged, snapshot.SourceVersion);
+        if (coverage.ContinuousVerifiedStart != request.Interval.FirstDate)
+            throw new InvalidDataException("Trainer requires verified points coverage. Source inventories cannot qualify.");
+
+        return expected.Games.Select(g => g.Date).Distinct().Order().Select(date =>
+        {
+            var games = expected.Games.Where(g => g.Date <= date).ToArray();
+            var ids = games.Select(g => g.CanonicalGameId).ToHashSet();
+            var prefix = expected with
+            {
+                Games = games,
+                PlayingAppearances = expected.PlayingAppearances.Where(a => ids.Contains(a.CanonicalGameId)).ToArray()
+            };
+            return HistoricalBreakouts.Replay(staged, snapshot.SourceVersion, prefix,
+                request.Season, request.Interval.FirstDate, date);
+        }).ToArray();
     }
 
     private static void SaveReport(string path, byte[] report)
