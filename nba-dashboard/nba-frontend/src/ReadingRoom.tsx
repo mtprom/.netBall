@@ -42,11 +42,33 @@ export type Issue = {
 
 const count = (n: number) => `${n} ${n === 1 ? "article" : "articles"}`
 
+const textSizes = [["Standard", "1em"], ["Large", "1.2em"], ["Larger", "1.4em"]] as const
+type TextSize = typeof textSizes[number][0]
+const textKey = "netball:reading-room-text"
+
 export function ReadingRoom({ issue }: { issue: Issue }) {
-  return <DatedRoom key={issue.date} issue={issue} />
+  const [text, setText] = useState<TextSize>(() => {
+    try {
+      const stored = localStorage.getItem(textKey)
+      return textSizes.find(([name]) => name === stored)?.[0] ?? "Standard"
+    } catch {
+      return "Standard"
+    }
+  })
+
+  function resize(name: TextSize) {
+    setText(name)
+    try {
+      localStorage.setItem(textKey, name)
+    } catch {
+      // The size still applies until the page closes.
+    }
+  }
+
+  return <DatedRoom key={issue.date} issue={issue} text={text} resize={resize} />
 }
 
-function DatedRoom({ issue }: { issue: Issue }) {
+function DatedRoom({ issue, text, resize }: { issue: Issue, text: TextSize, resize: (name: TextSize) => void }) {
   const stories = issue.articles.filter(article => article.decision === "qualified")
   const keyFor = (id: string) => `netball:reading-room:${issue.date}:${id}`
   function stored() {
@@ -164,31 +186,40 @@ function DatedRoom({ issue }: { issue: Issue }) {
       <p role="status">{notice}</p>
       {cleared.length > 0 && <button ref={undoButton} onClick={undoClear}>Undo</button>}
       {listError && <p role="alert">Couldn’t update the whole saved list. Check browser storage.</p>}
+      {stories.length > 0 && <fieldset>
+        <legend>Article text</legend>
+        {textSizes.map(([name]) => <label key={name}>
+          <input type="radio" name="text-size" value={name} checked={text === name} onChange={() => resize(name)} />
+          {name}
+        </label>)}
+      </fieldset>}
     </header>
-    {stories.map(story => {
-      const related = stories.filter(other => other !== story && story.game && other.game?.id === story.game.id)
-      return <details key={story.id} id={"story-" + story.id}>
-        <summary>{story.headline}</summary>
-        <p>{story.body}</p>
-        {story.evidence?.label.trim() && story.evidence.source.trim() &&
-          story.evidence.figures.length > 0 && story.evidence.figures.every(line => line.trim()) &&
-          <details>
-            <summary>{story.evidence.label}</summary>
-            <ul>{story.evidence.figures.map(line => <li key={line}>{line}</li>)}</ul>
-            {story.evidence.scoring && <ScoringComparison {...story.evidence.scoring} />}
-            <p>Source · {story.evidence.source}</p>
-          </details>}
-        {story.game && related.length > 0 && <nav aria-label={"More from " + story.game.result}>
-          <strong>More from {story.game.result}</strong>
-          {related.map(other => <button key={other.id} onClick={() => reopen(other.id)}>{other.headline}</button>)}
-        </nav>}
-        <button onClick={() => toggle(story.id)}>
-          {saved.includes(story.id) ? "Remove from saved" : "Save article"}
-        </button>
-        {error === story.id && <p role="alert">Couldn’t update saved articles. Check browser storage.</p>}
-        <a href="#issue">Back to {issue.date} issue</a>
-      </details>
-    })}
+    <div style={{ fontSize: textSizes.find(([name]) => name === text)?.[1] }}>
+      {stories.map(story => {
+        const related = stories.filter(other => other !== story && story.game && other.game?.id === story.game.id)
+        return <details key={story.id} id={"story-" + story.id}>
+          <summary>{story.headline}</summary>
+          <p>{story.body}</p>
+          {story.evidence?.label.trim() && story.evidence.source.trim() &&
+            story.evidence.figures.length > 0 && story.evidence.figures.every(line => line.trim()) &&
+            <details>
+              <summary>{story.evidence.label}</summary>
+              <ul>{story.evidence.figures.map(line => <li key={line}>{line}</li>)}</ul>
+              {story.evidence.scoring && <ScoringComparison {...story.evidence.scoring} />}
+              <p>Source · {story.evidence.source}</p>
+            </details>}
+          {story.game && related.length > 0 && <nav aria-label={"More from " + story.game.result}>
+            <strong>More from {story.game.result}</strong>
+            {related.map(other => <button key={other.id} onClick={() => reopen(other.id)}>{other.headline}</button>)}
+          </nav>}
+          <button onClick={() => toggle(story.id)}>
+            {saved.includes(story.id) ? "Remove from saved" : "Save article"}
+          </button>
+          {error === story.id && <p role="alert">Couldn’t update saved articles. Check browser storage.</p>}
+          <a href="#issue">Back to {issue.date} issue</a>
+        </details>
+      })}
+    </div>
     {stories.length > 0 && <a href="#top">Back to top</a>}
   </main>
 }

@@ -50,6 +50,13 @@ test("the dated library reaches past the editor's ten and stops at the publicati
   assert.doesNotMatch(restored, /Undo|Clear 1 saved/)
   keys.clear()
   assert.doesNotMatch(render(issue.articles), /Clear saved list|Undo/)
+  assert.match(restored, /<div style="font-size:1em">/)
+  globalThis.localStorage.getItem = key => key === "netball:reading-room-text" ? "Larger" : null
+  assert.match(render([reed]), /checked="" value="Larger"\/>.*<div style="font-size:1.4em">/)
+  globalThis.localStorage.getItem = () => "constructor"
+  assert.match(render([reed]), /checked="" value="Standard"\/>.*<div style="font-size:1em">/)
+  globalThis.localStorage.getItem = () => { throw new Error("denied") }
+  assert.match(render([reed]), /<div style="font-size:1em">/)
   const proof = render([rivers])
   assert.match(proof, /<details><summary>How Fox scored<\/summary>/)
   assert.match(proof, /Sam Rivers · 54 points/)
