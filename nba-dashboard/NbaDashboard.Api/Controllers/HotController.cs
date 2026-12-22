@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Controllers;
@@ -103,6 +104,81 @@ public class HotController : ControllerBase
         {
             _logger.LogError(ex, "Failed to compute hot teams for window={Window}", window);
             return StatusCode(500, new { error = "Failed to compute hot teams" });
+        }
+    }
+
+    /// <summary>
+    /// GET /api/hot/scoring?window=5
+    /// Every player whose points per game rose over the last 5 or 10 games played, against the games
+    /// before those this season. A player needs at least as many earlier games as the window.
+    /// </summary>
+    [HttpGet("scoring")]
+    public async Task<ActionResult<ScoringJumpsDto>> GetScoringJumps([FromQuery] int window = 5, CancellationToken ct = default)
+    {
+        if (window is not (5 or 10))
+            return BadRequest(new { error = "window must be 5 or 10" });
+
+        var seasonYear = StoredGames.CurrentSeasonYear();
+        var cacheKey = $"hot_scoring_{seasonYear}_{window}";
+        if (_cache.TryGetValue(cacheKey, out ScoringJumpsDto? cached))
+            return Ok(cached);
+
+        try
+        {
+            // Zero minutes means the player was listed and did not play.
+            var lines = await _db.PlayerGameStats
+                .Where(s => s.Minutes > 0 && s.Game.Status == "Final" && !s.Game.Postseason && s.Game.Season.Year == seasonYear)
+                .OrderByDescending(s => s.Game.Date).ThenByDescending(s => s.GameId)
+                .Select(s => new { s.PlayerId, s.TeamId, s.Points, s.Game.Date })
+                .ToListAsync(ct);
+
+            var compared = lines.GroupBy(s => s.PlayerId)
+                .Where(g => g.Count() >= window * 2)
+                .Select(g =>
+                {
+                    var recent = g.Take(window).ToList();
+                    var earlier = g.Skip(window).ToList();
+                    var points = recent.Sum(s => s.Points) / (decimal)recent.Count;
+                    var baseline = earlier.Sum(s => s.Points) / (decimal)earlier.Count;
+                    return new { PlayerId = g.Key, recent[0].TeamId, Earlier = earlier.Count, Points = points, Baseline = baseline, Delta = points - baseline };
+                })
+                .ToList();
+
+            // Order on exact values. Rounding first would let ties decide the ranking.
+            var risers = compared.Where(p => p.Delta > 0)
+                .OrderByDescending(p => p.Delta).ThenByDescending(p => p.Points).ThenBy(p => p.PlayerId)
+                .ToList();
+            var riserIds = risers.Select(p => p.PlayerId).ToList();
+            var teamIds = risers.Select(p => p.TeamId).Distinct().ToList();
+            var names = await _db.Players.Where(p => riserIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.FirstName, p.LastName })
+                .ToDictionaryAsync(p => p.Id, p => $"{p.FirstName} {p.LastName}".Trim(), ct);
+            var teams = await _db.Teams.AsNoTracking().Where(t => teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+
+            var result = new ScoringJumpsDto
+            {
+                Window = window,
+                Through = lines.Count == 0 ? null : StoredGames.Day(lines[0].Date),
+                Eligible = compared.Count,
+                Players = risers.Select(p => new ScoringJumpDto
+                {
+                    PlayerId = p.PlayerId,
+                    PlayerName = names[p.PlayerId],
+                    Team = _mapper.Map<TeamDto>(teams[p.TeamId]),
+                    GamesPlayed = window,
+                    BaselineGamesPlayed = p.Earlier,
+                    PtsAvg = StoredGames.Round(p.Points),
+                    BaselinePtsAvg = StoredGames.Round(p.Baseline),
+                    PtsDelta = StoredGames.Round(p.Delta),
+                }).ToList(),
+            };
+            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to compute scoring jumps for window={Window}", window);
+            return StatusCode(500, new { error = "Failed to compute scoring jumps" });
         }
     }
 

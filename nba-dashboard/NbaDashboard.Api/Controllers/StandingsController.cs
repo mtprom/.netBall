@@ -2,6 +2,7 @@ using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Controllers;
@@ -54,23 +55,43 @@ public class StandingsController : ControllerBase
                 .OrderBy(s => s.ConfRank)
                 .ToListAsync(ct);
 
-            var result = snapshots.Select(s => new StandingsDto
+            // The snapshot is taken before that date's own games are played.
+            var finals = await StoredGames.Finals(_db)
+                .Where(g => g.SeasonId == seasonEntity.Id && !g.Postseason && g.Date < latestDate.Value)
+                .OrderBy(g => g.Date).ThenBy(g => g.Id)
+                .Select(g => new StoredGames.FinalScore(g.Date, g.HomeTeamId, g.VisitorTeamId, g.HomeScore, g.VisitorScore))
+                .ToListAsync(ct);
+
+            var seasonLabel = $"{seasonYear}-{(seasonYear + 1) % 100:D2}";
+            var syncKeys = new[] { $"standings_{seasonLabel}_{latestDate.Value:yyyy-MM-dd}", $"standings_complete_{seasonYear}" };
+            var updatedAt = await _db.SyncStates
+                .Where(s => syncKeys.Contains(s.Key))
+                .MaxAsync(s => (DateTime?)s.UpdatedAt, ct);
+
+            var result = snapshots.Select(s =>
             {
-                Team = _mapper.Map<TeamDto>(s.Team),
-                Conference = s.Team.Conference,
-                Wins = s.Wins,
-                Losses = s.Losses,
-                WinPct = s.WinPct,
-                ConfRank = s.ConfRank,
-                DivRank = s.DivRank,
-                HomeRecord = s.HomeRecord,
-                AwayRecord = s.AwayRecord,
-                Last10 = s.Last10,
-                Streak = s.Streak,
-                OffRating = s.OffRating,
-                DefRating = s.DefRating,
-                NetRating = s.NetRating,
-                Pace = s.Pace,
+                var form = StoredGames.FormFor(s.TeamId, s.Wins, s.Losses, finals);
+                return new StandingsDto
+                {
+                    Team = _mapper.Map<TeamDto>(s.Team),
+                    Conference = s.Team.Conference,
+                    Wins = s.Wins,
+                    Losses = s.Losses,
+                    WinPct = s.WinPct,
+                    ConfRank = s.ConfRank,
+                    DivRank = s.DivRank,
+                    HomeRecord = s.HomeRecord,
+                    AwayRecord = s.AwayRecord,
+                    Last10 = s.Last10,
+                    Streak = s.Streak,
+                    OffRating = s.OffRating,
+                    DefRating = s.DefRating,
+                    NetRating = s.NetRating,
+                    Pace = s.Pace,
+                    LastSeven = form?.LastSeven,
+                    Through = form?.Through,
+                    UpdatedAt = updatedAt is { } at ? StoredGames.Utc(at) : null,
+                };
             }).ToList();
 
             return Ok(result);

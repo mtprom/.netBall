@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AutoMapper;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
 using NbaDashboard.Infrastructure.NbaStats.Models;
@@ -18,14 +20,16 @@ public class GamesController : ControllerBase
     private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
     private readonly NbaStatsClient _nba;
     private readonly AppDbContext _db;
+    private readonly IMapper _mapper;
     private readonly IMemoryCache _cache;
     private readonly ILogger<GamesController> _logger;
     private const string CacheKey = "scoreboard_today";
 
-    public GamesController(NbaStatsClient nba, AppDbContext db, IMemoryCache cache, ILogger<GamesController> logger)
+    public GamesController(NbaStatsClient nba, AppDbContext db, IMapper mapper, IMemoryCache cache, ILogger<GamesController> logger)
     {
         _nba = nba;
         _db = db;
+        _mapper = mapper;
         _cache = cache;
         _logger = logger;
     }
@@ -92,6 +96,111 @@ public class GamesController : ControllerBase
         {
             _logger.LogError(ex, "Failed to fetch scoreboard from NBA API");
             return Ok(new List<UpcomingGameDto>());
+        }
+    }
+
+    /// <summary>
+    /// GET /api/games/results?date=2026-12-20
+    /// Stored finals for one NBA date. Reads the database only.
+    /// </summary>
+    [HttpGet("results")]
+    public async Task<ActionResult<SlateResultsDto>> GetResults([FromQuery] string? date, CancellationToken ct)
+    {
+        if (!DateOnly.TryParseExact(date, StoredGames.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            return BadRequest(new { error = "date must be yyyy-MM-dd" });
+
+        var cacheKey = $"game_results_{day:yyyyMMdd}";
+        if (_cache.TryGetValue(cacheKey, out SlateResultsDto? cached))
+            return Ok(cached);
+
+        try
+        {
+            var start = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            var end = start.AddDays(1);
+            var games = await StoredGames.Finals(_db)
+                .Where(g => g.Date >= start && g.Date < end)
+                .OrderBy(g => g.Id)
+                .ToListAsync(ct);
+            var scoreboard = await _db.CachedScoreboards.AsNoTracking().FirstOrDefaultAsync(c => c.Date == day, ct);
+            var listed = StoredGames.ListedGames(scoreboard);
+
+            var stored = games.Select(g => g.Id).ToHashSet();
+            // A list that lacks a game we hold cannot prove that nothing else is missing.
+            if (listed != null && !stored.IsSubsetOf(listed.Select(g => g.Id))) listed = null;
+            // A stored final was played, whatever an older list says about it.
+            var expected = listed?.Where(g => !g.Postponed || stored.Contains(g.Id)).Select(g => g.Id).ToHashSet();
+            var updates = games.Select(g => g.IngestedAt).ToList();
+            if (listed != null) updates.Add(scoreboard!.FetchedAt);
+
+            var result = new SlateResultsDto
+            {
+                GameDate = StoredGames.Day(day),
+                Coverage = expected == null ? "unknown" : expected.IsSubsetOf(stored) ? "complete" : "partial",
+                Expected = expected?.Count,
+                UpdatedAt = updates.Count == 0 ? null : StoredGames.Utc(updates.Max()),
+                Games = await StoredGames.ToResultsAsync(_db, games, ct),
+            };
+            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load results for {Date}", day);
+            return StatusCode(500, new { error = "Failed to load results" });
+        }
+    }
+
+    /// <summary>
+    /// GET /api/games/0022600300
+    /// A stored final with both box scores. 404 for any game without a stored final, including today's.
+    /// </summary>
+    [HttpGet("{id}")]
+    public async Task<ActionResult<GameDetailDto>> GetGame(string id, CancellationToken ct)
+    {
+        var cacheKey = $"game_detail_{id}";
+        if (_cache.TryGetValue(cacheKey, out GameDetailDto? cached))
+            return Ok(cached);
+
+        try
+        {
+            var game = await StoredGames.Finals(_db).Include(g => g.Season).FirstOrDefaultAsync(g => g.Id == id, ct);
+            if (game == null)
+                return NotFound();
+
+            var lines = await _db.PlayerGameStats.AsNoTracking()
+                .Where(s => s.GameId == id)
+                .Include(s => s.Player)
+                .ToListAsync(ct);
+            List<PlayerGameStatsDto> Players(int teamId) => lines
+                .Where(s => s.TeamId == teamId)
+                .OrderByDescending(s => s.Minutes).ThenBy(s => s.PlayerId)
+                .Select(s => _mapper.Map<PlayerGameStatsDto>(s))
+                .ToList();
+            var home = Players(game.HomeTeamId);
+            var visitor = Players(game.VisitorTeamId);
+
+            var result = new GameDetailDto
+            {
+                Id = game.Id,
+                GameDate = StoredGames.Day(game.Date),
+                Arena = game.Arena,
+                HomeTeamId = game.HomeTeamId,
+                VisitorTeamId = game.VisitorTeamId,
+                HomeScore = game.HomeScore,
+                VisitorScore = game.VisitorScore,
+                Overtimes = StoredGames.Overtimes(home.Sum(p => p.Minutes), visitor.Sum(p => p.Minutes)),
+                HomePlayers = home,
+                VisitorPlayers = visitor,
+                Pregame = await StoredGames.PregameAsync(_db, game, game.Season.Year, ct),
+                UpdatedAt = StoredGames.Utc(game.IngestedAt),
+            };
+            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load game {GameId}", id);
+            return StatusCode(500, new { error = "Failed to load game" });
         }
     }
 
