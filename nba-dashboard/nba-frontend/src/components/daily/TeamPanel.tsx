@@ -7,7 +7,7 @@ import { TEAM_INFO } from "../../data/teams"
 import { useRequest } from "../../hooks/useRequest"
 import { formatDay, percent } from "../../lib/format"
 import { teamPath } from "../../lib/links"
-import { seasonOf } from "../../lib/season"
+import { seasonLabel, seasonOf } from "../../lib/season"
 import type { StandingsEntry } from "../../types"
 import type { Result } from "../../types/daily"
 import { Picker, SectionHead, Segments } from "../paper/controls"
@@ -100,7 +100,7 @@ function SeasonTrend({ teamId }: { teamId: number }) {
   return (
     <>
       <p className="muted">Win rate by season</p>
-      <Plot title={`${TEAM_INFO[teamId].name}, win rate by season`} kind="line" shade labelHeading="Season" labels={seasons.map(s => s.seasonLabel)} details={seasons.map(s => `${s.seasonLabel} · ${s.gameCount} games`)} series={[{ name: "Win rate", color: CHART.rust, values: seasons.map(s => s.winPct) }]} format={percent} axisFormat={v => percent(v, 0)} />
+      <Plot title={`${TEAM_INFO[teamId].name}, win rate by season`} kind="line" shade labelHeading="Season" labels={seasons.map(s => seasonLabel(s.seasonYear))} details={seasons.map(s => `${seasonLabel(s.seasonYear)} · ${s.gameCount} games`)} series={[{ name: "Win rate", color: CHART.rust, values: seasons.map(s => s.winPct) }]} format={percent} axisFormat={v => percent(v, 0)} />
     </>
   )
 }

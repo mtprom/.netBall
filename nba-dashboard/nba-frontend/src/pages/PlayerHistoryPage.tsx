@@ -1,181 +1,116 @@
-import { PageHead } from "@/components/paper/controls"
-import { usePageTitle } from "@/hooks/usePageTitle"
-import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
+import { getPlayerHistory } from "@/api/player-history"
+import { SectionHead } from "@/components/paper/controls"
+import { Bones, Message, Notice } from "@/components/paper/States"
 import PlayerBestWorstPanel from "@/components/player-history/PlayerBestWorstPanel"
 import PlayerGameLogPanel from "@/components/player-history/PlayerGameLogPanel"
-import PlayerHeaderCard from "@/components/player-history/PlayerHeaderCard"
-import PlayerHistoryFilterBar from "@/components/player-history/PlayerHistoryFilterBar"
+import PlayerHistoryFilterBar, { PlayerPicker } from "@/components/player-history/PlayerHistoryFilterBar"
+import PlayerRecent, { RECENT_STATS } from "@/components/player-history/PlayerRecent"
 import PlayerRoleUsageChart from "@/components/player-history/PlayerRoleUsageChart"
 import PlayerSeasonBarChart from "@/components/player-history/PlayerSeasonBarChart"
 import PlayerSplitChart from "@/components/player-history/PlayerSplitChart"
 import PlayerSummaryCards from "@/components/player-history/PlayerSummaryCards"
 import PlayerTrendChart from "@/components/player-history/PlayerTrendChart"
-import { Skeleton } from "@/components/ui/skeleton"
-import { getPlayerHistory } from "@/api/player-history"
-import { CHART } from "@/data/palette"
 import { PLAYER_HISTORY_METRICS } from "@/data/player-history"
+import { usePageTitle } from "@/hooks/usePageTitle"
+import { useRequest } from "@/hooks/useRequest"
 import { slug } from "@/lib/format"
 import { parsePlayer } from "@/lib/links"
 import { FIRST_SEASON, parseSeason, seasonOf } from "@/lib/season"
-import { getTeamInk } from "@/data/teams"
-import type {
-  PlayerHistoryFilter,
-  PlayerHistoryMetricKey,
-  PlayerHistoryResponse,
-  PlayerHistorySearchResult,
-} from "@/types/player-history"
+import type { PlayerHistoryFilter, PlayerHistoryMetricKey, PlayerHistorySearchResult } from "@/types/player-history"
 
 export default function PlayerHistoryPage() {
-  usePageTitle("Player history")
   const [params, setParams] = useSearchParams()
   const latest = seasonOf()
-  const [data, setData] = useState<PlayerHistoryResponse | null>(null)
-  const seasons = data?.availableSeasonYears ?? []
+  const playerId = parsePlayer(params.get("player"))
+  const fromSeason = parseSeason(params.get("from"), FIRST_SEASON)
+  const toSeason = Math.max(fromSeason, parseSeason(params.get("to"), latest))
+  const narrowed = fromSeason !== FIRST_SEASON || toSeason !== latest
+
+  // The profile always covers the latest appearances, whatever range the record below shows.
+  const career = useRequest(playerId === null ? null : `player-${playerId}`, () => getPlayerHistory(playerId!, FIRST_SEASON, latest))
+  const ranged = useRequest(playerId === null || !narrowed ? null : `player-${playerId}-${fromSeason}-${toSeason}`, () => getPlayerHistory(playerId!, fromSeason, toSeason))
+  const record = narrowed ? ranged : career
+  const profile = career.data
+  const data = record.data
+  const seasons = profile?.availableSeasonYears ?? []
+
   const view = params.get("view")
   const metric = params.get("metric") as PlayerHistoryMetricKey | null
-  const fromSeason = parseSeason(params.get("from"), FIRST_SEASON)
+  const stat = RECENT_STATS.find(entry => entry.value === params.get("stat"))?.value ?? "points"
   const filter: PlayerHistoryFilter = {
-    playerId: parsePlayer(params.get("player")),
+    playerId,
     fromSeason,
-    toSeason: Math.max(fromSeason, parseSeason(params.get("to"), latest)),
+    toSeason,
     granularity: view === "season" || view === "game" ? view : seasons.length > 1 ? "season" : "game",
     metric: metric && metric in PLAYER_HISTORY_METRICS ? metric : "points",
   }
-  const [loading, setLoading] = useState(false)
+  usePageTitle(profile ? profile.player.playerName : "Player history")
 
-  function setFilter(next: PlayerHistoryFilter) {
+  function put(changes: Record<string, string | null>) {
     const query = new URLSearchParams(params)
-    const put = (key: string, value: string, plain: string) => value === plain ? query.delete(key) : query.set(key, value)
-    put("from", String(next.fromSeason), String(FIRST_SEASON))
-    put("to", String(next.toSeason), String(latest))
-    if (next.granularity !== filter.granularity) query.set("view", next.granularity)
-    put("metric", next.metric, "points")
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) query.delete(key)
+      else query.set(key, value)
+    }
     setParams(query, { replace: true, preventScrollReset: true })
   }
-
-  useEffect(() => {
-    if (filter.playerId === null) {
-      setData(null)
-      setLoading(false)
-      return
-    }
-
-    let cancelled = false
-    setLoading(true)
-
-    getPlayerHistory(filter.playerId, filter.fromSeason, filter.toSeason)
-      .then((response) => {
-        if (!cancelled) setData(response)
-      })
-      .catch((error) => {
-        console.error("Failed to load player history", error)
-        if (!cancelled) setData(null)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [filter.playerId, filter.fromSeason, filter.toSeason])
-
-  const accentColor = data?.player.currentTeamId != null ? getTeamInk(data.player.currentTeamId) : CHART.rust
-
-  function handleSelectPlayer(player: PlayerHistorySearchResult) {
-    setParams({ player: `${slug(player.playerName)}-${player.playerId}` })
+  function setFilter(next: PlayerHistoryFilter) {
+    put({
+      from: next.fromSeason === FIRST_SEASON ? null : String(next.fromSeason),
+      to: next.toSeason === latest ? null : String(next.toSeason),
+      metric: next.metric === "points" ? null : next.metric,
+      ...(next.granularity !== filter.granularity && { view: next.granularity }),
+    })
   }
-
-  function handleReset() {
-    setParams({})
-  }
+  const selectPlayer = (player: PlayerHistorySearchResult) => setParams({ player: `${slug(player.playerName)}-${player.playerId}` })
 
   return (
-    <div>
-        <PageHead kicker="Box scores" title="Player history" note={<>Browse player box scores and season-level trends across any available range.</>} />
+    <>
+      <SectionHead title="Player history" level={playerId === null || !profile ? 1 : 2}>
+        <PlayerPicker selectedName={profile?.player.playerName ?? ""} onSelect={selectPlayer} />
+      </SectionHead>
 
-        <div className="mb-6">
-          <PlayerHistoryFilterBar
-            filter={filter}
-            onSelectPlayer={handleSelectPlayer}
-            availableSeasonYears={seasons}
-            selectedName={data?.player.playerName ?? ""}
-            onFilterChange={setFilter}
-            onReset={handleReset}
+      {playerId === null ? (
+        <Message title="Pick a player to begin">Search by name above. Every player with a regular-season box score since 1996–97 is here.</Message>
+      ) : career.state === "loading" ? (
+        <Bones rows={2} height={330} label="Loading player history" />
+      ) : !profile ? (
+        <Message title="Player history didn’t load" onRetry={career.retry} busy={career.refreshing}>The player may not be in the database, or the connection dropped.</Message>
+      ) : (
+        <>
+          <PlayerRecent
+            player={profile.player}
+            games={profile.gameLog}
+            size={params.get("last") === "10" ? 10 : 5}
+            stat={stat}
+            onSize={size => put({ last: size === 10 ? "10" : null })}
+            onStat={next => put({ stat: next === "points" ? null : next })}
           />
-        </div>
 
-        {filter.playerId === null ? (
-          <div className="rounded-lg border border-dashed border-border bg-card p-8 text-center">
-            <h3 className="text-lg font-medium">Select a player to begin</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Search for any player already ingested into the database, then adjust the season range or chart view.
-            </p>
-          </div>
-        ) : loading || !data ? (
-          <div className="space-y-6">
-            <Skeleton className="h-[120px] rounded-lg" />
-            <div className="grid grid-cols-2 gap-4 xl:grid-cols-6">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <Skeleton key={index} className="h-[112px] rounded-lg" />
-              ))}
-            </div>
-            <Skeleton className="h-[340px] rounded-lg" />
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <Skeleton className="h-[320px] rounded-lg" />
-              <Skeleton className="h-[320px] rounded-lg" />
-            </div>
-            <Skeleton className="h-[540px] rounded-lg" />
-          </div>
-        ) : data.gameLog.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card p-8 text-center">
-            <h3 className="text-lg font-medium">No games in this range</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              The selected player has no qualifying regular-season box scores for these seasons.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            <PlayerHeaderCard player={data.player} accentColor={accentColor} />
-            <PlayerSummaryCards metrics={data.metrics} />
-            <PlayerTrendChart
-              games={data.gameLog}
-              seasonStats={data.seasonStats}
-              metric={filter.metric}
-              granularity={filter.granularity}
-              onMetricChange={(metric) => setFilter({ ...filter, metric })}
-              accentColor={accentColor}
-            />
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <PlayerSeasonBarChart
-                seasonStats={data.seasonStats}
-                metric={filter.metric}
-                accentColor={accentColor}
-              />
-              <PlayerRoleUsageChart
-                seasonStats={data.seasonStats}
-                accentColor={accentColor}
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              <PlayerSplitChart
-                title="Home vs Away"
-                data={data.homeAwaySplits}
-                metric={filter.metric}
-                accentColor={accentColor}
-              />
-              <PlayerSplitChart
-                title="Wins vs Losses"
-                data={data.winLossSplits}
-                metric={filter.metric}
-                accentColor={accentColor}
-              />
-            </div>
-            <PlayerBestWorstPanel highlights={data.highlights} accentColor={accentColor} />
-            <PlayerGameLogPanel games={data.gameLog} />
-          </div>
-        )}
-    </div>
+          <SectionHead title="The full record" />
+          <PlayerHistoryFilterBar filter={filter} availableSeasonYears={seasons} onFilterChange={setFilter} onReset={() => setParams({ player: params.get("player")! }, { preventScrollReset: true })} />
+
+          {record.state === "error" && data && <Notice onRetry={record.retry} busy={record.refreshing}>The latest refresh failed. This record may be out of date.</Notice>}
+          {record.state === "loading" ? <div className="mt-6"><Bones rows={3} height={260} label="Loading the record" /></div>
+            : !data ? <Message title="This range didn’t load" onRetry={record.retry} busy={record.refreshing}>Your filters are still set.</Message>
+            : data.gameLog.length === 0 ? <Message title="No games in this range">{profile.player.playerName} has no regular-season box scores for these seasons.</Message>
+            : (
+              <div className="mt-6 grid gap-8">
+                <PlayerSummaryCards metrics={data.metrics} />
+                <PlayerTrendChart games={data.gameLog} seasonStats={data.seasonStats} metric={filter.metric} granularity={filter.granularity} onMetricChange={next => setFilter({ ...filter, metric: next })} />
+                <div className="pairs">
+                  <PlayerSeasonBarChart seasonStats={data.seasonStats} metric={filter.metric} />
+                  <PlayerRoleUsageChart seasonStats={data.seasonStats} />
+                  <PlayerSplitChart title="Home and away" data={data.homeAwaySplits} metric={filter.metric} />
+                  <PlayerSplitChart title="Wins and losses" data={data.winLossSplits} metric={filter.metric} />
+                </div>
+                <PlayerBestWorstPanel highlights={data.highlights} />
+                <PlayerGameLogPanel key={`${playerId}-${fromSeason}-${toSeason}`} games={data.gameLog} />
+              </div>
+            )}
+        </>
+      )}
+    </>
   )
 }

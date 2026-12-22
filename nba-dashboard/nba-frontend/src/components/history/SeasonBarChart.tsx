@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CHART } from "@/data/palette"
@@ -8,7 +9,7 @@ export default function SeasonBarChart({ data }: { data: SeasonBarDatum[] }) {
     <Card>
       <CardHeader><CardTitle>Games per season</CardTitle></CardHeader>
       <CardContent>
-        <Plot title="Games per season" kind="bar" labelHeading="Season" labels={data.map(d => d.seasonLabel)} notes={data.map(d => d.annotation ?? undefined)} series={[{ name: "Games", color: CHART.rust, values: data.map(d => d.gameCount) }]} />
+        <Plot title="Games per season" kind="bar" labelHeading="Season" labels={data.map(d => seasonLabel(d.seasonYear))} notes={data.map(d => d.annotation ?? undefined)} series={[{ name: "Games", color: CHART.rust, values: data.map(d => d.gameCount) }]} />
       </CardContent>
     </Card>
   )

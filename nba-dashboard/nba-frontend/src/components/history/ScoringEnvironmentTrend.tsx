@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CHART } from "@/data/palette"
@@ -14,7 +15,7 @@ export default function ScoringEnvironmentTrend({ data }: {
         <small>Average combined points per game</small>
       </CardHeader>
       <CardContent>
-        <Plot title="Combined points per game by season" kind="line" labelHeading="Season" labels={seasons.map(d => d.seasonLabel)} series={[{ name: "Combined points", color: CHART.rust, values: seasons.map(d => d.avgTotalPoints) }]} format={value => value.toFixed(1)} axisFormat={String} shade />
+        <Plot title="Combined points per game by season" kind="line" labelHeading="Season" labels={seasons.map(d => seasonLabel(d.seasonYear))} series={[{ name: "Combined points", color: CHART.rust, values: seasons.map(d => d.avgTotalPoints) }]} format={value => value.toFixed(1)} axisFormat={String} shade />
       </CardContent>
     </Card>
   )

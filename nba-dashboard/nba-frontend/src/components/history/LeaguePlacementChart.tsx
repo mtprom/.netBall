@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import TeamMark from "@/components/paper/TeamMark"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { percent } from "@/lib/format"
@@ -8,7 +9,7 @@ export default function LeaguePlacementChart({ data, teamColor }: { data: League
     <Card>
       <CardHeader>
         <CardTitle>League placement</CardTitle>
-        <small>No. {data.selectedLeagueRank} in the NBA · No. {data.selectedConferenceRank} in the {data.selectedConference} · {data.seasonLabel}</small>
+        <small>No. {data.selectedLeagueRank} in the NBA · No. {data.selectedConferenceRank} in the {data.selectedConference} · {seasonLabel(data.seasonYear)}</small>
       </CardHeader>
       <CardContent>
         <ol className="placement">

@@ -1,4 +1,6 @@
+import { seasonLabel } from "@/lib/season"
 import { Picker } from "@/components/paper/controls"
+import { CHART } from "@/data/palette"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatMetricValue, formatPlayerHistoryDate, getMetricValue, metricLabel, PLAYER_HISTORY_METRICS } from "@/data/player-history"
@@ -11,15 +13,14 @@ interface PlayerTrendChartProps {
   metric: PlayerHistoryMetricKey
   granularity: PlayerHistoryGranularity
   onMetricChange: (metric: PlayerHistoryMetricKey) => void
-  accentColor: string
 }
 
 const METRICS = (Object.keys(PLAYER_HISTORY_METRICS) as PlayerHistoryMetricKey[]).map(value => ({ value, label: metricLabel(value) }))
 
-export default function PlayerTrendChart({ games, seasonStats, metric, granularity, onMetricChange, accentColor }: PlayerTrendChartProps) {
+export default function PlayerTrendChart({ games, seasonStats, metric, granularity, onMetricChange }: PlayerTrendChartProps) {
   const byGame = granularity === "game"
   const oldest = [...games].sort((a, b) => a.date.localeCompare(b.date))
-  const labels = byGame ? oldest.map((_, i) => String(i + 1)) : seasonStats.map(season => season.seasonLabel)
+  const labels = byGame ? oldest.map((_, i) => String(i + 1)) : seasonStats.map(season => seasonLabel(season.seasonYear))
   const details = byGame
     ? oldest.map(game => `${formatPlayerHistoryDate(game.date)} ${game.isHome ? "vs" : "at"} ${TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "opponent"}, ${game.won ? "won" : "lost"}`)
     : labels
@@ -35,7 +36,7 @@ export default function PlayerTrendChart({ games, seasonStats, metric, granulari
         <Picker label="Metric" value={metric} options={METRICS} onChange={onMetricChange} />
       </CardHeader>
       <CardContent>
-        <Plot title={`${metricLabel(metric)} ${byGame ? "by game" : "by season"}`} kind="line" height={300} labelHeading={byGame ? "Game" : "Season"} labels={labels} details={details} series={[{ name: metricLabel(metric), color: accentColor, values }]} format={value => formatMetricValue(metric, value)} shade={values.length <= 40} />
+        <Plot title={`${metricLabel(metric)} ${byGame ? "by game" : "by season"}`} kind="line" height={300} labelHeading={byGame ? "Game" : "Season"} labels={labels} details={details} series={[{ name: metricLabel(metric), color: CHART.rust, values }]} format={value => formatMetricValue(metric, value)} shade={values.length <= 40} />
       </CardContent>
     </Card>
   )

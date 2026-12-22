@@ -1,0 +1,55 @@
+/* Section pages: players, games, hot, standings, comparison, game center, archive and reading room. */
+@layer components {
+  .feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); min-height: 338px; }
+  .feature-copy { align-self: center; padding: 14px 14px 14px 0; }
+  .feature-copy .kicker { margin-bottom: 16px; }
+  .feature-copy > .copy { margin-top: 16px; }
+  .feature-copy h1, .feature-copy h2 { font-size: clamp(40px, 5vw, 70px); letter-spacing: -0.052em; line-height: 0.99; overflow-wrap: break-word; }
+  .feature-copy .upright em { display: block; font-style: normal; }
+  .feature-copy .primary { margin-top: 20px; }
+  .feature .poster { min-height: 338px; }
+  .stats { display: flex; justify-content: space-between; gap: 12px; margin: 22px 0 12px; padding: 16px 0; border-block: 1px solid var(--rule); }
+  .stats div { display: flex; flex-direction: column-reverse; }
+  .stats dt { font-size: 11px; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; color: var(--muted-ink); }
+  .stats dd { font: 800 37px/1.2 var(--serif); letter-spacing: -0.04em; }
+  .stats.wide { flex-wrap: wrap; justify-content: flex-start; gap: 14px clamp(24px, 4vw, 60px); margin-top: 0; }
+  .stats.wide dd { font-size: 30px; }
+
+  .analysis { margin-top: 26px; padding-top: 19px; border-top: 2px solid; }
+  .sort { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; }
+  .sort:hover, [aria-sort] .sort { color: var(--rust); }
+  .expander { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; }
+  .expander:hover { color: var(--rust); }
+  .expander[aria-expanded="true"] .icon { transform: rotate(180deg); }
+  .ledger .date { color: var(--muted-ink); font-weight: 400; white-space: nowrap; }
+  .ledger .club { vertical-align: middle; }
+  .ledger .left { text-align: left; }
+  .ledger .nowrap { white-space: nowrap; }
+  .ledger .sticky-head th { position: sticky; top: 0; z-index: 1; background: var(--paper); }
+  .tall { max-height: 560px; overflow: auto; }
+  .detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px var(--gap); padding: 14px; background: var(--wash); text-align: left; }
+  .detail-grid dl { display: grid; grid-template-columns: auto 1fr; align-content: start; gap: 3px 12px; font-size: 13px; }
+  .detail-grid dt { color: var(--muted-ink); }
+  .detail-grid dd { text-align: right; font-weight: 700; }
+  .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px var(--gap); }
+
+  @media (max-width: 850px) {
+    .feature, .feature .poster { min-height: 290px; }
+    .pairs { grid-template-columns: minmax(0, 1fr); }
+    .stats dd { font-size: 30px; }
+  }
+  @media (max-width: 650px) {
+    .feature { display: flex; flex-direction: column; gap: 16px; }
+    .feature .poster { min-height: 0; aspect-ratio: 1.5; }
+    .feature-copy { align-self: stretch; padding: 0; }
+    .feature-copy .kicker { margin-bottom: 10px; }
+    .feature-copy h1, .feature-copy h2 { font-size: clamp(33px, 9.6vw, 53px); }
+    .stats { margin: 16px 0 6px; padding: 12px 0; }
+    .stats dd { font-size: 28px; }
+    .analysis { margin-top: 20px; }
+    .analysis .bar .segments { width: 100%; }
+    .analysis .bar .segments button { flex: 1; }
+    .detail-grid { grid-template-columns: minmax(0, 1fr); }
+    .section-head .player-filter { width: 100%; }
+  }
+}

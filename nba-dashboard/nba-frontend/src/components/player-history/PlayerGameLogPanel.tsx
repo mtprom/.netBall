@@ -1,220 +1,106 @@
 import { Fragment, useState } from "react"
-import {
-  ChevronDown,
-  ChevronUp,
-  ChevronsUpDown,
-} from "lucide-react"
+import { SortHead, type Sort } from "@/components/paper/controls"
+import Icon from "@/components/paper/Icon"
+import TeamMark from "@/components/paper/TeamMark"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatPlayerHistoryDate } from "@/data/player-history"
-import type { PlayerHistoryGame } from "@/types/player-history"
+import { formatPlayerHistoryDate, playerScore } from "@/data/player-history"
 import { TEAM_INFO } from "@/data/teams"
+import { percent, plural, signed } from "@/lib/format"
+import type { PlayerHistoryGame } from "@/types/player-history"
 
-type SortField = "date" | "points" | "rebounds" | "assists" | "minutes" | "plusMinus"
-type SortDirection = "asc" | "desc"
+type Column = "date" | "minutes" | "points" | "rebounds" | "assists" | "blocks" | "plusMinus"
+const COLUMNS: { key: Exclude<Column, "date">; label: string; title: string }[] = [
+  { key: "minutes", label: "MIN", title: "Minutes" },
+  { key: "points", label: "PTS", title: "Points" },
+  { key: "rebounds", label: "REB", title: "Rebounds" },
+  { key: "assists", label: "AST", title: "Assists" },
+  { key: "blocks", label: "BLK", title: "Blocks" },
+  { key: "plusMinus", label: "+/−", title: "Plus-minus" },
+]
+const PAGE = 25
 
-interface PlayerGameLogPanelProps {
-  games: PlayerHistoryGame[]
-}
+const rate = (value: number | null) => (value === null ? "–" : percent(value))
+const rating = (value: number | null) => (value === null ? "–" : value.toFixed(1))
+const made = (hits: number, tries: number, share: number) => (tries ? `${hits}–${tries} (${percent(share)})` : "0–0")
 
-function SortIcon({
-  field,
-  activeField,
-  direction,
-}: {
-  field: SortField
-  activeField: SortField
-  direction: SortDirection
-}) {
-  if (field !== activeField) return <ChevronsUpDown className="ml-0.5 inline h-3 w-3 opacity-40" />
-  return direction === "asc"
-    ? <ChevronUp className="ml-0.5 inline h-3 w-3" />
-    : <ChevronDown className="ml-0.5 inline h-3 w-3" />
-}
-
-export default function PlayerGameLogPanel({ games }: PlayerGameLogPanelProps) {
-  const [sortField, setSortField] = useState<SortField>("date")
-  const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
-  const [expandedGames, setExpandedGames] = useState<string[]>([])
-
-  function handleSort(field: SortField) {
-    if (field === sortField) {
-      setSortDirection((current) => current === "asc" ? "desc" : "asc")
-      return
-    }
-
-    setSortField(field)
-    setSortDirection(field === "date" ? "desc" : "desc")
-  }
-
-  function toggleExpanded(gameId: string) {
-    setExpandedGames((current) =>
-      current.includes(gameId)
-        ? current.filter((id) => id !== gameId)
-        : [...current, gameId],
-    )
-  }
-
-  const sortedGames = [...games].sort((a, b) => {
-    let result = 0
-
-    switch (sortField) {
-      case "points":
-        result = a.points - b.points
-        break
-      case "rebounds":
-        result = a.rebounds - b.rebounds
-        break
-      case "assists":
-        result = a.assists - b.assists
-        break
-      case "minutes":
-        result = a.minutes - b.minutes
-        break
-      case "plusMinus":
-        result = a.plusMinus - b.plusMinus
-        break
-      case "date":
-      default:
-        result = a.date.localeCompare(b.date)
-        break
-    }
-
-    return sortDirection === "asc" ? result : -result
+export default function PlayerGameLogPanel({ games }: { games: PlayerHistoryGame[] }) {
+  const [sort, setSort] = useState<Sort<Column>>({ key: "date", down: true })
+  const [shown, setShown] = useState(PAGE)
+  const [open, setOpen] = useState<string[]>([])
+  const sorted = [...games].sort((a, b) => {
+    const order = sort.key === "date" ? a.date.localeCompare(b.date) : a[sort.key] - b[sort.key] || a.date.localeCompare(b.date)
+    return sort.down ? -order : order
   })
+  const toggle = (id: string) => setOpen(ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]))
 
   return (
-    <Card className="flex flex-col">
-      <CardHeader className="pb-2">
-        <CardTitle>Game Log</CardTitle>
+    <Card id="game-log" tabIndex={-1}>
+      <CardHeader>
+        <CardTitle>Game log</CardTitle>
+        <small>{plural(games.length, "game")} in the range. Select a column to sort, or a row’s arrow for the full line.</small>
       </CardHeader>
-      <CardContent className=" pt-0">
-        <ScrollArea className="h-[520px]">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[40px]" />
-                <TableHead className="cursor-pointer whitespace-nowrap" onClick={() => handleSort("date")}>
-                  Date <SortIcon field="date" activeField={sortField} direction={sortDirection} />
-                </TableHead>
-                <TableHead>Opp</TableHead>
-                <TableHead>Result</TableHead>
-                <TableHead className="cursor-pointer text-right" onClick={() => handleSort("minutes")}>
-                  MIN <SortIcon field="minutes" activeField={sortField} direction={sortDirection} />
-                </TableHead>
-                <TableHead className="cursor-pointer text-right" onClick={() => handleSort("points")}>
-                  PTS <SortIcon field="points" activeField={sortField} direction={sortDirection} />
-                </TableHead>
-                <TableHead className="cursor-pointer text-right" onClick={() => handleSort("rebounds")}>
-                  REB <SortIcon field="rebounds" activeField={sortField} direction={sortDirection} />
-                </TableHead>
-                <TableHead className="cursor-pointer text-right" onClick={() => handleSort("assists")}>
-                  AST <SortIcon field="assists" activeField={sortField} direction={sortDirection} />
-                </TableHead>
-                <TableHead className="cursor-pointer text-right" onClick={() => handleSort("plusMinus")}>
-                  +/- <SortIcon field="plusMinus" activeField={sortField} direction={sortDirection} />
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sortedGames.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
-                    No games match the selected range.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                sortedGames.map((game) => {
-                  const expanded = expandedGames.includes(game.gameId)
-                  return (
-                    <Fragment key={game.gameId}>
-                      <TableRow>
-                        <TableCell>
-                          <button
-                            type="button"
-                            aria-expanded={expanded}
-                            aria-label={`${expanded ? "Hide" : "Show"} full line for ${formatPlayerHistoryDate(game.date)}`}
-                            className="grid h-8 w-8 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground"
-                            onClick={() => toggleExpanded(game.gameId)}
-                          >
-                            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                          </button>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                          {formatPlayerHistoryDate(game.date)}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {game.isHome ? "vs" : "@"} {TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "???"}
-                        </TableCell>
-                        <TableCell className={`text-sm font-medium ${game.won ? "text-foreground" : "text-muted-foreground"}`}>
-                          {game.won ? "W" : "L"} {game.homeScore}-{game.awayScore}
-                        </TableCell>
-                        <TableCell className="text-right text-xs">{game.minutes.toFixed(1)}</TableCell>
-                        <TableCell className="text-right text-xs">{game.points}</TableCell>
-                        <TableCell className="text-right text-xs">{game.rebounds}</TableCell>
-                        <TableCell className="text-right text-xs">{game.assists}</TableCell>
-                        <TableCell className="text-right text-xs">
-                          {game.plusMinus > 0 ? "+" : ""}{game.plusMinus}
-                        </TableCell>
-                      </TableRow>
-                      {expanded && (
-                        <TableRow>
-                          <TableCell colSpan={9} className="bg-muted/25">
-                            <div className="grid gap-3 py-2 md:grid-cols-3">
-                              <div className="space-y-1 text-xs">
-                                <div className="font-semibold text-foreground">Traditional</div>
-                                <div className="text-muted-foreground">
-                                  FG: <span className="text-foreground">{game.fieldGoalsMade}-{game.fieldGoalsAttempted} ({(game.fieldGoalPct * 100).toFixed(1)}%)</span>
-                                </div>
-                                <div className="text-muted-foreground">
-                                  3P: <span className="text-foreground">{game.threePointersMade}-{game.threePointersAttempted} ({(game.threePointPct * 100).toFixed(1)}%)</span>
-                                </div>
-                                <div className="text-muted-foreground">
-                                  FT: <span className="text-foreground">{game.freeThrowsMade}-{game.freeThrowsAttempted} ({(game.freeThrowPct * 100).toFixed(1)}%)</span>
-                                </div>
-                              </div>
-                              <div className="space-y-1 text-xs">
-                                <div className="font-semibold text-foreground">Playmaking & Defense</div>
-                                <div className="text-muted-foreground">
-                                  STL / BLK / TO: <span className="text-foreground">{game.steals} / {game.blocks} / {game.turnovers}</span>
-                                </div>
-                                <div className="text-muted-foreground">
-                                  OREB / DREB: <span className="text-foreground">{game.offensiveRebounds} / {game.defensiveRebounds}</span>
-                                </div>
-                                <div className="text-muted-foreground">
-                                  Fouls / Start: <span className="text-foreground">{game.personalFouls} / {game.startPosition || "—"}</span>
-                                </div>
-                              </div>
-                              <div className="space-y-1 text-xs">
-                                <div className="font-semibold text-foreground">Advanced</div>
-                                <div className="text-muted-foreground">
-                                  TS / eFG / USG: <span className="text-foreground">
-                                    {game.tsPct != null ? `${(game.tsPct * 100).toFixed(1)}%` : "—"} / {game.efgPct != null ? `${(game.efgPct * 100).toFixed(1)}%` : "—"} / {game.usgPct != null ? `${(game.usgPct * 100).toFixed(1)}%` : "—"}
-                                  </span>
-                                </div>
-                                <div className="text-muted-foreground">
-                                  AST% / REB% / PIE: <span className="text-foreground">
-                                    {game.astPct != null ? `${(game.astPct * 100).toFixed(1)}%` : "—"} / {game.rebPct != null ? `${(game.rebPct * 100).toFixed(1)}%` : "—"} / {game.pie != null ? `${(game.pie * 100).toFixed(1)}%` : "—"}
-                                  </span>
-                                </div>
-                                <div className="text-muted-foreground">
-                                  ORTG / DRTG / NET: <span className="text-foreground">
-                                    {game.offRating != null ? game.offRating.toFixed(1) : "—"} / {game.defRating != null ? game.defRating.toFixed(1) : "—"} / {game.netRating != null ? game.netRating.toFixed(1) : "—"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </Fragment>
-                  )
-                })
-              )}
-            </TableBody>
-          </Table>
-        </ScrollArea>
+      <CardContent>
+        <div className="scroll-x" role="region" aria-label="Game log" tabIndex={0}>
+          <table className="ledger">
+            <thead><tr>
+              <SortHead name="date" label="Date" sort={sort} onSort={setSort} />
+              <th scope="col" className="left">Opponent</th>
+              <th scope="col">Result</th>
+              {COLUMNS.map(({ key, label, title }) => <SortHead key={key} name={key} label={label} title={title} sort={sort} onSort={setSort} />)}
+              <th scope="col"><span className="sr-only">Full line</span></th>
+            </tr></thead>
+            <tbody>{sorted.slice(0, shown).map(game => {
+              const expanded = open.includes(game.gameId)
+              return (
+                <Fragment key={game.gameId}>
+                  <tr>
+                    <th scope="row" className="date">{formatPlayerHistoryDate(game.date)}</th>
+                    <td className="left nowrap"><span className="club"><TeamMark id={game.opponentTeamId} size={20} />{game.isHome ? "" : "@ "}{TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "NBA"}</span></td>
+                    <td className="nowrap">{playerScore(game)}</td>
+                    {COLUMNS.map(({ key }) => <td key={key} className={sort.key === key ? "strong" : undefined}>{key === "minutes" ? game.minutes.toFixed(1) : key === "plusMinus" ? signed(game.plusMinus, 0) : game[key]}</td>)}
+                    <td>
+                      <button type="button" className="expander" aria-expanded={expanded} aria-label={`Full line, ${formatPlayerHistoryDate(game.date)}`} onClick={() => toggle(game.gameId)}><Icon name="down" /></button>
+                    </td>
+                  </tr>
+                  {expanded && (
+                    <tr><td colSpan={COLUMNS.length + 4} className="!p-0">
+                      <div className="detail-grid">
+                        <dl>
+                          <dt>Field goals</dt><dd>{made(game.fieldGoalsMade, game.fieldGoalsAttempted, game.fieldGoalPct)}</dd>
+                          <dt>Three-pointers</dt><dd>{made(game.threePointersMade, game.threePointersAttempted, game.threePointPct)}</dd>
+                          <dt>Free throws</dt><dd>{made(game.freeThrowsMade, game.freeThrowsAttempted, game.freeThrowPct)}</dd>
+                          <dt>True shooting</dt><dd>{rate(game.tsPct)}</dd>
+                          <dt>Effective FG</dt><dd>{rate(game.efgPct)}</dd>
+                        </dl>
+                        <dl>
+                          <dt>Steals</dt><dd>{game.steals}</dd>
+                          <dt>Turnovers</dt><dd>{game.turnovers}</dd>
+                          <dt>Fouls</dt><dd>{game.personalFouls}</dd>
+                          <dt>Offensive, defensive rebounds</dt><dd>{game.offensiveRebounds}, {game.defensiveRebounds}</dd>
+                          <dt>Role</dt><dd>{game.startPosition ? `Started at ${game.startPosition}` : "Off the bench"}</dd>
+                        </dl>
+                        <dl>
+                          <dt>Offensive rating</dt><dd>{rating(game.offRating)}</dd>
+                          <dt>Defensive rating</dt><dd>{rating(game.defRating)}</dd>
+                          <dt>Net rating</dt><dd>{rating(game.netRating)}</dd>
+                          <dt>Usage</dt><dd>{rate(game.usgPct)}</dd>
+                          <dt>Assist, rebound rate</dt><dd>{rate(game.astPct)}, {rate(game.rebPct)}</dd>
+                          <dt>PIE</dt><dd>{rate(game.pie)}</dd>
+                        </dl>
+                      </div>
+                    </td></tr>
+                  )}
+                </Fragment>
+              )
+            })}</tbody>
+          </table>
+        </div>
+        {shown < games.length && (
+          <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <button type="button" className="secondary" onClick={() => setShown(shown + PAGE)}>Show {Math.min(PAGE, games.length - shown)} more</button>
+            <button type="button" className="link" onClick={() => setShown(games.length)}>Show all {games.length}</button>
+          </p>
+        )}
       </CardContent>
     </Card>
   )

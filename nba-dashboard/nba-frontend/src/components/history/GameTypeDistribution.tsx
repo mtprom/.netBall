@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CHART } from "@/data/palette"
@@ -20,7 +21,7 @@ export default function GameTypeDistribution({ data }: {
           stacked
           height={300}
           labelHeading="Season"
-          labels={seasons.map(d => d.seasonLabel)}
+          labels={seasons.map(d => seasonLabel(d.seasonYear))}
           series={[
             { name: "Close (5 or fewer)", color: CHART.ink, values: seasons.map(d => d.closeGames) },
             { name: "Moderate (6 to 19)", color: CHART.rule, values: seasons.map(d => d.moderateGames) },

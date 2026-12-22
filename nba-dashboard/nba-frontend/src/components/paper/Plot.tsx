@@ -22,6 +22,8 @@ type Props = {
   stacked?: boolean
   shade?: boolean
   reference?: number
+  /** Draw every bar but the highest in a lighter tint. */
+  spotlight?: boolean
   height?: number
   /** Extra text under a mark, such as "lockout". */
   notes?: (string | undefined)[]
@@ -41,7 +43,7 @@ function ticksFor(low: number, high: number, whole: boolean) {
 }
 
 /** The paper's one chart: ruled axes, crisp type at any width, a keyboard readout and a data table. */
-export default function Plot({ title, kind, labels, details = labels, labelHeading = "Entry", series, format = plain, axisFormat = format, domain, stacked = false, shade = false, reference, height = 260, notes, onSelect, selectLabel = "Open" }: Props) {
+export default function Plot({ title, kind, labels, details = labels, labelHeading = "Entry", series, format = plain, axisFormat = format, domain, stacked = false, shade = false, reference, spotlight = false, height = 260, notes, onSelect, selectLabel = "Open" }: Props) {
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(640)
   const [active, setActive] = useState<number | null>(null)
@@ -151,7 +153,7 @@ export default function Plot({ title, kind, labels, details = labels, labelHeadi
               const left = stacked ? x(i) - bar / 2 : x(i) + (k - series.length / 2) * bar
               return (
                 <g key={`${s.name}-${i}`}>
-                  <rect x={left} y={Math.min(edge, origin)} width={Math.max(1, bar - (group > 1 ? 1 : 0))} height={Math.max(value === 0 ? 0 : 1, Math.abs(origin - edge))} fill={s.color} />
+                  <rect x={left} y={Math.min(edge, origin)} width={Math.max(1, bar - (group > 1 ? 1 : 0))} height={Math.max(value === 0 ? 0 : 1, Math.abs(origin - edge))} fill={s.color} opacity={spotlight && value < Math.max(...known) ? 0.68 : 1} />
                   {showBarValues && <text className="value" x={left + bar / 2} y={value < 0 ? edge + 15 : edge - 7} textAnchor="middle">{format(value)}</text>}
                 </g>
               )

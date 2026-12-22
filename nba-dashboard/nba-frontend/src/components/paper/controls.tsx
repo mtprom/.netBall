@@ -43,3 +43,17 @@ export function PageHead({ kicker, title, note, children }: { kicker: string; ti
     </div>
   )
 }
+
+export type Sort<K extends string> = { key: K; down: boolean }
+
+/** A column heading that sorts its table. A new column starts with the largest value first. */
+export function SortHead<K extends string>({ name, label, sort, onSort, title }: { name: K; label: string; sort: Sort<K>; onSort: (sort: Sort<K>) => void; title?: string }) {
+  const active = sort.key === name
+  return (
+    <th scope="col" aria-sort={active ? (sort.down ? "descending" : "ascending") : undefined}>
+      <button type="button" className="sort" title={title} onClick={() => onSort({ key: name, down: active ? !sort.down : true })}>
+        {label}<span aria-hidden="true">{active ? (sort.down ? "↓" : "↑") : ""}</span>
+      </button>
+    </th>
+  )
+}

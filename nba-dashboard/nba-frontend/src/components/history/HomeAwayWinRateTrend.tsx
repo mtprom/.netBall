@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CHART } from "@/data/palette"
@@ -15,7 +16,7 @@ export default function HomeAwayWinRateTrend({ data }: {
         <small>Share of games won by the home team. The dashed line marks 50%.</small>
       </CardHeader>
       <CardContent>
-        <Plot title="Home team win rate by season" kind="line" labelHeading="Season" labels={seasons.map(d => d.seasonLabel)} series={[{ name: "Home win rate", color: CHART.blue, values: seasons.map(d => d.leagueHomeWinPct) }]} format={percent} axisFormat={value => percent(value, 0)} domain={[0.4, 0.7]} reference={0.5} />
+        <Plot title="Home team win rate by season" kind="line" labelHeading="Season" labels={seasons.map(d => seasonLabel(d.seasonYear))} series={[{ name: "Home win rate", color: CHART.blue, values: seasons.map(d => d.leagueHomeWinPct) }]} format={percent} axisFormat={value => percent(value, 0)} domain={[0.4, 0.7]} reference={0.5} />
       </CardContent>
     </Card>
   )

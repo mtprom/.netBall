@@ -51,10 +51,6 @@ export function formatMetricValue(metric: PlayerHistoryMetricKey, value: number 
   }
 }
 
-export function metricAxisLabel(metric: PlayerHistoryMetricKey): string {
-  return PLAYER_HISTORY_METRICS[metric].shortLabel
-}
-
 export function metricLabel(metric: PlayerHistoryMetricKey): string {
   return PLAYER_HISTORY_METRICS[metric].label
 }
@@ -67,6 +63,8 @@ export function formatPlayerHistoryDate(iso: string): string {
   })
 }
 
-export function seasonRange(first: number, last: number): number[] {
-  return Array.from({ length: last - first + 1 }, (_, i) => first + i)
+/** Result with the player's own team first, such as "W 112–104". */
+export function playerScore(game: Pick<PlayerHistoryGame, "isHome" | "won" | "homeScore" | "awayScore">): string {
+  const [own, other] = game.isHome ? [game.homeScore, game.awayScore] : [game.awayScore, game.homeScore]
+  return `${game.won ? "W" : "L"} ${own}–${other}`
 }

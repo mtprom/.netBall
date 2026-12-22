@@ -1,6 +1,7 @@
 @import "./styles/fonts.css";
 @import "./styles/paper.css";
 @import "./styles/front.css";
+@import "./styles/sections.css";
 
 @tailwind base;
 @tailwind components;

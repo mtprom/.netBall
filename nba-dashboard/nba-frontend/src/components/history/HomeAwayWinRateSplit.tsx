@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CHART } from "@/data/palette"
@@ -21,7 +22,7 @@ export default function HomeAwayWinRateSplit({ data, teamColor }: {
           kind="bar"
           stacked
           labelHeading="Season"
-          labels={seasons.map(d => d.seasonLabel)}
+          labels={seasons.map(d => seasonLabel(d.seasonYear))}
           series={[
             { name: "Home", color: teamColor, values: seasons.map(d => d.homeWinPct) },
             { name: "Road", color: CHART.rule, values: seasons.map(d => d.awayWinPct) },

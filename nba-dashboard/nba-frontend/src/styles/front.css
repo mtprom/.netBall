@@ -115,7 +115,7 @@
     .lead h1 em { display: inline; }
     .lead-result { margin: 16px 0; }
     .lead-actions > * { flex: 1 1 auto; white-space: nowrap; }
-    .poster { min-height: 0; aspect-ratio: 1.3; }
+    .poster { min-height: 0; aspect-ratio: 1.06; }
     .poster-figure { bottom: 62px; }
     .poster:has(.poster-split) .poster-figure { bottom: 88px; }
     .poster-split { height: 26px; bottom: 44px; }

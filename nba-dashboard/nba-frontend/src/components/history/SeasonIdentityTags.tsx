@@ -1,3 +1,4 @@
+import { seasonLabel } from "@/lib/season"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { SeasonStatDatum } from "@/types/history"
 
@@ -109,7 +110,7 @@ export default function SeasonIdentityTags({ data, teamColor }: SeasonIdentityTa
                 className="flex min-h-[56px] flex-col items-center justify-start gap-2 text-center"
               >
                 <span className="text-[11px] leading-none text-muted-foreground">
-                  {d.seasonLabel}
+                  {seasonLabel(d.seasonYear)}
                 </span>
                 <span
                   className="rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap"

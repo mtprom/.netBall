@@ -1,11 +1,12 @@
+import { seasonLabel } from "@/lib/season"
 import Plot from "@/components/paper/Plot"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CHART } from "@/data/palette"
 import { percent, signed } from "@/lib/format"
 import type { PlayerHistorySeasonDatum } from "@/types/player-history"
 
-export default function PlayerRoleUsageChart({ seasonStats, accentColor }: { seasonStats: PlayerHistorySeasonDatum[]; accentColor: string }) {
-  const labels = seasonStats.map(season => season.seasonLabel)
+export default function PlayerRoleUsageChart({ seasonStats }: { seasonStats: PlayerHistorySeasonDatum[] }) {
+  const labels = seasonStats.map(season => seasonLabel(season.seasonYear))
   return (
     <Card>
       <CardHeader>
@@ -20,7 +21,7 @@ export default function PlayerRoleUsageChart({ seasonStats, accentColor }: { sea
           labelHeading="Season"
           labels={labels}
           series={[
-            { name: "Usage", color: accentColor, values: seasonStats.map(s => s.usgPct) },
+            { name: "Usage", color: CHART.rust, values: seasonStats.map(s => s.usgPct) },
             { name: "Assist", color: CHART.ink, dash: true, values: seasonStats.map(s => s.astPct) },
             { name: "Rebound", color: CHART.green, values: seasonStats.map(s => s.rebPct) },
             { name: "PIE", color: CHART.ochre, dash: true, values: seasonStats.map(s => s.pie) },
