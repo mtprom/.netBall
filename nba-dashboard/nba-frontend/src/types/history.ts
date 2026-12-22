@@ -16,6 +16,7 @@ export interface SeasonBarDatum {
   annotation?: string  // "lockout" | "bubble"
 }
 
+/** The API sends October to April. Proposed: a cell for every month that holds games. */
 export interface HeatmapCell {
   seasonYear: number
   month: number
@@ -82,6 +83,3 @@ export interface HistoryFilter {
   fromSeason: number
   toSeason: number
 }
-
-export type SortField = "date" | "margin"
-export type SortDirection = "asc" | "desc"

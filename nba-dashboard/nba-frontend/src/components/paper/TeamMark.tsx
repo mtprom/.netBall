@@ -1,7 +1,7 @@
 import { getTeamInk, getTeamTone, TEAM_INFO } from "../../data/teams"
 
 /** Original two-tone roundel. League and club logos need licensing, so none are used. */
-export default function TeamMark({ id, size = 26 }: { id: number; size?: number }) {
+export default function TeamMark({ id, size = 26, label }: { id: number; size?: number; label?: string }) {
   const { ground, detail, text } = getTeamTone(id)
   return (
     <svg className="mark" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
@@ -11,7 +11,7 @@ export default function TeamMark({ id, size = 26 }: { id: number; size?: number 
       ) : (
         <>
           <path d="M5.5 8.5q14.5 7 29 0M5.5 31.5q14.5 -7 29 0" fill="none" stroke={detail} strokeWidth="1.8" />
-          <text x="20" y="24.5" textAnchor="middle" fill={text} style={{ font: "800 13px var(--serif)", letterSpacing: "-0.03em" }}>{TEAM_INFO[id]?.abbreviation ?? "NBA"}</text>
+          <text x="20" y="24.5" textAnchor="middle" fill={text} style={{ font: "800 13px var(--serif)", letterSpacing: "-0.03em" }}>{label ?? TEAM_INFO[id]?.abbreviation ?? "NBA"}</text>
         </>
       )}
     </svg>
