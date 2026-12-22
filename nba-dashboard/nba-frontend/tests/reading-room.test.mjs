@@ -23,6 +23,12 @@ test("the dated library reaches past the editor's ten and stops at the publicati
     assert.ok(html.includes(story.headline) && html.includes(story.body))
   }
   const [rivers, reed] = issue.articles
+  const related = story => render(issue.articles).split(`id="story-${story}"`)[1].split("<details id=")[0]
+    .match(/More from .*?<\/nav>/)?.[0]
+  assert.ok(related("rivers").includes("Fox 102, Oak 98") && related("rivers").includes(reed.headline))
+  assert.ok(related("dune").includes("Vale lifts Dune"))
+  assert.ok(!related("dune").includes(issue.articles[11].headline))
+  assert.equal(related("harbor"), undefined)
   const keys = new Set(["2024-03-01:issue", "2024-03-01:marsh", "2024-03-02:vale"]
     .map(key => "netball:reading-room:" + key))
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")

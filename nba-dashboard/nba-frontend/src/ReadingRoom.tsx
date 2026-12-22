@@ -34,6 +34,7 @@ export type Issue = {
     id: string
     headline: string
     body: string
+    game?: { id: string, result: string }
     evidence?: { label: string, figures: string[], source: string, scoring?: Scoring }
     decision: "qualified" | "below-threshold"
   }[]
@@ -164,23 +165,30 @@ function DatedRoom({ issue }: { issue: Issue }) {
       {cleared.length > 0 && <button ref={undoButton} onClick={undoClear}>Undo</button>}
       {listError && <p role="alert">Couldn’t update the whole saved list. Check browser storage.</p>}
     </header>
-    {stories.map(story => <details key={story.id} id={"story-" + story.id}>
-      <summary>{story.headline}</summary>
-      <p>{story.body}</p>
-      {story.evidence?.label.trim() && story.evidence.source.trim() &&
-        story.evidence.figures.length > 0 && story.evidence.figures.every(line => line.trim()) &&
-        <details>
-          <summary>{story.evidence.label}</summary>
-          <ul>{story.evidence.figures.map(line => <li key={line}>{line}</li>)}</ul>
-          {story.evidence.scoring && <ScoringComparison {...story.evidence.scoring} />}
-          <p>Source · {story.evidence.source}</p>
-        </details>}
-      <button onClick={() => toggle(story.id)}>
-        {saved.includes(story.id) ? "Remove from saved" : "Save article"}
-      </button>
-      {error === story.id && <p role="alert">Couldn’t update saved articles. Check browser storage.</p>}
-      <a href="#issue">Back to {issue.date} issue</a>
-    </details>)}
+    {stories.map(story => {
+      const related = stories.filter(other => other !== story && story.game && other.game?.id === story.game.id)
+      return <details key={story.id} id={"story-" + story.id}>
+        <summary>{story.headline}</summary>
+        <p>{story.body}</p>
+        {story.evidence?.label.trim() && story.evidence.source.trim() &&
+          story.evidence.figures.length > 0 && story.evidence.figures.every(line => line.trim()) &&
+          <details>
+            <summary>{story.evidence.label}</summary>
+            <ul>{story.evidence.figures.map(line => <li key={line}>{line}</li>)}</ul>
+            {story.evidence.scoring && <ScoringComparison {...story.evidence.scoring} />}
+            <p>Source · {story.evidence.source}</p>
+          </details>}
+        {story.game && related.length > 0 && <nav aria-label={"More from " + story.game.result}>
+          <strong>More from {story.game.result}</strong>
+          {related.map(other => <button key={other.id} onClick={() => reopen(other.id)}>{other.headline}</button>)}
+        </nav>}
+        <button onClick={() => toggle(story.id)}>
+          {saved.includes(story.id) ? "Remove from saved" : "Save article"}
+        </button>
+        {error === story.id && <p role="alert">Couldn’t update saved articles. Check browser storage.</p>}
+        <a href="#issue">Back to {issue.date} issue</a>
+      </details>
+    })}
     {stories.length > 0 && <a href="#top">Back to top</a>}
   </main>
 }
