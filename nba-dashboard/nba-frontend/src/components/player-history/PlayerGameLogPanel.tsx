@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react"
 import { SortHead, type Sort } from "@/components/paper/controls"
 import Icon from "@/components/paper/Icon"
+import GameLink from "@/components/results/GameLink"
 import TeamMark from "@/components/paper/TeamMark"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatPlayerHistoryDate, playerScore } from "@/data/player-history"
@@ -56,7 +57,7 @@ export default function PlayerGameLogPanel({ games }: { games: PlayerHistoryGame
                   <tr>
                     <th scope="row" className="date">{formatPlayerHistoryDate(game.date)}</th>
                     <td className="left nowrap"><span className="club"><TeamMark id={game.opponentTeamId} size={20} />{game.isHome ? "" : "@ "}{TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "NBA"}</span></td>
-                    <td className="nowrap">{playerScore(game)}</td>
+                    <td className="nowrap"><GameLink game={{ id: game.gameId, visitorTeamId: game.awayTeamId, homeTeamId: game.homeTeamId }}>{playerScore(game)}</GameLink></td>
                     {COLUMNS.map(({ key }) => <td key={key} className={sort.key === key ? "strong" : undefined}>{key === "minutes" ? game.minutes.toFixed(1) : key === "plusMinus" ? signed(game.plusMinus, 0) : game[key]}</td>)}
                     <td>
                       <button type="button" className="expander" aria-expanded={expanded} aria-label={`Full line, ${formatPlayerHistoryDate(game.date)}`} onClick={() => toggle(game.gameId)}><Icon name="down" /></button>

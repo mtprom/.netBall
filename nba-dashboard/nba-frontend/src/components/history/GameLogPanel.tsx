@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import GameLink from "@/components/results/GameLink"
 import { HistoryGame, SortField, SortDirection } from "@/types/history"
 import { getMargin } from "@/data/history"
 import { TEAM_INFO, getTeamInk } from "@/data/teams"
@@ -104,6 +105,7 @@ function GameTable({ games }: { games: HistoryGame[] }) {
                   <TeamCell teamId={g.homeTeamId} />
                 </TableCell>
                 <TableCell className="text-center text-xs font-medium">
+                  <GameLink game={{ id: g.id, visitorTeamId: g.awayTeamId, homeTeamId: g.homeTeamId }}>
                   <span className={homeWon ? "text-foreground" : "text-muted-foreground"}>
                     {g.homeScore}
                   </span>
@@ -111,6 +113,7 @@ function GameTable({ games }: { games: HistoryGame[] }) {
                   <span className={!homeWon ? "text-foreground" : "text-muted-foreground"}>
                     {g.awayScore}
                   </span>
+                  </GameLink>
                 </TableCell>
                 <TableCell>
                   <TeamCell teamId={g.awayTeamId} />

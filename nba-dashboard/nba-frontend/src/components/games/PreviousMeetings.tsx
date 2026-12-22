@@ -1,5 +1,7 @@
+import { Link } from "react-router-dom"
 import { Club } from "@/components/paper/TeamMark"
 import { formatDay } from "@/lib/format"
+import { gamePath } from "@/lib/links"
 import { nickname, shortName } from "@/lib/slate"
 import type { MatchupHistory } from "@/types"
 
@@ -23,7 +25,7 @@ export default function PreviousMeetings({ matchup }: { matchup: MatchupHistory 
               <tr key={game.id}>
                 <th scope="row" className="date">{formatDay(game.date)}</th>
                 <td>{shortName(visitorTeam)} <span className="muted">at</span> {shortName(homeTeam)}</td>
-                <td className="nowrap">{game.visitorScore}–{game.homeScore}</td>
+                <td className="nowrap"><Link className="score-link" to={gamePath(game)} aria-label={`${shortName(visitorTeam)} ${game.visitorScore}, ${shortName(homeTeam)} ${game.homeScore}. Open the game`}>{game.visitorScore}–{game.homeScore}</Link></td>
                 <td><Club id={winner.id} label={shortName(winner)} size={20} /></td>
               </tr>
             )

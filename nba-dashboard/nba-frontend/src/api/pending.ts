@@ -5,6 +5,7 @@
 import axios from "axios"
 import { apiClient } from "./client"
 import type { ScoringBoard, TeamAverages } from "../types"
+import type { GameDetail } from "../types/game"
 import type { EditionListing, Paper, Result, SlateResults } from "../types/daily"
 
 export class Unavailable extends Error {}
@@ -28,12 +29,17 @@ export const getScoring = (window: number) => request<ScoringBoard>("/api/hot/sc
 
 export const getEditions = async () => (await request<{ editions: EditionListing[] }>("/api/daily")).editions
 
-/** The latest version unless a revision is named. Null means it does not exist. A failed request throws. */
-export async function getEdition(date: string, revision?: number | null): Promise<Paper | null> {
+/** Null means the server has no such record. A failed request throws. */
+async function find<T>(path: string, params?: Record<string, string | number>): Promise<T | null> {
   try {
-    return await request<Paper>(`/api/daily/${date}`, revision ? { revision } : undefined)
+    return await request<T>(path, params)
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 404) return null
     throw error
   }
 }
+
+/** The latest version of an issue unless a revision is named. */
+export const getEdition = (date: string, revision?: number | null) =>
+  find<Paper>(`/api/daily/${date}`, revision ? { revision } : undefined)
+export const getGame = (id: string) => find<GameDetail>(`/api/games/${id}`)

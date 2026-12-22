@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 import type { Result } from "../../types/daily"
 import { formatDay } from "../../lib/format"
-import { teamPath } from "../../lib/links"
+import { gamePath, teamPath } from "../../lib/links"
 import Dialog from "../paper/Dialog"
 import Icon from "../paper/Icon"
 import { Club } from "../paper/TeamMark"
@@ -20,7 +20,10 @@ export default function ResultDialog({ game, onClose }: { game: Result; onClose:
           </li>
         ))}
       </ul>
-      <Link to="/standings" className="primary mt-5" onClick={onClose}>League standings <Icon name="right" /></Link>
+      <p className="mt-5 flex flex-wrap gap-2.5">
+        <Link to={gamePath(game)} className="primary" onClick={onClose}>Open the game <Icon name="right" /></Link>
+        <Link to="/standings" className="secondary" onClick={onClose}>League standings</Link>
+      </p>
     </Dialog>
   )
 }

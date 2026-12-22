@@ -5,9 +5,11 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, PreviewServer } from "vite"
 import { TEAM_INFO } from "../../src/data/teams"
 import { addDays, buildLeague, teamIds, zoneDate, type Line, type SimGame } from "./league"
+import { RECORDED } from "./recorded"
+import type { GameDetail } from "../../src/types/game"
 import { editionCalendar, editionFor } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "unconfirmed" | "corrected"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "recorded" | "unconfirmed" | "corrected"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -49,6 +51,18 @@ export function createApi(now = new Date()) {
 
   const gameDto = (g: SimGame) => ({ id: g.id, date: g.date + "T00:00:00", status: "Final", homeTeamId: g.home, visitorTeamId: g.away, homeScore: g.hs, visitorScore: g.as, arena: `${TEAM_INFO[g.home].city} Arena` })
   const statRow = (l: Line) => { const p = player.get(l.playerId)!; return { playerId: p.id, playerName: p.name, position: p.pos, jerseyNumber: p.num, minutes: l.min, points: l.pts, rebounds: l.reb, assists: l.ast, steals: l.stl, blocks: l.blk, turnovers: l.tov, fieldGoalPct: round(l.fgm / Math.max(1, l.fga), 3), threePointPct: round(l.tpm / Math.max(1, l.tpa), 3), freeThrowPct: round(l.ftm / Math.max(1, l.fta), 3), plusMinus: 0 } }
+  // Proposed box lines add the makes and attempts the database already stores.
+  const boxRow = (margin: number) => (l: Line) => ({ ...statRow(l), plusMinus: Math.round((margin * l.min) / 48), fieldGoalsMade: l.fgm, fieldGoalsAttempted: l.fga, threePointersMade: l.tpm, threePointersAttempted: l.tpa, freeThrowsMade: l.ftm, freeThrowsAttempted: l.fta })
+  // The game under way: part of each player's last box score, so every total still reconciles.
+  const under = [league.tonight[0], league.tonight[1]].map(id => {
+    const g = newest.find(x => x.box && has(x, id))!
+    return g.box![g.home === id ? 0 : 1].map((l): Line => {
+      const cut = (v: number) => Math.floor(v * 0.86), ftm = cut(l.ftm), tpm = cut(l.tpm), two = cut(l.fgm - l.tpm)
+      return { ...l, min: round(l.min * 0.82), ftm, fta: Math.max(ftm, cut(l.fta)), tpm, tpa: Math.max(tpm, cut(l.tpa)), fgm: two + tpm, fga: Math.max(two + tpm, cut(l.fga)), pts: two * 2 + tpm * 3 + ftm, reb: cut(l.reb), ast: cut(l.ast), stl: cut(l.stl), blk: cut(l.blk), tov: cut(l.tov) }
+    })
+  })
+  const underScore = under.map(side => side.reduce((s, l) => s + l.pts, 0))
+  const underPeriods = underScore.map((total, i) => { const q = i ? [0.3, 0.26, 0.31] : [0.25, 0.33, 0.27], first = q.map(x => Math.round(total * x)); return [...first, total - first.reduce((s, v) => s + v, 0)] })
   const rowsFor = (id: number, from = 0, to = 9999) => newest.filter(g => g.box && g.season >= from && g.season <= to).flatMap(g => g.box!.flatMap((side, k) => side.filter(l => l.playerId === id).map(l => ({ g, l, team: k ? g.away : g.home }))))
 
   const TIPS = ["23:00", "23:00", "23:30", "00:00", "00:30", "02:00", ""]
@@ -57,8 +71,8 @@ export function createApi(now = new Date()) {
       const [home, away] = [league.tonight[i * 2], league.tonight[i * 2 + 1]]
       const midnight = `${today}T05:00:00.0000000Z`
       const at = tip ? `${tip < "12" ? addDays(today, 1) : today}T${tip}:00.0000000Z` : null
-      const live = i === 0 && (state === "stale" || state === "current"), over = i === 1 && state === "current", off = i === 5
-      const score = live ? [80, 77] : over ? [104, 111] : [0, 0]
+      const live = i === 0 && (state === "stale" || state === "live" || state === "current"), over = i === 1 && state === "current", off = i === 5
+      const score = live ? underScore : over ? [104, 111] : [0, 0]
       const base = { id: `00299${i + 10001}`, homeTeamId: home, visitorTeamId: away, homeScore: score[0], visitorScore: score[1], arena: `${TEAM_INFO[home].city} Arena` }
       const game = state === "current"
         // What the API sends today: no tip time once a game starts, and TBD or postponed read as "In Progress" at 0-0.
@@ -69,8 +83,8 @@ export function createApi(now = new Date()) {
     })
   }
 
-  function averages(id: number) {
-    const list = seasonGames(id)
+  function averages(id: number, before?: SimGame) {
+    const list = before ? seasonGames(id, before.season).filter(g => g.date < before.date) : seasonGames(id)
     const side = (g: SimGame, k: "reb" | "ast") => g.box![g.home === id ? 0 : 1].reduce((s, l) => s + l[k], 0)
     return { teamId: id, gamesPlayed: list.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: round(mean(list.map(g => side(g, "reb")))), assists: round(mean(list.map(g => side(g, "ast")))), lastPlayed: list[0]?.date ?? null }
   }
@@ -153,19 +167,37 @@ export function createApi(now = new Date()) {
   // ── Proposed contracts ─────────────────────────────────────────────
   const result = (g: SimGame) => ({ id: g.id, gameDate: g.date, status: "Final", homeTeamId: g.home, visitorTeamId: g.away, homeScore: g.hs, visitorScore: g.as, overtimes: g.hp.length - 4 })
   const lastDay = newest[0].date
-  function gameCenter(id: string, state: Scenario) {
+  function gameCenter(id: string, state: Scenario): GameDetail | null {
     const g = games.find(x => x.id === id)
-    if (g) return { ...result(g), tipoff: null, arena: `${TEAM_INFO[g.home].city} Arena`, neutralSite: false, updatedAt: now.toISOString(), homePeriods: g.hp, visitorPeriods: g.ap, period: null, clock: null, largestRun: null, homePlayers: g.box?.[0].map(statRow) ?? [], visitorPlayers: g.box?.[1].map(statRow) ?? [], homeAverages: null, visitorAverages: null }
-    const u = upcoming(state).find(x => x.game.id === id)
+    if (g) {
+      const [home, away] = (g.box ?? [[], []]).map((side, k) => side.map(boxRow(k ? g.as - g.hs : g.hs - g.as)))
+      return {
+        id, gameDate: g.date, status: "Final", tipoff: null, arena: `${TEAM_INFO[g.home].city} Arena`, neutralSite: false,
+        homeTeamId: g.home, visitorTeamId: g.away, homeScore: g.hs, visitorScore: g.as, period: g.hp.length, clock: "0:00",
+        // `delayed` sends a final whose box score and quarters have not fully arrived.
+        homePeriods: g.hp, visitorPeriods: state === "delayed" ? g.ap.slice(0, 3) : g.ap,
+        homePlayers: state === "delayed" ? home.slice(2) : home, visitorPlayers: away,
+        pregame: g.box ? [averages(g.away, g), averages(g.home, g)] : null, updatedAt: now.toISOString(),
+      }
+    }
+    const u = upcoming(state).find(x => x.game.id === id)?.game
     if (!u) return null
-    const live = u.game.status === "In Progress"
-    return { id, gameDate: today, status: u.game.status, tipoff: "tipoff" in u.game ? u.game.tipoff : null, arena: u.game.arena, neutralSite: "neutralSite" in u.game && u.game.neutralSite, homeTeamId: u.game.homeTeamId, visitorTeamId: u.game.visitorTeamId, homeScore: live ? 80 : null, visitorScore: live ? 77 : null, overtimes: 0, updatedAt: new Date(Date.now() - (live ? 26 : 1) * 6e4).toISOString(), homePeriods: live ? [28, 27, 25] : [], visitorPeriods: live ? [31, 20, 26] : [], period: live ? 3 : null, clock: live ? "0:00" : null, homePlayers: [], visitorPlayers: [], homeAverages: averages(u.game.homeTeamId), visitorAverages: averages(u.game.visitorTeamId) }
+    const live = u.status === "In Progress"
+    return {
+      id, gameDate: today, status: u.status as GameDetail["status"], tipoff: "tipoff" in u ? u.tipoff : null, arena: u.arena, neutralSite: "neutralSite" in u && u.neutralSite,
+      homeTeamId: u.homeTeamId, visitorTeamId: u.visitorTeamId, homeScore: live ? u.homeScore : null, visitorScore: live ? u.visitorScore : null,
+      period: live ? 4 : null, clock: live ? "7:38" : null, homePeriods: live ? underPeriods[0] : [], visitorPeriods: live ? underPeriods[1] : [],
+      homePlayers: live ? under[0].map(boxRow(underScore[0] - underScore[1])) : [], visitorPlayers: live ? under[1].map(boxRow(underScore[1] - underScore[0])) : [],
+      pregame: live ? [averages(u.visitorTeamId), averages(u.homeTeamId)] : null, updatedAt: new Date(Date.now() - (state === "stale" ? 26 : 1) * 6e4).toISOString(),
+    }
   }
   const editionInput = { league, table, form, result, lastDay, chicago: zoneDate("America/Chicago", now), box: (id: string) => games.find(g => g.id === id)! }
 
   return function route(url: URL, state: Scenario): unknown {
     const p = url.pathname, q = url.searchParams
     let m: RegExpMatchArray | null
+    // One real game and nothing fictional beside it.
+    if (state === "recorded") return p === `/api/games/${RECORDED.id}` ? RECORDED : /matchup/.test(p) ? { team: team(RECORDED.homeTeamId), opponent: team(RECORDED.visitorTeamId), games: [], teamWins: 0, opponentWins: 0 } : null
     if (p === "/api/games/upcoming") return state === "empty" ? [] : upcoming(state)
     if (p === "/api/players/season-averages") {
       const ids = (q.get("teamIds") ?? "").split(",").map(Number)
@@ -191,7 +223,7 @@ export function createApi(now = new Date()) {
     // Proposed
     if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/recent$/))) { const id = +m[1]; return { teamId: id, seasonYear: current, games: state === "empty" ? [] : seasonGames(id).slice(0, Number(q.get("limit") ?? 9)).map(result) } }
-    if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(averages)
+    if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(id => averages(id))
     if (p === "/api/hot/scoring") { const window = windowOf(q), l = state === "empty" ? [] : form(window); return { window, through: lastDay, eligible: l.length, players: l.filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5) } }
     if (p === "/api/daily") return editionCalendar(editionInput)
     if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state, q.get("revision"))

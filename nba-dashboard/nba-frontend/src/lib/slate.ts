@@ -13,7 +13,7 @@ const easternDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_Yor
 const centralClock = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" })
 
 /** The tipoff instant, or null when the feed has none. Midnight Eastern is the current feed's marker for that. */
-function tipInstant({ game }: UpcomingGame): Date | null {
+export function tipInstant({ game }: UpcomingGame): Date | null {
   const value = game.tipoff === undefined ? game.date : game.tipoff
   if (value === null) return null
   const at = instant(value)
@@ -36,10 +36,12 @@ export function phaseOf(entry: UpcomingGame): Phase {
   return tipInstant(entry) ? "scheduled" : "tbd"
 }
 
+export const centralTime = (at: Date) => centralClock.format(at).replace("\u202f", " ")
+
 /** Central time as "6:00 PM", or null when no time is known. */
 export function tipoff(entry: UpcomingGame): string | null {
   const at = tipInstant(entry)
-  return at && centralClock.format(at).replace("\u202f", " ")
+  return at && centralTime(at)
 }
 
 /** What a reader needs to know about when the game is played. */
