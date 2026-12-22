@@ -111,6 +111,10 @@ export interface StandingsEntry {
   pace: number
   /** Proposed: up to seven latest results, oldest first. Absent on the current API. */
   lastSeven?: ("W" | "L")[]
+  /** Proposed: provider date of the latest final counted in this record. */
+  through?: string
+  /** Proposed: when the snapshot was taken, UTC. */
+  updatedAt?: string
 }
 
 export interface ScoringJump {

@@ -119,10 +119,42 @@
   .form-table th a { display: flex; align-items: center; gap: 10px; }
   .form-table th a small { display: block; font-weight: 400; }
 
+  /* ── Standings ── */
+  .race { min-height: 254px; }
+  .race h2 em { display: block; }
+  .race .poster { height: 254px; min-height: 0; align-self: center; }
+  .stand-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 16px 0; }
+  .stand-tools.ruled { margin-top: 26px; padding-top: 16px; border-top: 2px solid; }
+  .stand-tools p { font-size: 13px; color: var(--muted-ink); }
+  .stand-tools p > span + span::before { content: "·"; margin: 0 10px; }
+  .stand-tools .form { vertical-align: -1px; }
+  .stand-tools .picker { flex: none; }
+  .tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--gap) * 2); }
+  .tables.single { grid-template-columns: minmax(0, 1fr); }
+  .tables > * + * { position: relative; }
+  .tables > * + *::before { content: ""; position: absolute; inset: 0 auto 0 calc(var(--gap) * -1); border-left: 1px solid var(--rule); }
+  .tables h2 { margin-bottom: 14px; font-size: 25px; }
+  .stand abbr { text-decoration: none; }
+  .stand thead th { white-space: nowrap; border-top: 1px solid var(--rule); }
+  .stand thead [aria-sort] { color: var(--rust); }
+  .stand th a { display: flex; align-items: center; gap: 9px; min-height: 32px; white-space: nowrap; }
+  .stand th a:hover { color: var(--rust); }
+  .stand th a small { width: 17px; flex: none; font-weight: 400; text-align: center; }
+  .stand .brief { display: none; }
+  .stand td { white-space: nowrap; }
+  .stand .form { vertical-align: middle; }
+  .stand .cut > * { border-bottom: 2px solid var(--ink); }
+  .stand .cut.last > * { border-bottom-color: var(--muted-ink); }
+  .ratings tbody > tr > * { height: 46px; }
+
   @media (max-width: 1050px) {
     .fixture { gap: 5px; padding-inline: 6px; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 62px; }
   }
   @media (max-width: 850px) {
+    .tables { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+    .tables > * + *::before { display: none; }
+    .race, .race .poster { min-height: 0; }
+    .race .poster { height: 240px; }
     .matchday { grid-template-columns: minmax(0, 1fr); }
     .matchday > aside { border-left: 0; padding-left: 0; }
     .versus { gap: 16px; }
@@ -134,6 +166,17 @@
     .stats dd { font-size: 30px; }
   }
   @media (max-width: 650px) {
+    .race .feature-copy { display: contents; }
+    .race .feature-copy .kicker { margin-bottom: -8px; }
+    .race .poster { height: auto; align-self: stretch; order: 1; aspect-ratio: 1.6; }
+    .race .copy { order: 2; margin-top: 0; }
+    .stand-tools { flex-wrap: wrap; }
+    .stand-tools p { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+    .stand-tools p > span + span::before { display: none; }
+    .stand-tools.ruled { margin-top: 18px; }
+    .stand .form { gap: 1px; }
+    .stand .form i { width: 6px; height: 6px; border-width: 1px; }
+    .stand th a { gap: 6px; }
     .slate-note { width: 100%; }
     .match-poster { height: auto; aspect-ratio: 1.55; }
     .match-poster figcaption { left: 6px; bottom: 6px; font-size: 12px; }
@@ -168,5 +211,9 @@
     .analysis .bar .segments button { flex: 1; }
     .detail-grid { grid-template-columns: minmax(0, 1fr); }
     .section-head .player-filter { width: 100%; }
+  }
+  @media (max-width: 380px) {
+    .stand .full { display: none; }
+    .stand .brief { display: inline; }
   }
 }

@@ -39,6 +39,7 @@ export function createApi(now = new Date()) {
         offRating: round(off), defRating: round(def), netRating: round(off - def), pace: 99.4,
         // Proposed additions
         lastSeven: list.slice(0, 7).reverse().map(g => (won(g, id) ? "W" : "L")),
+        through: newest[0].date, updatedAt: now.toISOString(),
       }
     }).sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses) || b.netRating - a.netRating)
     for (const c of ["East", "West"]) rows.filter(r => r.conference === c).forEach((r, i) => { r.confRank = i + 1; r.divRank = Math.floor(i / 3) + 1 })
@@ -176,7 +177,9 @@ export function createApi(now = new Date()) {
     }
     if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] } : h }
     if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q)
-    if (p === "/api/standings") return state === "empty" ? [] : state === "current" ? table.map(({ lastSeven, ...row }) => row) : table
+    if (p === "/api/standings") return state === "empty" ? [] : state === "current" ? table.map(({ lastSeven, through, updatedAt, ...row }) => row)
+      : state === "partial" ? table.filter((_, i) => i !== 11 && i !== 20)
+      : state === "stale" ? table.map(row => ({ ...row, updatedAt: new Date(now.getTime() - 3 * 864e5).toISOString() })) : table
     if (p === "/api/hot/players") { const l = form(windowOf(q)).map(({ baselineGamesPlayed, ...x }) => x).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.filter(x => x.heatScore > 0).slice(0, 25), cold: l.filter(x => x.heatScore < 0).reverse().slice(0, 25) } }
     if (p === "/api/hot/teams") { const l = teamForm(windowOf(q)).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.slice(0, 15), cold: l.slice(15).reverse() } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/matchup\/(\d+)$/))) {
