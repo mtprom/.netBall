@@ -109,6 +109,30 @@ export interface StandingsEntry {
   defRating: number
   netRating: number
   pace: number
+  /** Proposed: up to seven latest results, oldest first. Absent on the current API. */
+  lastSeven?: ("W" | "L")[]
+}
+
+export interface ScoringJump {
+  playerId: number
+  playerName: string
+  team: Team
+  /** Appearances in the recent window. */
+  gamesPlayed: number
+  /** Proposed: earlier appearances this season. Absent on the current API. */
+  baselineGamesPlayed?: number
+  ptsAvg: number
+  baselinePtsAvg: number
+  ptsDelta: number
+}
+
+export interface ScoringBoard {
+  window: number
+  /** Provider date of the latest game counted. Null when the feed does not say. */
+  through: string | null
+  /** How many players had enough appearances. Null when the list was cut before ranking by points. */
+  eligible: number | null
+  players: ScoringJump[]
 }
 
 export interface HotPlayer {

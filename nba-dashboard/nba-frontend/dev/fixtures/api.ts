@@ -126,21 +126,23 @@ export function createApi(now = new Date()) {
     }
   }
 
-  function form(window: number) {
+  type Window = number | "season"
+  const windowOf = (q: URLSearchParams): Window => (q.get("window") === "season" ? "season" : q.get("window") === "10" ? 10 : 5)
+  function form(window: Window) {
     return players.flatMap(p => {
-      const rows = rowsFor(p.id, current, current)
-      if (rows.length < window * 2) return []
-      const a = rows.slice(0, window), b = rows.slice(window)
+      const rows = rowsFor(p.id, current, current), season = window === "season"
+      const a = season ? rows : rows.slice(0, window), b = season ? rowsFor(p.id, current - 1, current - 1) : rows.slice(window)
+      if (Math.min(a.length, b.length) < (season ? 10 : window)) return []
       const m = (l: typeof rows, f: (l: Line) => number, d = 1) => round(mean(l.map(x => f(x.l))), d)
       const pair = (f: (l: Line) => number, d = 1) => [m(a, f, d), m(b, f, d), round(mean(a.map(x => f(x.l))) - mean(b.map(x => f(x.l))), d)]
       const [pts, reb, ast, fg, ts] = [pair(l => l.pts), pair(l => l.reb), pair(l => l.ast), pair(l => l.fgm / Math.max(1, l.fga), 3), pair(tsOf, 3)]
       return [{ playerId: p.id, playerName: p.name, position: p.pos, jerseyNumber: p.num, team: team(p.team), heatScore: round(pts[2] * 0.3 + ts[2] * 5 + ast[2] * 0.1 + reb[2] * 0.08, 3), gamesPlayed: a.length, baselineGamesPlayed: b.length, ptsAvg: pts[0], rebAvg: reb[0], astAvg: ast[0], fgPct: fg[0], tsPct: ts[0], netRating: 2.1, baselinePtsAvg: pts[1], baselineRebAvg: reb[1], baselineAstAvg: ast[1], baselineFgPct: fg[1], baselineTsPct: ts[1], baselineNetRating: 1.4, ptsDelta: pts[2], rebDelta: reb[2], astDelta: ast[2], fgPctDelta: fg[2], tsPctDelta: ts[2], netRatingDelta: 0.7 }]
     })
   }
-  function teamForm(window: number) {
+  function teamForm(window: Window) {
     return teamIds.flatMap(id => {
-      const l = seasonGames(id), a = l.slice(0, window), b = l.slice(window)
-      if (b.length < window) return []
+      const l = seasonGames(id), season = window === "season", a = season ? l : l.slice(0, window), b = season ? seasonGames(id, current - 1) : l.slice(window)
+      if (b.length < (season ? 1 : window)) return []
       const s = (x: SimGame[]) => { const w = record(x, id), o = mean(x.map(g => mine(g, id)[0])), d = mean(x.map(g => mine(g, id)[1])); return { ...w, pct: w.wins / x.length, o, d, n: o - d } }
       const x = s(a), y = s(b)
       return [{ team: team(id), heatScore: round((x.pct - y.pct) * 6 + (x.n - y.n) * 0.15 + (x.o - y.o) * 0.05 + (y.d - x.d) * 0.05, 3), windowWins: x.wins, windowLosses: x.losses, windowWinPct: round(x.pct, 3), windowPtsScored: round(x.o), windowPtsAllowed: round(x.d), windowNetRating: round(x.n), baselineWinPct: round(y.pct, 3), baselineOffRating: round(y.o), baselineDefRating: round(y.d), baselineNetRating: round(y.n), winPctDelta: round(x.pct - y.pct, 3), scoringDelta: round(x.o - y.o), netRatingDelta: round(x.n - y.n) }]
@@ -174,9 +176,9 @@ export function createApi(now = new Date()) {
     }
     if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] } : h }
     if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q)
-    if (p === "/api/standings") return state === "empty" ? [] : table
-    if (p === "/api/hot/players") { const l = form(q.get("window") === "10" ? 10 : 5).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.filter(x => x.heatScore > 0).slice(0, 25), cold: l.filter(x => x.heatScore < 0).reverse().slice(0, 25) } }
-    if (p === "/api/hot/teams") { const l = teamForm(q.get("window") === "10" ? 10 : 5).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.slice(0, 15), cold: l.slice(15).reverse() } }
+    if (p === "/api/standings") return state === "empty" ? [] : state === "current" ? table.map(({ lastSeven, ...row }) => row) : table
+    if (p === "/api/hot/players") { const l = form(windowOf(q)).map(({ baselineGamesPlayed, ...x }) => x).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.filter(x => x.heatScore > 0).slice(0, 25), cold: l.filter(x => x.heatScore < 0).reverse().slice(0, 25) } }
+    if (p === "/api/hot/teams") { const l = teamForm(windowOf(q)).sort((a, b) => b.heatScore - a.heatScore); return state === "empty" ? { hot: [], cold: [] } : { hot: l.slice(0, 15), cold: l.slice(15).reverse() } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/matchup\/(\d+)$/))) {
       const [a, b] = [+m[1], +m[2]], l = newest.filter(g => g.box && has(g, a) && has(g, b)).slice(0, 5), w = l.filter(g => won(g, a)).length
       return { team: team(a), opponent: team(b), games: state === "empty" ? [] : l.map(g => ({ game: gameDto(g), homeTeam: team(g.home), visitorTeam: team(g.away), homePlayerStats: g.box![0].map(statRow), visitorPlayerStats: g.box![1].map(statRow) })), teamWins: state === "empty" ? 0 : w, opponentWins: state === "empty" ? 0 : l.length - w }
@@ -185,7 +187,7 @@ export function createApi(now = new Date()) {
     if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/recent$/))) { const id = +m[1]; return { teamId: id, seasonYear: current, games: state === "empty" ? [] : seasonGames(id).slice(0, Number(q.get("limit") ?? 9)).map(result) } }
     if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(averages)
-    if (p === "/api/hot/scoring") return state === "empty" ? [] : form(q.get("window") === "10" ? 10 : 5).filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5)
+    if (p === "/api/hot/scoring") { const window = windowOf(q), l = state === "empty" ? [] : form(window); return { window, through: lastDay, eligible: l.length, players: l.filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5) } }
     if (p === "/api/daily") return editionCalendar(editionInput)
     if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state)
     if ((m = p.match(/^\/api\/games\/(\d{10})$/))) return gameCenter(m[1], state)

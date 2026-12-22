@@ -89,6 +89,36 @@
   .watch-name small { display: block; font-weight: 400; }
   .watch-name:hover { color: var(--rust); }
 
+  /* ── Hot ── */
+  .surge h2 em { display: block; }
+  /* A stated height keeps the number sized: container units read zero from a stretched grid item here. */
+  .surge .poster { height: 338px; align-self: center; }
+  .jumps tbody > tr > * { height: 48px; }
+  .jumps thead th { white-space: nowrap; }
+  .jumps thead th:last-child { width: 25%; }
+  .jumps td span { display: block; padding: 3px 4px; background: linear-gradient(90deg, var(--wash) var(--share), transparent 0); }
+  .jumps a:hover, .streaks a:hover, .form-table a:hover { color: var(--rust); }
+  .streaks { border-bottom: 1px solid var(--rule); }
+  .streaks li { border-top: 1px solid var(--rule); }
+  .streaks a { display: flex; align-items: center; gap: 13px; min-height: 47px; font-size: 14px; }
+  .streaks .club { margin-right: auto; }
+  .streaks b { min-width: 30px; text-align: right; }
+  .form { display: inline-flex; gap: 3px; flex: none; }
+  .form i { width: 10px; height: 10px; border: 1.5px solid var(--loss); border-radius: 50%; }
+  .form i.W { border-color: var(--win); background: var(--win); }
+  .form-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; font-size: 13px; color: var(--muted-ink); }
+  .form-key > span { display: inline-flex; align-items: center; gap: 6px; }
+  .form-tools { display: flex; align-items: center; gap: 12px 14px; margin-bottom: 14px; }
+  .form-tools p { margin-right: auto; max-width: 62ch; font-size: 14px; }
+  .form-table tbody > tr > * { height: 56px; }
+  .form-table td { font-weight: 700; white-space: nowrap; }
+  .form-table td small { display: block; font-weight: 400; }
+  .form-table td small:not(.win, .loss) { color: var(--muted-ink); }
+  .form-table td small.win { color: var(--win); }
+  .form-table td small.loss { color: var(--loss); }
+  .form-table th a { display: flex; align-items: center; gap: 10px; }
+  .form-table th a small { display: block; font-weight: 400; }
+
   @media (max-width: 1050px) {
     .fixture { gap: 5px; padding-inline: 6px; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 62px; }
   }
@@ -96,7 +126,10 @@
     .matchday { grid-template-columns: minmax(0, 1fr); }
     .matchday > aside { border-left: 0; padding-left: 0; }
     .versus { gap: 16px; }
+    .form-tools { flex-wrap: wrap; }
+    .form-tools p { width: 100%; }
     .feature, .feature .poster { min-height: 290px; }
+    .surge .poster { height: 290px; }
     .pairs { grid-template-columns: minmax(0, 1fr); }
     .stats dd { font-size: 30px; }
   }
@@ -119,6 +152,13 @@
     .feature { display: flex; flex-direction: column; gap: 16px; }
     .feature .poster { min-height: 0; aspect-ratio: 1.5; }
     .feature-copy { align-self: stretch; padding: 0; }
+    .surge .feature-copy { display: contents; }
+    .surge .poster { height: auto; align-self: stretch; order: 1; }
+    .surge .feature-copy .kicker { margin-bottom: -8px; }
+    .surge .copy, .surge .primary { order: 2; margin-top: 0; }
+    .form-table { min-width: 580px; }
+    .form-table tr > :first-child { position: sticky; left: 0; z-index: 1; width: 150px; border-block: 0; background: var(--paper); box-shadow: inset 0 -1px var(--rule); }
+    .jumps .club { gap: 6px; }
     .feature-copy .kicker { margin-bottom: 10px; }
     .feature-copy h1, .feature-copy h2 { font-size: clamp(33px, 9.6vw, 53px); }
     .stats { margin: 16px 0 6px; padding: 12px 0; }
