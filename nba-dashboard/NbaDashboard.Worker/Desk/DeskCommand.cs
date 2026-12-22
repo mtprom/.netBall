@@ -36,8 +36,8 @@ public static class DeskCommand
                 return await TelegramDesk.Start(root, Now, args[0] == "telegram-id");
             if (args is ["show"]) return Print(store.Read(today) ?? throw new InvalidOperationException("No draft today."));
             if (args is ["choose", var version, var action]) return Print(store.Choose(Now(), version, action));
-            if (args is not (["coverage"] or ["tick"] or ["sync-yesterday"] or ["audit" or "repair-season", _]))
-                throw new InvalidOperationException("desk demo | coverage | audit YEAR | repair-season YEAR | sync-yesterday | tick | show | choose VERSION A|B|C|hold|reset");
+            if (args is not (["coverage"] or ["tick"] or ["sync-yesterday"] or ["audit" or "repair-season" or "replay", _]))
+                throw new InvalidOperationException("desk demo | coverage | audit YEAR | repair-season YEAR | sync-yesterday | tick | replay YYYY-MM-DD | show | choose VERSION A|B|C|hold|reset");
 
             var conn = Environment.GetEnvironmentVariable("ConnectionStrings__Default")
                 ?? throw new InvalidOperationException("Missing database configuration.");
@@ -46,6 +46,13 @@ public static class DeskCommand
 
             using var http = new HttpClient();
             var nba = new NbaStatsClient(http, NullLogger<NbaStatsClient>.Instance);
+            if (args[0] == "replay")
+            {
+                if (!DateOnly.TryParseExact(args[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var past) ||
+                    past >= today)
+                    throw new InvalidOperationException("Use desk replay YYYY-MM-DD with a past edition date.");
+                return Print(await SeasonDesk.Replay(db, await SeasonDesk.Log(nba, past.AddDays(-1)), past));
+            }
             if (args.Length == 2)
             {
                 var current = today.Month >= 10 ? today.Year : today.Year - 1;
@@ -74,12 +81,11 @@ public static class DeskCommand
                 ["LeagueID"] = "00", ["DayOffset"] = "0"
             });
             var finals = ParseBoard(board, yesterday);
-            var midnight = yesterday.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            var games = await db.Games.AsNoTracking().Where(g => g.Date == midnight)
-                .Include(g => g.HomeTeam).Include(g => g.VisitorTeam)
-                .Include(g => g.PlayerGameStats).ThenInclude(p => p.Player)
-                .Include(g => g.PlayerGameAdvanced).AsSplitQuery().ToListAsync();
-            return Print(store.Tick(Now(), MorningPaper.Select(today, finals, games)));
+            var games = await SeasonDesk.Slate(db, yesterday);
+            var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root);
+            var list = EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
+                MorningPaper.Select(today, finals, games));
+            return Print(store.Tick(Now(), list));
         }
         catch (Exception ex)
         {

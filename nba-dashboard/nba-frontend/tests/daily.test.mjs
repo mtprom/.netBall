@@ -82,3 +82,16 @@ test("unversioned public and demo files retain their separate admission rules", 
   assert.throws(() => readDaily({ ...demo, schemaVersion: 2 }, true, day))
   assert.throws(() => readDaily({ ...demo, lead: { ...lead, points: "54" } }, true, day))
 })
+
+test("a live file may carry briefs and a reconstructed label, and each brief is checked", () => {
+  const lead = { headline: "A", result: "B", gameId: "0022300001", points: 60, teammates: 48 }
+  const slump = { ...lead, headline: "C", points: 0, teammates: 90 }
+  const live = { edition: day, gameDate: "2024-02-29", lead, briefs: [slump], reconstructed: true, tagline: null }
+  const paper = readDaily(live, false, day)
+  assert.deepEqual(paper.briefs, [slump])
+  assert.equal(paper.reconstructed, true)
+  assert.deepEqual(readDaily({ ...live, briefs: undefined }, false, day).briefs, [])
+  for (const briefs of [{}, [null], [{ ...slump, headline: "" }], [{ ...slump, points: -1 }]])
+    assert.throws(() => readDaily({ ...live, briefs }, false, day))
+  assert.throws(() => readDaily({ ...live, reconstructed: "yes" }, false, day))
+})

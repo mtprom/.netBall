@@ -5,11 +5,12 @@ import type { Paper, Story } from "../types/daily"
 /** Presents a published edition file through the same page as a full edition. */
 export function toPaper(edition: Edition): Paper {
   const { lead } = edition
-  const stories: Story[] = lead === null ? [] : [{
-    id: `${edition.edition}-lead`,
+  const printed = lead === null ? [] : [lead, ...(edition.briefs ?? [])]
+  const stories = printed.map((lead, i): Story => ({
+    id: `${edition.edition}-${i === 0 ? "lead" : `brief-${i}`}`,
     place: "",
     headline: lead.headline,
-    deck: edition.tagline ?? "",
+    deck: i === 0 ? edition.tagline ?? "" : lead.result,
     body: [],
     game: null,
     resultText: lead.result,
@@ -22,7 +23,7 @@ export function toPaper(edition: Edition): Paper {
     evidence: null,
     related: [],
     sources: [],
-  }]
+  }))
   return {
     edition: edition.edition,
     gameDate: edition.gameDate,
