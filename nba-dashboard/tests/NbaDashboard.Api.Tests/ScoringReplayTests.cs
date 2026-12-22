@@ -12,6 +12,61 @@ public class ScoringReplayTests(ITestOutputHelper output)
     private static readonly HistoricalStageScope Season =
         new(HistoricalGameLeague.BaaNba, HistoricalCompetition.RegularSeason, 2023);
 
+    private static readonly GameNames Names = new("0022300015", 1, "Sam Rivers", 1, "Portland", 2, "Boston");
+
+    [Fact]
+    public void BreakoutCopyFollowsEligibleReplayAndRotatesWithoutChangingEvidence()
+    {
+        var copy = Assert.IsType<ScoringCopy>(Replay().WriteBreakout(Names, 0));
+        output.WriteLine(JsonSerializer.Serialize(copy));
+        Assert.Equal("scoring:0022300015:1", copy.StoryId);
+        Assert.Equal(3, copy.Headlines.Distinct().Count());
+        Assert.Equal("Sam Rivers scores 39 in Portland’s loss to Boston", copy.Headline);
+        Assert.Contains("17 points", copy.Introduction);
+        Assert.Contains("7 regular-season appearances", copy.Introduction);
+        Assert.Contains("70–61", copy.Introduction);
+        for (uint seed = 0; seed < 3; seed++)
+        {
+            var variant = Replay().WriteBreakout(Names, seed)!;
+            Assert.Equal(copy.Headlines[(int)seed], variant.Headline);
+            Assert.Contains("December 8, 2023", variant.Introduction);
+            Assert.InRange(variant.Introduction.Split(' ').Length, 30, 75);
+            var winner = Replay().WriteBreakout(new("0022300016", 3, "Lee", 3, "Denver", 4, "Miami"), seed)!;
+            Assert.Contains("Denver beat Miami 73–20", winner.Introduction);
+            Assert.InRange(winner.Introduction.Split(' ').Length, 30, 75);
+            Assert.Equal(2, winner.Comparison!.PriorLeaders.Count);
+        }
+        Assert.Contains("lost", copy.Brief);
+        Assert.Contains("17", copy.Brief);
+        Assert.Contains("6 points per game", copy.Expanded);
+        Assert.Contains("22 points", copy.Expanded);
+        Assert.Equal(7, copy.Comparison!.Baseline.Count);
+        Assert.Equal(JsonSerializer.Serialize(copy),
+            JsonSerializer.Serialize(Replay(reverse: true, future: 99).WriteBreakout(Names, 0)));
+        var rotated = Replay().WriteBreakout(Names, 0, copy.Template)!;
+        Assert.NotEqual(copy.Headline, rotated.Headline);
+        Assert.NotEqual(copy.Introduction, rotated.Introduction);
+        Assert.Equal(rotated.Headline, Replay().WriteBreakout(Names, 1)!.Headline);
+    }
+
+    [Fact]
+    public void WithdrawalRemovesDependentCopyWithoutInventingAReplacementHigh()
+    {
+        var replay = Replay();
+        var copy = replay.WriteBreakout(Names, 2, withdrawnGames: ["0022300001"])!;
+        Assert.Null(copy.Comparison);
+        Assert.Null(copy.Expanded);
+        Assert.Null(copy.ClaimKey);
+        Assert.Contains("39 points", copy.Introduction);
+        Assert.Contains("70–61", copy.Brief);
+        Assert.DoesNotContain("17", string.Join(" ", copy.Headlines) + copy.Brief + copy.Introduction);
+        Assert.Null(replay.WriteBreakout(Names, 2, withdrawnGames: [Names.GameId]));
+        Assert.Null(Replay(omit: 1).WriteBreakout(Names, 0));
+        Assert.Null(replay.WriteBreakout(Names with { TeamId = 2 }, 0));
+        Assert.Null(replay.WriteBreakout(Names with { Player = " " }, 0));
+        Assert.Null(replay.WriteBreakout(new(Names.GameId, 2, "Lee", 2, "Boston", 1, "Portland"), 0));
+    }
+
     [Fact]
     public void ExplainEveryCandidateAcrossTwoGames()
     {

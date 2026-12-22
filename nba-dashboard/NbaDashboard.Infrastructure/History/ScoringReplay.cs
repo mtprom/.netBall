@@ -7,6 +7,23 @@ namespace NbaDashboard.Infrastructure.History;
 public sealed record ScoringReplay(HistoricalCoverageEntry Coverage, IReadOnlyList<string> GameIds,
     ScoringSelection Selection)
 {
+    // Draft only. Withdrawals narrow an existing draft, never restore eligibility to a blocked slate.
+    public ScoringCopy? WriteBreakout(GameNames names, uint seed, string? previousTemplate = null,
+        IReadOnlyCollection<string>? withdrawnGames = null)
+    {
+        if (Coverage.ContinuousVerifiedStart is null || Coverage.Scope.Field != HistoricalCoverageField.Points ||
+            Coverage.Scope.Season is not { League: HistoricalGameLeague.BaaNba, Competition: HistoricalCompetition.RegularSeason } ||
+            !GameIds.Contains(names.GameId)) return null;
+
+        var candidate = Selection.Library.SingleOrDefault(c => c.Evidence.Featured.GameId == names.GameId &&
+            c.Evidence.Featured.PlayerId == names.PlayerId);
+        var claim = candidate?.Story.Claims.OfType<VerifiedScoringBreakout>()
+            .SingleOrDefault(c => c.Coverage == Coverage && c.Featured.Date == Coverage.Scope.Interval.LastDate);
+        return claim is null ? null : ScoringCopy.Breakout(candidate!.Story.StoryId,
+            claim.Fact, claim.Context.Result, claim.ClaimKey, names,
+            seed, previousTemplate, withdrawnGames ?? []);
+    }
+
     // Offline inspection only. Claims in each group share a window and game context.
     public string Explain() => JsonSerializer.Serialize(new
     {
