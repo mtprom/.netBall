@@ -45,6 +45,14 @@ export function SlateReader() {
               <h3 className="font-serif text-xl font-bold">{brief.headline}</h3>
               <p className="text-sm tabular-nums">{brief.result}</p>
               <p className="mt-1">{brief.fact}</p>
+              <details className="mt-2 text-sm">
+                <summary className="cursor-pointer font-semibold">Score checkpoints</summary>
+                <ol className="mt-1 tabular-nums">
+                  <li>{brief.checkpoint}</li>
+                  <li>{brief.scoring}</li>
+                  <li>Final · {brief.result}</li>
+                </ol>
+              </details>
             </article>
           )}
         </div>

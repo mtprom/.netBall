@@ -14,8 +14,16 @@ const finals = ["OAK 98 · FOX 102", "PINE 107 · ELK 99", "BAY 91 · ASH 96"] a
 export const published = {
   edition: "2024-02-28", gameDate: "2024-02-27", reconstructed: false, finals,
   briefs: [
-    { headline: "Pine pulls away", result: finals[1], fact: "Pine broke a 95–95 tie with a 12–4 closing run." },
-    { headline: "Ash rallies past Bay", result: finals[2], fact: "Ash trailed by six entering the fourth quarter." },
+    {
+      headline: "Pine pulls away", result: finals[1], fact: "Pine broke a 95–95 tie with a 12–4 closing run.",
+      checkpoint: "4:00 left in the fourth · PINE 95 · ELK 95",
+      scoring: "Last four minutes · PINE 12 · ELK 4",
+    },
+    {
+      headline: "Ash rallies past Bay", result: finals[2], fact: "Ash trailed by six entering the fourth quarter.",
+      checkpoint: "After three quarters · BAY 75 · ASH 69",
+      scoring: "Fourth quarter · BAY 16 · ASH 27",
+    },
   ],
   fixtures: [
     { matchup: "FOX at PINE", tip: "2024-02-29T02:00:00Z", venue: "Summit Center" },
