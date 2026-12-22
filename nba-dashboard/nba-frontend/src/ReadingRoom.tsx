@@ -39,16 +39,61 @@ export type Issue = {
 }
 
 export function ReadingRoom({ issue }: { issue: Issue }) {
+  return <DatedRoom key={issue.date} issue={issue} />
+}
+
+function DatedRoom({ issue }: { issue: Issue }) {
   const stories = issue.articles.filter(article => article.decision === "qualified")
-  return <main key={issue.date}>
+  const keyFor = (id: string) => `netball:reading-room:${issue.date}:${id}`
+  const [saved, setSaved] = useState(() => {
+    try {
+      return stories.map(story => story.id).filter(id => localStorage.getItem(keyFor(id)) === "1")
+    } catch {
+      return []
+    }
+  })
+  const [error, setError] = useState<string | null>(null)
+  const bookmarks = stories.filter(story => saved.includes(story.id))
+
+  function toggle(id: string) {
+    try {
+      if (saved.includes(id)) {
+        localStorage.removeItem(keyFor(id))
+        setSaved(saved.filter(item => item !== id))
+      } else {
+        localStorage.setItem(keyFor(id), "1")
+        setSaved([...saved, id])
+      }
+      setError(null)
+    } catch {
+      setError(id)
+    }
+  }
+
+  function reopen(id: string) {
+    const article = document.getElementById("story-" + id)
+    if (article instanceof HTMLDetailsElement) {
+      article.open = true
+      article.querySelector("summary")?.focus()
+      article.scrollIntoView()
+    }
+  }
+
+  return <main>
     <header>
       <time dateTime={issue.date}>{issue.date}</time>
-      <h1>Reading Room</h1>
+      <h1 tabIndex={-1} id="issue">Reading Room</h1>
       {stories.length > 0
         ? <p>{stories.length} {stories.length === 1 ? "article" : "articles"} · Select a headline to read</p>
         : <p>No qualifying articles for this issue.</p>}
+      {bookmarks.length > 0 && <nav aria-label="Saved articles">
+        <strong>Saved in this issue</strong>
+        {bookmarks.map(story => <button key={story.id} onClick={() => reopen(story.id)}>
+          {story.headline}
+        </button>)}
+      </nav>}
     </header>
-    {stories.map(story => <details key={story.id} id={story.id}>
+    {stories.map(story => <details key={story.id} id={"story-" + story.id}>
       <summary>{story.headline}</summary>
       <p>{story.body}</p>
       {story.evidence?.label.trim() && story.evidence.source.trim() &&
@@ -59,6 +104,11 @@ export function ReadingRoom({ issue }: { issue: Issue }) {
           {story.evidence.scoring && <ScoringComparison {...story.evidence.scoring} />}
           <p>Source · {story.evidence.source}</p>
         </details>}
+      <button onClick={() => toggle(story.id)}>
+        {saved.includes(story.id) ? "Remove from saved" : "Save article"}
+      </button>
+      {error === story.id && <p role="alert">Couldn’t update saved articles. Check browser storage.</p>}
+      <a href="#issue">Back to {issue.date} issue</a>
     </details>)}
     {stories.length > 0 && <a href="#top">Back to top</a>}
   </main>

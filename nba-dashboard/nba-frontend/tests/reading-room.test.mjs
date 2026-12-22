@@ -15,12 +15,30 @@ test("the dated library reaches past the editor's ten and stops at the publicati
   const { issue } = await vite.ssrLoadModule("/tests/reading-room/issue.ts")
   const render = articles => renderToStaticMarkup(createElement(ReadingRoom, { issue: { ...issue, articles } }))
   const html = render(issue.articles)
+  assert.equal(html.match(/Save article/g).length, 11)
+  assert.doesNotMatch(render([issue.articles[11]]), /Save article/)
   assert.match(html, /2024-03-01/)
   assert.equal(html.match(/<details id=/g).length, 11)
   for (const story of issue.articles.slice(0, 11)) {
     assert.ok(html.includes(story.headline) && html.includes(story.body))
   }
   const [rivers, reed] = issue.articles
+  const keys = new Set(["2024-03-01:issue", "2024-03-01:marsh", "2024-03-02:vale"]
+    .map(key => "netball:reading-room:" + key))
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original)
+    else delete globalThis.localStorage
+  })
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true, value: { getItem: key => keys.has(key) ? "1" : null },
+  })
+  const restored = render([{ ...rivers, id: "issue" }, ...issue.articles.slice(1)])
+  assert.match(restored, /<details id="story-issue">/)
+  assert.equal(restored.match(/Remove from saved/g).length, 1)
+  assert.ok(restored.split("</nav>")[0].includes(rivers.headline))
+  assert.ok(!restored.includes(issue.articles[11].headline))
+  assert.match(restored, /href="#issue">Back to 2024-03-01 issue/)
   const proof = render([rivers])
   assert.match(proof, /<details><summary>How Fox scored<\/summary>/)
   assert.match(proof, /Sam Rivers · 54 points/)
