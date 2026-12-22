@@ -26,6 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="../../nba-frontend/tests/trainer-choices.json" Link="trainer-choices.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../nba-frontend/src/trainer-trials.json" Link="trainer-trials.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/History/synthetic-v1.*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

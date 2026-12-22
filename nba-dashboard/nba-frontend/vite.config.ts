@@ -4,6 +4,7 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   plugins: [react()],
+  build: { rollupOptions: { input: ["index.html", "trainer.html"] } },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

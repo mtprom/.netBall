@@ -13,6 +13,36 @@ public sealed class HistoricalOfflineBatchTests : IDisposable
     private readonly string _directory = Directory.CreateTempSubdirectory("history-batch-").FullName;
 
     [Fact]
+    public void TrainerRejectsInventoryEvenWhenAllExpectedPointsMatch()
+    {
+        var snapshot = JsonNode.Parse(File.ReadAllBytes(Fixture))!;
+        // Keep the two clean games and remove the rejected third game.
+        snapshot["games"]!.AsArray().RemoveAt(2);
+        snapshot["appearances"]!.AsArray().RemoveAt(5);
+        var request = snapshot["coverage"]![0]!;
+        request["interval"]!["lastDate"] = "2023-12-02";
+        var expected = request["expectations"]!;
+        expected["games"]!.AsArray().RemoveAt(2);
+        expected["playingAppearances"]!.AsArray().RemoveAt(5);
+        expected["playingAppearances"]!.AsArray().RemoveAt(4);
+
+        var editions = Replay();
+        Assert.Equal(2, editions.Length);
+        Assert.Single(editions[0].GameIds);
+        Assert.Equal(1, editions[0].Coverage.ExpectedGames);
+        Assert.Equal(2, editions[1].Coverage.ExpectedGames);
+        expected["sourceInventoryOnly"] = true;
+        Assert.Throws<InvalidDataException>(() => Replay());
+
+        ScoringReplay[] Replay()
+        {
+            var path = Path.Combine(_directory, "trainer.json");
+            File.WriteAllText(path, snapshot.ToJsonString());
+            return HistoricalOfflineBatch.TrainerEditions(path, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
+        }
+    }
+
+    [Fact]
     public void RerunReusesTheSameReportWithUniqueKeysAndStableEvidence()
     {
         var path = Path.Combine(_directory, "report.json");
