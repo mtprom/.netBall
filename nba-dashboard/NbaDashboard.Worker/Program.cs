@@ -64,21 +64,27 @@ using (var scope = host.Services.CreateScope())
     var seasonAvg = scope.ServiceProvider.GetRequiredService<SyncSeasonAveragesJob>();
     await seasonAvg.RunAsync();
 
-    // Schedule nightly recurring jobs
+    // Schedule nightly recurring jobs. Late West Coast games can end after 1 AM Eastern, and the Daily
+    // desk starts at 6 AM Chicago time (7 AM Eastern). Eastern time keeps both gaps the same all year.
+    var eastern = new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York") };
+
     RecurringJob.AddOrUpdate<SyncBoxScoresJob>(
         "sync-box-scores",
         job => job.RunAsync(null, CancellationToken.None),
-        "0 3 * * *");
+        "0 5 * * *",
+        eastern);
 
     RecurringJob.AddOrUpdate<SyncSeasonAveragesJob>(
         "sync-season-averages",
         job => job.SyncCurrentSeasonAsync(CancellationToken.None),
-        "0 4 * * *");
+        "30 5 * * *",
+        eastern);
 
     RecurringJob.AddOrUpdate<SyncStandingsJob>(
         "sync-standings",
         job => job.RunAsync(CancellationToken.None),
-        "0 5 * * *");
+        "0 6 * * *",
+        eastern);
 
     RecurringJob.AddOrUpdate<PreWarmScoreboardJob>(
         "prewarm-scoreboard",
