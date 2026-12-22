@@ -1,5 +1,8 @@
 import type { Issue } from "../../src/ReadingRoom"
 
+const scoring = { player: "Sam Rivers", team: "Fox", points: 54, total: 102 }
+const { player, team, points, total } = scoring
+
 // Frozen in editorial order. Only the first ten went to the editor.
 export const issue: Issue = {
   date: "2024-03-01",
@@ -8,7 +11,12 @@ export const issue: Issue = {
       id: "rivers", decision: "qualified",
       evidence: {
         label: "How Fox scored",
-        figures: ["Fox · 102 points", "Sam Rivers · 54 points", "Fox teammates · 102 − 54 = 48 points"],
+        scoring,
+        figures: [
+          `${team} · ${total} points`,
+          `${player} · ${points} points`,
+          `${team} teammates · ${total} − ${points} = ${total - points} points`,
+        ],
         source: "Fictional Fox–Oak box score, March 1, 2024",
       },
       headline: "Rivers outscores the rest of Fox",

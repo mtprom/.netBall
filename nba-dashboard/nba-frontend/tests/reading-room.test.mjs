@@ -26,9 +26,16 @@ test("the dated library reaches past the editor's ten and stops at the publicati
   assert.match(proof, /Sam Rivers · 54 points/)
   assert.match(proof, /Fox teammates · 102 − 54 = 48 points/)
   assert.match(proof, /Source · Fictional Fox–Oak box score, March 1, 2024/)
+  assert.match(proof, /Show share of team points/)
+  assert.match(proof, /Sam Rivers<.*54 points.*Fox teammates<.*48 points/)
+  assert.doesNotMatch(render([reed]), /Show share/)
+  for (const total of [0, 53]) {
+    const evidence = { ...rivers.evidence, scoring: { ...rivers.evidence.scoring, total } }
+    assert.doesNotMatch(render([{ ...rivers, evidence }]), /Show share/)
+  }
   for (const evidence of [undefined, { ...rivers.evidence, source: " " },
     { ...rivers.evidence, figures: [] }, { ...rivers.evidence, figures: [" "] }]) {
-    assert.doesNotMatch(render([{ ...rivers, evidence }]), /How Fox scored|Source ·/)
+    assert.doesNotMatch(render([{ ...rivers, evidence }]), /How Fox scored|Source ·|Show share/)
   }
   assert.equal(render([reed]).match(/<summary>/g).length, 1)
   const withheld = issue.articles[11]
