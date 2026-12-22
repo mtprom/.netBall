@@ -7,13 +7,18 @@ import { createServer } from "vite"
 import { quiet, outage } from "./slates/examples.ts"
 import { readDaily } from "../src/api/daily.ts"
 
-test("only a confirmed empty schedule supports a day off", async t => {
+async function setup(t) {
   const vite = await createServer({
     configFile: false, envFile: false, esbuild: { jsx: "automatic" },
     server: { middlewareMode: true, ws: false, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
   t.after(() => vite.close())
+  return vite
+}
+
+test("only a confirmed empty schedule supports a day off", async t => {
+  const vite = await setup(t)
   const { DailyView } = await vite.ssrLoadModule("/src/pages/DailyPage.tsx")
   function render(paper) {
     assert.throws(() => readDaily(paper, false, paper.edition))
@@ -41,4 +46,29 @@ test("only a confirmed empty schedule supports a day off", async t => {
       reason: "Missing player row", results: ["OAK 98 · FOX 102"],
     }, message: "" })))
   assert.match(limited, /Limited edition.*Missing player row.*Final scores.*OAK 98 · FOX 102/)
+})
+
+test("edition navigation follows the URL and clears unsupported issues", async t => {
+  const vite = await setup(t)
+  const { SlateReader } = await vite.ssrLoadModule("/tests/slates/SlateReader.tsx")
+  function render(search) {
+    return renderToStaticMarkup(createElement(StaticRouter, { location: "/tests/slates/" + search },
+      createElement(SlateReader)))
+  }
+  const first = render("")
+  assert.match(first, /type="date"[^>]*value="2024-03-01"/)
+  assert.match(first, /disabled="">Previous/)
+  assert.match(first, /href="\?date=2024-03-02">Next/)
+  const last = render("?date=2024-03-02")
+  assert.equal(last, render("?outage"))
+  assert.match(last, /Schedule unavailable/)
+  assert.match(last, /href="\?date=2024-03-01">Previous/)
+  assert.match(last, /disabled="">Next/)
+  assert.equal(render("?date=2024-03-01&outage"), first)
+  for (const date of ["2024-02-29", "2024-03-03", "", "invalid", "2024-03-01&date=2024-03-02"]) {
+    const html = render("?date=" + date)
+    assert.match(html, /No sample edition/)
+    assert.doesNotMatch(html, /Quiet day|Schedule unavailable|Reconstructed/)
+    assert.match(html, /href="\?date=2024-03-0[12]"/)
+  }
 })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { readDaily, type Edition } from "../api/daily"
 
@@ -49,19 +49,20 @@ type ScheduleFixture = {
   schedule: "confirmedEmpty" | "unconfirmed"
 }
 
-type DailyViewProps = { message: string } & (
+type DailyViewProps = { message: string; standalone?: boolean; navigation?: ReactNode } & (
   | { demo: boolean; paper: Edition | null }
-  | { demo: true; paper: ScheduleFixture }
+  | { demo: true; paper: ScheduleFixture | null }
 )
 
-export function DailyView({ demo, paper, message }: DailyViewProps) {
+export function DailyView({ demo, paper, message, standalone, navigation }: DailyViewProps) {
   return (
     <main className="min-h-screen bg-[#f7f2e6] px-6 py-10 text-[#20211f]">
       <article className="mx-auto max-w-3xl">
         <header className="flex items-center justify-between border-y-4 border-double border-current py-4">
-          <Link to="/" className="font-serif text-3xl font-black tracking-tight">.netBall</Link>
-          <Link to="/games" className="text-sm underline underline-offset-4">All games →</Link>
+          <Link reloadDocument={standalone} to="/" className="font-serif text-3xl font-black tracking-tight">.netBall</Link>
+          <Link reloadDocument={standalone} to="/games" className="text-sm underline underline-offset-4">All games →</Link>
         </header>
+        {navigation}
         <p className="mt-10 font-mono text-xs font-bold uppercase tracking-widest text-[#99341f]">
           {demo ? "Fictional demo" : "Morning paper"}
           {paper?.reconstructed && " · Reconstructed"}
