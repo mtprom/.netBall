@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace NbaDashboard.Api.DTOs;
 
 public class StandingsDto
@@ -17,4 +19,16 @@ public class StandingsDto
     public decimal DefRating { get; set; }
     public decimal NetRating { get; set; }
     public decimal Pace { get; set; }
+
+    /// <summary>Up to seven results, oldest first. Left out unless the stored finals match the official record.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? LastSeven { get; set; }
+
+    /// <summary>Date of the latest final in the record (yyyy-MM-dd). Left out with LastSeven.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Through { get; set; }
+
+    /// <summary>When these standings were last fetched (UTC).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? UpdatedAt { get; set; }
 }
