@@ -32,6 +32,11 @@ public sealed record FixtureCopy(PreviewFixture Fixture, DateTimeOffset Cutoff, 
             away.Id == home.Id || string.Equals(away.Name, home.Name, StringComparison.OrdinalIgnoreCase))
             return null;
 
+        // The provider's basketball day can fall on either side of UTC midnight.
+        var utcDay = DateOnly.FromDateTime(tip.UtcDateTime);
+        if (Math.Abs(game.ProviderDate.DayNumber - utcDay.DayNumber) > 1)
+            return null;
+
         var local = TimeZoneInfo.ConvertTime(tip, Chicago);
         if (local.Date != TimeZoneInfo.ConvertTime(cutoff, Chicago).Date)
             return null;

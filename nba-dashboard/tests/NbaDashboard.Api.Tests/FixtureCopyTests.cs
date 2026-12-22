@@ -24,6 +24,25 @@ public class FixtureCopyTests
             AvailableAt = Cutoff.AddTicks(1), Result = Meeting.Result with { Points = 120 } }));
     }
 
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(3)]
+    public void Suppresses_verified_fixtures_months_from_tipoff(int months)
+    {
+        var game = Game with { ProviderDate = Game.ProviderDate.AddMonths(months) };
+        Assert.Null(FixtureCopy.Draft(game, Cutoff, Meeting));
+        Assert.Null(FixtureCopy.Draft(game, Cutoff));
+    }
+
+    [Fact]
+    public void Allows_provider_day_ahead_of_Chicago_and_UTC()
+    {
+        var game = Game with { Tipoff = Cutoff.AddHours(8), ProviderDate = Game.ProviderDate.AddDays(1) };
+        var draft = FixtureCopy.Draft(game, Cutoff, Meeting with { Verified = false });
+        Assert.Equal("Lakes (12–8) face Rivers (9–11). Tipoff is December 22 at 4:00 PM CT.", draft!.Text);
+        Assert.Null(draft.Meeting);
+    }
+
     [Fact]
     public void Unsupported_evidence_leaves_no_trace_in_the_preview()
     {
