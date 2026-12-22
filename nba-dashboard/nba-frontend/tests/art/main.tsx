@@ -1,5 +1,9 @@
 import { createRoot } from "react-dom/client"
-import { Edition } from "./Edition"
+import { Edition, expiry } from "./Edition"
 import "./paper.css"
 
-createRoot(document.getElementById("root")!).render(<Edition />)
+const photo = new URLSearchParams(location.search).get("photo")
+createRoot(document.getElementById("root")!).render(<Edition
+  photo={photo === "expired" ? "file" : photo}
+  at={photo === "expired" ? expiry : undefined}
+/>)

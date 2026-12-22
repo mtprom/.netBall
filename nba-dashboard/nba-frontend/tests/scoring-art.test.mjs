@@ -4,13 +4,18 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createServer } from "vite"
 
-test("fictional paper covers all four scoring angles without images", async t => {
+async function fixtureServer(t) {
   const vite = await createServer({
     configFile: false, envFile: false, esbuild: { jsx: "automatic" },
     server: { middlewareMode: true, ws: false, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
   t.after(() => vite.close())
+  return vite
+}
+
+test("fictional paper covers all four scoring angles without images", async t => {
+  const vite = await fixtureServer(t)
   const { Edition } = await vite.ssrLoadModule("/tests/art/Edition.tsx")
   const html = renderToStaticMarkup(createElement(Edition))
   assert.doesNotMatch(html, /<(img|image|picture)\b/)
@@ -31,5 +36,19 @@ test("fictional paper covers all four scoring angles without images", async t =>
     assert.equal(renderToStaticMarkup(createElement(ScoringArt, {
       graphic: "run", evidence: { scores },
     })), "")
+  }
+})
+
+test("file attribution travels with the image until the delivery cutoff", async t => {
+  const vite = await fixtureServer(t)
+  const { Edition } = await vite.ssrLoadModule("/tests/art/Edition.tsx")
+  const render = (at) => renderToStaticMarkup(createElement(Edition, { photo: "file", at }))
+  const expiry = Date.parse("2024-03-02T00:00:00Z")
+  const html = render(expiry - 1)
+  assert.match(html, /<img .*alt="Illustration of Rivers’ red FOX jersey"/)
+  assert.match(html, /<figcaption>File photo — Rivers’ FOX jersey at practice.*© Fictional Studio/)
+  assert.doesNotMatch(html, /54<\/strong> points/)
+  for (const at of [expiry, expiry + 1, NaN]) {
+    assert.equal(render(at), renderToStaticMarkup(createElement(Edition)))
   }
 })

@@ -16,3 +16,7 @@ aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 
   aside { gap: 0; }
   aside article + article { border-top: 1px solid #c9c5ba; }
 }
+.file { margin: 0; }
+.file img { display: block; width: 100%; }
+.file figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-block: 10px; border-bottom: 1px solid #c9c5ba; font: 16px/1.4 sans-serif; }
+.file small { color: #534d43; }
