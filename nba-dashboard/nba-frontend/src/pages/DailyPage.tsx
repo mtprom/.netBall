@@ -49,12 +49,12 @@ type ScheduleFixture = {
   schedule: "confirmedEmpty" | "unconfirmed"
 }
 
-type DailyViewProps = { message: string; standalone?: boolean; navigation?: ReactNode } & (
+type DailyViewProps = { message: string; standalone?: boolean; navigation?: ReactNode; leadAction?: ReactNode } & (
   | { demo: boolean; paper: Edition | null }
   | { demo: true; paper: Edition | ScheduleFixture | null }
 )
 
-export function DailyView({ demo, paper, message, standalone, navigation }: DailyViewProps) {
+export function DailyView({ demo, paper, message, standalone, navigation, leadAction }: DailyViewProps) {
   return (
     <main className="min-h-screen bg-[#f7f2e6] px-6 py-10 text-[#20211f]">
       <article className="mx-auto max-w-3xl">
@@ -87,6 +87,7 @@ export function DailyView({ demo, paper, message, standalone, navigation }: Dail
           <h1 className="my-7 font-serif text-5xl font-bold leading-none tracking-tight sm:text-7xl">{paper.lead.headline}</h1>
           {paper.tagline && <p className="mb-7 break-words font-serif text-2xl italic">{paper.tagline}</p>}
           <p className="border-y border-current py-4 text-xl font-semibold tabular-nums">{paper.lead.result}</p>
+          {leadAction}
           <details className="mt-6">
             <summary className="cursor-pointer font-semibold">Behind the headline</summary>
             {paper.lead.points != null && paper.lead.teammates != null && (

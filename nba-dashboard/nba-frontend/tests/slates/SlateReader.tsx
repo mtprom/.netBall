@@ -1,4 +1,4 @@
-import { useId, useRef } from "react"
+import { type ReactNode, useId, useRef } from "react"
 import { useSearchParams } from "react-router-dom"
 import { DailyView } from "../../src/pages/DailyPage"
 import { EditionNavigation } from "../../src/pages/EditionNavigation"
@@ -21,16 +21,29 @@ type Story = { headline: string, result: string } & (
   | { fact: string, checkpoint: string, scoring: string }
 )
 
-function Result({ story }: { story: Story }) {
+function StoryDialog({ label, titleText, close = "Close", children }: {
+  label: string, titleText: string, close?: string, children: ReactNode
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
 
-  return <li>
+  return <>
     <button type="button" aria-haspopup="dialog" className="py-2 underline underline-offset-4"
-      onClick={() => dialog.current?.showModal()}>{story.result}</button>
+      onClick={() => dialog.current?.showModal()}>{label}</button>
     <dialog ref={dialog} aria-labelledby={title}
       className="rounded" style={{ margin: "auto", width: "min(24rem, 92vw)", padding: "1.5rem", background: "#fafaf9", color: "#20211f" }}>
-      <h3 id={title} className="text-lg font-bold">Final · {story.result}</h3>
+      <h3 id={title} className="text-lg font-bold">{titleText}</h3>
+      {children}
+      <form method="dialog" className="mt-5 text-right">
+        <button className="rounded bg-[#20211f] px-3 py-2 text-white">{close}</button>
+      </form>
+    </dialog>
+  </>
+}
+
+function Result({ story }: { story: Story }) {
+  return <li>
+    <StoryDialog label={story.result} titleText={`Final · ${story.result}`}>
       <p className="my-3 font-serif text-2xl">{story.headline}</p>
       {"points" in story
         ? <p>{story.points} by Rivers + {story.teammates} by teammates = {story.points + story.teammates} team points</p>
@@ -39,10 +52,7 @@ function Result({ story }: { story: Story }) {
           <p className="mt-3">{story.checkpoint}</p>
           <p>{story.scoring}</p>
         </>}
-      <form method="dialog" className="mt-5 text-right">
-        <button className="rounded bg-[#20211f] px-3 py-2 text-white">Close</button>
-      </form>
-    </dialog>
+    </StoryDialog>
   </li>
 }
 
@@ -60,6 +70,17 @@ export function SlateReader() {
   const correction = saved?.correction
 
   return <DailyView standalone demo paper={paper}
+    leadAction={paper?.lead && <StoryDialog key={`${date}-${original}`} label="Read"
+      titleText={paper.lead.headline} close="Back to issue">
+      <article>
+        <p className="my-3 font-semibold tabular-nums">{paper.lead.result}</p>
+        <p>Rivers scored {paper.lead.points} of Fox’s {paper.lead.points + paper.lead.teammates} points
+          in a four-point win over Oak. His teammates added {paper.lead.teammates}.</p>
+        <p className="mt-3">That gave Rivers {paper.lead.points - paper.lead.teammates} more points
+          than the rest of Fox combined.</p>
+        <footer className="mt-5 text-sm">Fictional box score · {paper.gameDate} · Game {paper.lead.gameId}</footer>
+      </article>
+    </StoryDialog>}
     navigation={<>
       <EditionNavigation date={date} editions={editions} />
       {paper?.lead && <section className="mt-6 border-y border-current py-3 text-sm">

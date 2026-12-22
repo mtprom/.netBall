@@ -56,7 +56,7 @@ test("edition navigation follows the URL and clears unsupported issues", async t
       createElement(SlateReader)))
   }
   function assertNoGames(html) {
-    assert.doesNotMatch(html, /<dialog|Final scores|OAK 98|PINE 107|BAY 91|Today’s games|Harbor Arena|Summit Center/)
+    assert.doesNotMatch(html, />Read<|<dialog|Final scores|OAK 98|PINE 107|BAY 91|Today’s games|Harbor Arena|Summit Center/)
     assert.doesNotMatch(html, /In brief|Pine pulls away|Ash rallies|closing run|trailed by six|Score checkpoints|PINE 95|BAY 75/)
   }
   const first = render("")
@@ -105,6 +105,11 @@ test("edition navigation follows the URL and clears unsupported issues", async t
     assert.deepEqual(results.map(m => m[1]),
       ["OAK 98 · FOX 102", "PINE 107 · ELK 99", "BAY 91 · ASH 96"])
     const points = html === saved ? 53 : 54
+    const article = html.match(/aria-haspopup="dialog"[^>]*>Read<\/button>\s*<dialog[^>]*>(.*?)<\/dialog>/)
+    assert.ok(article, "Read opens the lead article")
+    assert.match(article[1], new RegExp(`Rivers scores ${points}.*OAK 98 · FOX 102.*Rivers scored ${points}.*teammates added ${102 - points}.*${2 * points - 102} more points`))
+    assert.match(article[1], /Fictional.*2024-02-27.*sample-0227/)
+    assert.match(article[1], /method="dialog".*>Back to issue<\/button>/)
     const evidence = [
       new RegExp(`Rivers scores ${points}.*${points} by Rivers.*${102 - points} by teammates`),
       /Pine pulls away.*PINE 95 · ELK 95.*PINE 12 · ELK 4/,
