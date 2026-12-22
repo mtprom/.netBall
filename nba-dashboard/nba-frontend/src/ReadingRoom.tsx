@@ -1,4 +1,5 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 type Scoring = { player: string, team: string, points: number, total: number }
 
@@ -38,6 +39,8 @@ export type Issue = {
   }[]
 }
 
+const count = (n: number) => `${n} ${n === 1 ? "article" : "articles"}`
+
 export function ReadingRoom({ issue }: { issue: Issue }) {
   return <DatedRoom key={issue.date} issue={issue} />
 }
@@ -45,14 +48,21 @@ export function ReadingRoom({ issue }: { issue: Issue }) {
 function DatedRoom({ issue }: { issue: Issue }) {
   const stories = issue.articles.filter(article => article.decision === "qualified")
   const keyFor = (id: string) => `netball:reading-room:${issue.date}:${id}`
-  const [saved, setSaved] = useState(() => {
+  function stored() {
     try {
       return stories.map(story => story.id).filter(id => localStorage.getItem(keyFor(id)) === "1")
     } catch {
-      return []
+      return null
     }
-  })
+  }
+  const [saved, setSaved] = useState(() => stored() ?? [])
   const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [cleared, setCleared] = useState<string[]>([])
+  const [notice, setNotice] = useState("")
+  const [listError, setListError] = useState(false)
+  const clearButton = useRef<HTMLButtonElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
   const bookmarks = stories.filter(story => saved.includes(story.id))
 
   function toggle(id: string) {
@@ -65,9 +75,58 @@ function DatedRoom({ issue }: { issue: Issue }) {
         setSaved([...saved, id])
       }
       setError(null)
+      setListError(false)
+      setConfirming(false)
+      // A newer choice about this article outranks undoing the clear.
+      const undoable = cleared.filter(item => item !== id)
+      setCleared(undoable)
+      if (undoable.length === 0) setNotice("")
     } catch {
       setError(id)
     }
+  }
+
+  // Storage can fail partway, so show what it holds instead of what was asked for.
+  function change(ids: string[], write: (key: string) => void) {
+    let failed = false
+    try {
+      ids.forEach(id => write(keyFor(id)))
+    } catch {
+      failed = true
+    }
+    const now = stored() ?? saved
+    setSaved(now)
+    setListError(failed)
+    return now
+  }
+
+  function askToClear(open: boolean) {
+    flushSync(() => setConfirming(open))
+    if (!open) clearButton.current?.focus()
+  }
+
+  function clearSaved() {
+    flushSync(() => {
+      const ids = bookmarks.map(story => story.id)
+      const now = change(ids, key => localStorage.removeItem(key))
+      const gone = ids.filter(id => !now.includes(id))
+      setConfirming(false)
+      if (gone.length === 0) return
+      setCleared(gone)
+      setNotice(`Cleared ${count(gone.length)} from this issue.`)
+    })
+    const next = undoButton.current ?? clearButton.current
+    next?.focus()
+  }
+
+  function undoClear() {
+    flushSync(() => {
+      const now = change(cleared, key => localStorage.setItem(key, "1"))
+      const back = cleared.filter(id => now.includes(id))
+      setCleared(cleared.filter(id => !now.includes(id)))
+      if (back.length > 0) setNotice(`Restored ${count(back.length)}.`)
+    })
+    clearButton.current?.focus()
   }
 
   function reopen(id: string) {
@@ -84,7 +143,7 @@ function DatedRoom({ issue }: { issue: Issue }) {
       <time dateTime={issue.date}>{issue.date}</time>
       <h1 tabIndex={-1} id="issue">Reading Room</h1>
       {stories.length > 0
-        ? <p>{stories.length} {stories.length === 1 ? "article" : "articles"} · Select a headline to read</p>
+        ? <p>{count(stories.length)} · Select a headline to read</p>
         : <p>No qualifying articles for this issue.</p>}
       {bookmarks.length > 0 && <nav aria-label="Saved articles">
         <strong>Saved in this issue</strong>
@@ -92,6 +151,18 @@ function DatedRoom({ issue }: { issue: Issue }) {
           {story.headline}
         </button>)}
       </nav>}
+      {bookmarks.length > 0 && !confirming &&
+        <button ref={clearButton} onClick={() => askToClear(true)}>Clear saved list</button>}
+      {bookmarks.length > 0 && confirming &&
+        <div role="group" aria-labelledby="clear-question"
+          onKeyDown={event => { if (event.key === "Escape") askToClear(false) }}>
+          <p id="clear-question">Clear {count(bookmarks.length)} saved in this issue?</p>
+          <button autoFocus aria-describedby="clear-question" onClick={() => askToClear(false)}>Keep them</button>
+          <button onClick={clearSaved}>Clear</button>
+        </div>}
+      <p role="status">{notice}</p>
+      {cleared.length > 0 && <button ref={undoButton} onClick={undoClear}>Undo</button>}
+      {listError && <p role="alert">Couldn’t update the whole saved list. Check browser storage.</p>}
     </header>
     {stories.map(story => <details key={story.id} id={"story-" + story.id}>
       <summary>{story.headline}</summary>
