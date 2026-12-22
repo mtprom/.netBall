@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reading Room · Fictional edition</title>
+    <style>
+      body { margin: 2rem auto; max-width: 40rem; padding: 0 1rem; background: #faf7ef; color: #172f32; font: 1.125rem/1.55 Georgia, serif }
+      header { border-block: 4px double; padding: 1rem 0 }
+      small, header, a { font: bold .9rem/1.6 system-ui; color: #145b55 }
+      h1 { margin: .25rem 0; font: bold clamp(2rem, 8vw, 4rem)/1 Georgia, serif; color: #172f32 }
+      header p { margin: 0 }
+      button { cursor: pointer; min-height: 44px; background: #145b55; color: white; font: bold .9rem system-ui; border: 0; padding: .5rem 1rem; margin-right: 1rem }
+      details nav { margin-bottom: 1rem; font: .9rem/1.6 system-ui }
+      nav { margin-top: 1rem; border-top: 1px solid #bdbbb1; padding-top: .75rem; color: #172f32 }
+      nav button { display: block; color: #145b55; background: transparent; text-align: left; padding-inline: 0; text-decoration: underline }
+      header > button, header [role="group"] { margin-top: .75rem }
+      header [role="group"] p { margin-bottom: .5rem; color: #172f32 }
+      fieldset { display: flex; flex-wrap: wrap; column-gap: 1.25rem; border: 0; margin: .75rem 0 0; padding: 0; color: #172f32 }
+      legend { padding: 0 }
+      details { border-bottom: 1px solid #bdbbb1 }
+      summary { cursor: pointer; font-weight: bold; padding: 1rem 0 }
+      summary:hover, details[open] > summary { color: #9b371c }
+      details p { margin: 0 0 1.5rem }
+      details details { border: 0; border-left: 3px solid #145b55; padding-left: 1rem; margin-bottom: 1rem }
+      details details summary { padding: .6rem 0; color: #145b55 }
+      ul { margin: 0 0 .75rem; padding-left: 1.25rem }
+      details details p { font: .85em/1.5 system-ui }
+      section { background: #efece0; padding: .8rem; margin-bottom: 1rem; font: .85em/1.5 system-ui }
+      label { display: flex; align-items: center; gap: .5rem; cursor: pointer; min-height: 44px }
+      input { accent-color: #145b55; width: 1.2rem; height: 1.2rem; margin: 0 }
+      section div div { display: grid; grid-template-columns: 1fr auto; gap: .35rem; margin: .6rem 0 }
+      section i { grid-column: 1 / -1; height: .5rem; background: #145b55 }
+      section div + div i { background: #9b371c }
+      a { display: inline-block; padding: 1rem 0 }
+    </style>
+  </head>
+  <body id="top">
+    <small>.netBall Daily · Fictional edition</small>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>
