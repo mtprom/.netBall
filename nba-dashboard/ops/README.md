@@ -29,7 +29,23 @@ Replace `2024-03-01` with any `YYYY-MM-DD` that has a preceding day. Inspect `dr
 
 For a browser preview, run `mkdir -p nba-frontend/public` and then `ops/demo > nba-frontend/public/desk-demo.json`, then `cd nba-frontend && npm run dev`. Open /daily?demo on the printed origin. The preview is explicitly labeled fictional. Remove the generated sample before building a public image. The normal /daily page accepts only today's Chicago edition. Existing routes stay in place.
 
-The example chooses Sam Rivers scoring 54 against 48 for the rest of his team, ahead of a 51-point scorer and a one-point win. The three rules are provisional. They require a 30+ scorer outscoring his teammates, 50+ points, or a one-point game. Each game and angle can appear once. No photo, career, streak, league record or contextual history claims. A quiet slate or unknown schedule leaves the page empty. Add an exact-date archive only after validating its sources.
+The example chooses Sam Rivers scoring 54 against 48 for the rest of his team, ahead of a 51-point scorer and a one-point win. The three rules are provisional. They require a 30+ scorer outscoring his teammates, 50+ points, or a one-point game. Each game and angle can appear once. The demo has no season history, so it shows none of the season stories below. No photo, career or league record claims. A quiet slate or unknown schedule leaves the page empty. Add an exact-date archive only after validating its sources.
+
+## Season highs, slumps and streaks
+
+Each morning the desk also ranks four season stories: a new season high of 20 or more, a 50-point night, a slump in a game of 20 minutes or more, and a run of at least three straight big scoring games. The strongest leads if it scores 75. Others from 50 up run as briefs beside it. The rules above fill what is left, up to three stories.
+
+**Proposed rule, awaiting the owner's confirmation.** A player gets a season story only when every stored game this season matches the NBA's season player log (`leaguegamelog`): the same games, team and points. Stored box scores cannot prove this themselves, because the stored team score is a sum of the same player rows, a missed scoreless game can fake a slump, and later scoring corrections are never saved. A mismatch withholds that player and nobody else. Both sources are the NBA, so a mistake it makes in both goes unnoticed. This is not the independent roster ADR-014 asks for, and it covers one season only.
+
+The log is requested until it covers last night in full, then kept as `season-DATE.json` in the private desk folder. If the request fails, the paper still runs on the three single-game rules. A choice made from those stays in place if season stories arrive later. The endpoint has been tested with made-up responses only. Check a live response before relying on it.
+
+To rebuild a past edition from a stored season, without writing to the database or publishing:
+
+```bash
+dc run --rm --no-deps worker desk replay 2024-01-15 > 2024-01-15.json
+```
+
+The result is marked `reconstructed`, and the page labels it. The public file now carries the other picks as `briefs`. Files published earlier still open.
 
 ## Bring the server back
 

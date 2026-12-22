@@ -7,7 +7,7 @@ type Lead = {
 }
 
 export type Edition = { edition: string; reconstructed?: boolean; gameDate: string; tagline?: string | null } & (
-  | { lead: Lead; reason?: never; results?: never }
+  | { lead: Lead; briefs?: Lead[]; reason?: never; results?: never }
   | { lead: null; reason: string; results: string[] }
 )
 
@@ -133,13 +133,18 @@ export function readDaily(data: unknown, demo: boolean, today: string): Edition 
     return reconstruction(data)
   }
   // Legacy EditionStore public files have no status. Only the demo supplies a draft.
-  const { edition, gameDate, lead, tagline } = data
+  const { edition, gameDate, lead, tagline, briefs = [], reconstructed = false } = data
   check(demo ? data.synthetic === true && data.status === "published"
     : edition === today && !data.synthetic && !("draft" in data) && !("status" in data))
   check(date(edition) && date(gameDate) && (tagline == null || typeof tagline === "string"))
-  record(lead)
-  const { headline, result, gameId, points, teammates } = lead
+  check(Array.isArray(briefs) && typeof reconstructed === "boolean")
+  return { edition, gameDate, reconstructed, tagline, lead: printed(lead), briefs: briefs.map(printed) }
+}
+
+function printed(story: unknown): Lead {
+  record(story)
+  const { headline, result, gameId, points, teammates } = story
   check(text(headline) && text(result) && text(gameId) && (points === null || count(points))
     && (teammates === null || count(teammates)))
-  return { edition, gameDate, tagline, lead: { headline, result, gameId, points, teammates } }
+  return { headline, result, gameId, points, teammates }
 }

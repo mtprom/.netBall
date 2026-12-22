@@ -1,3 +1,4 @@
+using System.Globalization;
 using NbaDashboard.Core.Entities;
 
 namespace NbaDashboard.Core.Editorial;
@@ -18,7 +19,8 @@ public static class MorningPaper
         !string.IsNullOrWhiteSpace(g.VisitorTeam.Abbreviation) &&
         score == new FinalScore(g.Id, g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore);
 
-    public static Shortlist Select(DateOnly edition, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games)
+    public static Shortlist Select(DateOnly edition, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games,
+        ScoringSelection? season = null)
     {
         Shortlist Wait(string reason) => new(edition, reason, []);
         if (slate.Count == 0) return Wait("No confirmed slate. Check schedule or day off.");
@@ -70,6 +72,53 @@ public static class MorningPaper
                      .ThenBy(c => c.GameId, StringComparer.Ordinal).ThenBy(c => c.PlayerId))
             if (!picks.Any(p => p.GameId == story.GameId || p.Angle == story.Angle))
                 picks.Add(story);
+        if (season != null) picks = AddSeason(picks, season, games);
         return picks.Count == 0 ? Wait("Complete slate, no qualifying story.") : new(edition, null, picks.Take(3).ToArray());
     }
+
+    // A ranked story strong enough to lead goes first. Ranked briefs follow the lead, and
+    // the single-game rules above fill whatever is left. A weak ranked story never leads.
+    private static List<Story> AddSeason(List<Story> picks, ScoringSelection season, IReadOnlyList<Game> games)
+    {
+        var briefs = season.Briefs.Select(s => Describe(s, games)).OfType<Story>().ToArray();
+        var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault();
+        if (lead is null) return picks;
+        var merged = new List<Story> { lead };
+        foreach (var story in briefs)
+            if (!merged.Any(m => m.GameId == story.GameId && m.PlayerId == story.PlayerId))
+                merged.Add(story);
+        foreach (var story in picks)
+            if (!merged.Any(m => m.GameId == story.GameId))
+                merged.Add(story);
+        return merged;
+    }
+
+    private static Story? Describe(RankedScoringStory ranked, IReadOnlyList<Game> games)
+    {
+        if (ranked.Evidence is not SeasonClaim claim) return null;
+        var game = games.Single(g => g.Id == claim.Featured.GameId);
+        var player = game.PlayerGameStats.Single(p => p.PlayerId == claim.Featured.PlayerId).Player;
+        var name = $"{player.FirstName} {player.LastName}".Trim();
+        if (name.Length == 0) return null;
+        var points = claim.Featured.Points!.Value;
+        var window = claim.Window;
+        // A run is found on its last three games but may be longer. Print its real length.
+        var floor = claim.Run?.Recent.Min(r => r.Points);
+        var (angle, headline) = claim.Angle switch
+        {
+            SeasonAngle.High => ("season-high", $"{name} scored {points}, topping a personal season high of {window.PriorHigh}"),
+            SeasonAngle.Volume => ("scoring", $"{name} scored {points}"),
+            SeasonAngle.Slump => ("slump", string.Create(CultureInfo.InvariantCulture,
+                $"{name} scored {points} after averaging {window.PregameAverage:0.0} over {window.Baseline.Count} games")),
+            SeasonAngle.Streak => ("streak",
+                $"{name} scored at least {floor} in {window.Baseline.Append(window.Featured).Reverse().TakeWhile(r => r.Points >= floor).Count()} straight games played"),
+            _ => throw new ArgumentOutOfRangeException(nameof(ranked))
+        };
+        var result = $"{game.VisitorTeam.Abbreviation} {Total(game, game.VisitorTeamId)} · {game.HomeTeam.Abbreviation} {Total(game, game.HomeTeamId)}";
+        return new(game.Id, angle, headline, result, (int)ranked.Score.Total, claim.Featured.PlayerId, points,
+            Total(game, claim.Featured.TeamId) - points);
+    }
+
+    private static int Total(Game game, int team) =>
+        game.PlayerGameStats.Where(p => p.TeamId == team).Sum(p => p.Points);
 }

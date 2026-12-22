@@ -152,7 +152,7 @@ public class DeskTests : IDisposable
     }
 
     [Fact]
-    public void OverrideSurvivesRestartAndPublicFileContainsOnlyLead()
+    public void OverrideSurvivesRestartAndTheOtherPicksRunAsBriefs()
     {
         var store = new EditionStore(dir.FullName);
         var draft = store.Tick(Morning, Sample());
@@ -166,7 +166,12 @@ public class DeskTests : IDisposable
         Assert.Equal("scoring", edition.Lead!.Angle);
         var path = Path.Combine(dir.FullName, "public", "2026-12-12.json");
         var content = File.ReadAllText(path);
-        Assert.DoesNotContain("Rivers", content);
+        var page = JsonDocument.Parse(content).RootElement;
+        Assert.Equal("scoring", page.GetProperty("lead").GetProperty("angle").GetString());
+        Assert.Equal(new[] { "share", "finish" },
+            page.GetProperty("briefs").EnumerateArray().Select(b => b.GetProperty("angle").GetString()));
+        Assert.False(page.GetProperty("reconstructed").GetBoolean());
+        Assert.False(page.TryGetProperty("decision", out _));
         fresh.Tick(Morning.AddHours(1), new(Date, "late", []));
         Assert.Equal(content, File.ReadAllText(path));
     }

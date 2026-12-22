@@ -21,6 +21,21 @@ public class EditionStore(string root)
     private string Draft(DateOnly date) => Path.Combine(root, $"{date:yyyy-MM-dd}.json");
     private string Published(DateOnly date) => Path.Combine(root, "public", $"{date:yyyy-MM-dd}.json");
 
+    // Everything a reader may see. The other listed stories run as briefs, in their order.
+    public static object Public(Edition edition, Story lead, bool reconstructed = false) => new
+    {
+        edition = edition.List.Edition, gameDate = edition.List.Edition.AddDays(-1), edition.Version,
+        reconstructed, lead, briefs = edition.List.Stories.Where(s => s != lead), edition.Tagline
+    };
+
+    public static string VersionOf(Shortlist list) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(list, Json)))[..16];
+
+    // Season stories can arrive after an editor has chosen from the plain list. That is not new
+    // evidence against the choice, so keep the list the editor saw instead of holding the paper.
+    public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, Shortlist plain) =>
+        draft is { Decision: not "auto" } && VersionOf(plain) == draft.Version ? plain : ranked;
+
     private FileStream Lock()
     {
         Directory.CreateDirectory(root);
@@ -82,7 +97,7 @@ public class EditionStore(string root)
         if (date != list.Edition) throw new InvalidOperationException("Wrong edition date.");
         var old = Read(date);
         if (old?.Status == "published") return old;
-        var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(list, Json)))[..16];
+        var version = VersionOf(list);
         // A changed shortlist can never silently redirect an editor's selection.
         var decision = old == null || old.Version == version || old.Decision == "auto"
             ? old?.Decision ?? "auto" : "hold";
@@ -93,7 +108,7 @@ public class EditionStore(string root)
         if (local.Hour is >= 7 and < 9 && next.Lead is { } lead && list.Blocker == null)
         {
             Directory.CreateDirectory(Path.Combine(root, "public"));
-            Save(Published(date), new { edition = date, gameDate = date.AddDays(-1), version, lead, next.Tagline }, false);
+            Save(Published(date), Public(next, lead), false);
             return next with { Status = "published" };
         }
         return next;
