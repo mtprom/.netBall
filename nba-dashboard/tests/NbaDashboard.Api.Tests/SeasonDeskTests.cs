@@ -65,6 +65,11 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Contains("Player 1 scored 60, topping a personal season high of 39", headlines);
         Assert.Contains("Player 4 scored 2 after averaging 30.0 over 8 games", headlines);
         Assert.Contains("Player 3 scored at least 39 in 3 straight games played", headlines);
+        // The chart shows the same games the claim was proven on.
+        Assert.Equal(new[] { 17, 0, 4, 5, 4, 6, 6, 39, 60 },
+            stories[0].GetProperty("scores").EnumerateArray().Select(s => s.GetInt32()));
+        Assert.Equal("Player 1", stories[0].GetProperty("player").GetString());
+        Assert.Equal(1, stories[0].GetProperty("teamId").GetInt32());
         Assert.All(stories, s => Assert.Matches(@"^T\d \d+ · T\d \d+$", s.GetProperty("result").GetString()));
     }
 

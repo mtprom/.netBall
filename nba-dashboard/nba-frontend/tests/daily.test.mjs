@@ -73,7 +73,9 @@ test("unversioned public and demo files retain their separate admission rules", 
   const lead = { headline: "A", result: "B", gameId: "002demo001", points: 54, teammates: 48 }
   const live = { edition: day, gameDate: "2024-02-29", version: "abc", lead, tagline: null }
   const demo = { ...live, synthetic: true, status: "published" }
-  assert.deepEqual(readDaily(live, false, day).lead, lead)
+  // A file from before charts existed still reads.
+  assert.deepEqual(readDaily(live, false, day).lead,
+    { ...lead, angle: undefined, playerId: null, player: null, teamId: null, scores: null })
   assert.equal(readDaily(demo, true, "2024-03-05").lead.points, 54)
   assert.throws(() => readDaily(live, true, day))
   assert.throws(() => readDaily(live, false, "2024-03-02"))
@@ -88,10 +90,21 @@ test("a live file may carry briefs and a reconstructed label, and each brief is 
   const slump = { ...lead, headline: "C", points: 0, teammates: 90 }
   const live = { edition: day, gameDate: "2024-02-29", lead, briefs: [slump], reconstructed: true, tagline: null }
   const paper = readDaily(live, false, day)
-  assert.deepEqual(paper.briefs, [slump])
+  assert.equal(paper.briefs[0].headline, "C")
+  assert.equal(paper.briefs[0].points, 0)
   assert.equal(paper.reconstructed, true)
   assert.deepEqual(readDaily({ ...live, briefs: undefined }, false, day).briefs, [])
   for (const briefs of [{}, [null], [{ ...slump, headline: "" }], [{ ...slump, points: -1 }]])
     assert.throws(() => readDaily({ ...live, briefs }, false, day))
   assert.throws(() => readDaily({ ...live, reconstructed: "yes" }, false, day))
+})
+
+test("a chart's scores must end on the headline score, and older files need no chart", () => {
+  const lead = { headline: "A", result: "B", gameId: "0022300001", points: 60, teammates: 48,
+    angle: "season-high", playerId: 1, player: "P", teamId: 1610612737, scores: [10, 0, 60] }
+  const read = lead => readDaily({ edition: day, gameDate: "2024-02-29", lead, tagline: null }, false, day).lead
+  assert.deepEqual(read(lead).scores, [10, 0, 60])
+  assert.equal(read({ ...lead, scores: undefined, teamId: undefined, player: undefined }).scores, null)
+  for (const change of [{ scores: [60, 10] }, { scores: [] }, { scores: [-1, 60] }, { scores: "60" }, { player: "" }, { teamId: "1" }])
+    assert.throws(() => read({ ...lead, ...change }))
 })

@@ -4,8 +4,10 @@ using NbaDashboard.Core.Entities;
 namespace NbaDashboard.Core.Editorial;
 
 public record FinalScore(string Id, int HomeId, int Home, int AwayId, int Away);
+// Scores are every appearance this season, oldest first and ending with this game.
 public record Story(string GameId, string Angle, string Headline, string Result, int Priority,
-    int? PlayerId = null, int? Points = null, int? Teammates = null);
+    int? PlayerId = null, int? Points = null, int? Teammates = null,
+    int? TeamId = null, string? Player = null, int[]? Scores = null);
 public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories);
 
 public static class MorningPaper
@@ -55,15 +57,15 @@ public static class MorningPaper
                 var others = (p.TeamId == score.HomeId ? score.Home : score.Away) - p.Points;
                 if (p.Points > others)
                     candidates.Add(new(g.Id, "share", $"{name} outscored his teammates {p.Points}–{others}",
-                        result, 200 + p.Points - others, p.PlayerId, p.Points, others));
+                        result, 200 + p.Points - others, p.PlayerId, p.Points, others, p.TeamId, name));
                 else if (p.Points >= 50)
                     candidates.Add(new(g.Id, "scoring", $"{name} scored {p.Points}", result,
-                        100 + p.Points, p.PlayerId, p.Points, others));
+                        100 + p.Points, p.PlayerId, p.Points, others, p.TeamId, name));
             }
             if (Math.Abs(score.Home - score.Away) == 1)
             {
                 var winner = score.Home > score.Away ? g.HomeTeam : g.VisitorTeam;
-                candidates.Add(new(g.Id, "finish", $"{winner.Abbreviation} won by a single point", result, 100));
+                candidates.Add(new(g.Id, "finish", $"{winner.Abbreviation} won by a single point", result, 100, TeamId: score.Home > score.Away ? score.HomeId : score.AwayId));
             }
         }
 
@@ -121,7 +123,8 @@ public static class MorningPaper
         };
         var result = $"{game.VisitorTeam.Abbreviation} {Total(game, game.VisitorTeamId)} · {game.HomeTeam.Abbreviation} {Total(game, game.HomeTeamId)}";
         return new(game.Id, angle, headline, result, (int)ranked.Score.Total, claim.Featured.PlayerId, points,
-            Total(game, claim.Featured.TeamId) - points);
+            Total(game, claim.Featured.TeamId) - points, claim.Featured.TeamId, name,
+            claim.Angle == SeasonAngle.Volume ? null : window.Baseline.Append(window.Featured).Select(r => r.Points!.Value).ToArray());
     }
 
     private static int Total(Game game, int team) =>

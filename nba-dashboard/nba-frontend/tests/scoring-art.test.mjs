@@ -24,7 +24,7 @@ test("fictional paper covers all four scoring angles without images", async t =>
   assert.match(html, /Sam Rivers · FOX · 2024-02-29/)
   assert.match(html, /Previous 5 games · 13.0 average · High of 18/)
   assert.match(html, /Previous 5 games · 10.0 average.*Last three · 20 \/ 25 \/ 24 pts/)
-  assert.match(html, /Previous 5 games · 24.0 average.*Final game · 0 pts/)
+  assert.match(html, /Previous 5 games · 24.0 average.*This game · 0 pts/)
   assert.match(html, /FOX at ELM/)
 
   const { ScoringArt } = await vite.ssrLoadModule("/src/components/ScoringArt.tsx")

@@ -45,7 +45,7 @@ To rebuild a past edition from a stored season, without writing to the database 
 dc run --rm --no-deps worker desk replay 2024-01-15 > 2024-01-15.json
 ```
 
-The result is marked `reconstructed`, and the page labels it. The public file now carries the other picks as `briefs`. Files published earlier still open.
+The result is marked `reconstructed`, and the page labels it. The public file now carries the other picks as `briefs`. Season highs, slumps and streaks also carry `scores`, the player's proven games oldest first, which the page draws as a chart under the lead. Files published earlier still open.
 
 ## Bring the server back
 
