@@ -57,7 +57,13 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   }
   const first = render("")
   assert.match(first, /type="date"[^>]*value="2024-03-01"/)
-  assert.match(first, /disabled="">Previous/)
+  assert.match(first, /Fictional demo · Reconstructed/)
+  assert.match(first, /href="\?date=2024-02-28">Previous/)
+  const saved = render("?date=2024-02-28")
+  assert.match(saved, /disabled="">Previous/)
+  assert.match(saved, /href="\?date=2024-03-01">Next/)
+  assert.match(saved, /Fictional demo · Published.*Rivers scores 54.*OAK 98 · FOX 102/)
+  assert.doesNotMatch(saved, /Reconstructed|Fox wins by four/)
   assert.match(first, /href="\?date=2024-03-02">Next/)
   const last = render("?date=2024-03-02")
   assert.equal(last, render("?outage"))
@@ -68,7 +74,9 @@ test("edition navigation follows the URL and clears unsupported issues", async t
   for (const date of ["2024-02-29", "2024-03-03", "", "invalid", "2024-03-01&date=2024-03-02"]) {
     const html = render("?date=" + date)
     assert.match(html, /No sample edition/)
-    assert.doesNotMatch(html, /Quiet day|Schedule unavailable|Reconstructed/)
-    assert.match(html, /href="\?date=2024-03-0[12]"/)
+    assert.doesNotMatch(html, /Quiet day|Schedule unavailable|Reconstructed|Published|Rivers|Fox wins/)
+    const neighbor = date === "2024-02-29" ? quiet.edition
+      : date === "2024-03-03" || date === "invalid" ? outage.edition : "2024-02-28"
+    assert.ok(html.includes('href="?date=' + neighbor + '"'))
   }
 })

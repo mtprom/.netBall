@@ -51,7 +51,7 @@ type ScheduleFixture = {
 
 type DailyViewProps = { message: string; standalone?: boolean; navigation?: ReactNode } & (
   | { demo: boolean; paper: Edition | null }
-  | { demo: true; paper: ScheduleFixture | null }
+  | { demo: true; paper: Edition | ScheduleFixture | null }
 )
 
 export function DailyView({ demo, paper, message, standalone, navigation }: DailyViewProps) {
@@ -65,6 +65,7 @@ export function DailyView({ demo, paper, message, standalone, navigation }: Dail
         {navigation}
         <p className="mt-10 font-mono text-xs font-bold uppercase tracking-widest text-[#99341f]">
           {demo ? "Fictional demo" : "Morning paper"}
+          {standalone && demo && paper?.reconstructed === false && " · Published"}
           {paper?.reconstructed && " · Reconstructed"}
           {paper && <span className="inline-block"> / {paper.edition}</span>}
         </p>
