@@ -33,7 +33,7 @@ The example chooses Sam Rivers scoring 54 against 48 for the rest of his team, a
 
 ## Season highs, slumps and streaks
 
-Each morning the desk also ranks four season stories: a new season high of 20 or more, a 50-point night, a slump in a game of 20 minutes or more, and a run of at least three straight big scoring games. The strongest leads if it scores 75. Others from 50 up run as briefs beside it. The rules above fill what is left, up to three stories.
+Each morning the desk also ranks four season stories: a new season high of 20 or more, a 50-point night, a slump in a game of 20 minutes or more, and a run of at least three straight big scoring games. The strongest leads if it scores 75. Others from 50 up run as briefs beside it. When nothing scores 75 and no single-game rule applies, the best story from 50 up leads. That cutoff is `QuietLead` in [MorningPaper.cs](../NbaDashboard.Core/Editorial/MorningPaper.cs), a provisional default. The rules above fill what is left, up to three stories.
 
 **Proposed rule, awaiting the owner's confirmation.** A player gets a season story only when every stored game this season matches the NBA's season player log (`leaguegamelog`): the same games, team and points. Stored box scores cannot prove this themselves, because the stored team score is a sum of the same player rows, a missed scoreless game can fake a slump, and later scoring corrections are never saved. A mismatch withholds that player and nobody else. Both sources are the NBA, so a mistake it makes in both goes unnoticed. This is not the independent roster ADR-014 asks for, and it covers one season only.
 

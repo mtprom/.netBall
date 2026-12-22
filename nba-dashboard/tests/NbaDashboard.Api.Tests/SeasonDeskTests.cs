@@ -148,7 +148,7 @@ public class SeasonDeskTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AStoryBelowTheLeadScoreRunsOnlyAsABrief()
+    public async Task AStoryBelowTheLeadScoreLeadsOnlyWhenNothingElseCan()
     {
         var slate = await SeasonDesk.Slate(db, Night);
         var scores = slate.Select(g => new FinalScore(g.Id, g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore)).ToArray();
@@ -167,7 +167,7 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Equal(new[] { "Player 1 scored 60", "Player 3 scored 39, topping a personal season high of 29" },
             paper.Stories.Take(2).Select(s => s.Headline));
 
-        // On its own it does not make a paper.
+        // With the single-game stories gone, it is the best true story of the night.
         void Move(int from, int to, int points)
         {
             var rows = slate.SelectMany(g => g.PlayerGameStats).ToArray();
@@ -176,7 +176,12 @@ public class SeasonDeskTests : IAsyncLifetime
         }
         Move(1, 102, 40);
         Move(2, 202, 25);
-        Assert.Equal("Complete slate, no qualifying story.", MorningPaper.Select(edition, scores, slate, brief).Blocker);
+        Assert.Equal("Complete slate, no qualifying story.", MorningPaper.Select(edition, scores, slate).Blocker);
+        Assert.Equal("Complete slate, no qualifying story.",
+            MorningPaper.Select(edition, scores, slate, ScoringSelection.Select([])).Blocker);
+        var quiet = MorningPaper.Select(edition, scores, slate, brief);
+        Assert.Null(quiet.Blocker);
+        Assert.Equal("Player 3 scored 39, topping a personal season high of 29", Assert.Single(quiet.Stories).Headline);
     }
 
     private sealed class ListClient(HttpClient http, IEnumerable<PlayerLine> log)

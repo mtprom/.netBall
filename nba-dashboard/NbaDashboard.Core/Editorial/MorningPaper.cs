@@ -76,12 +76,17 @@ public static class MorningPaper
         return picks.Count == 0 ? Wait("Complete slate, no qualifying story.") : new(edition, null, picks.Take(3).ToArray());
     }
 
-    // A ranked story strong enough to lead goes first. Ranked briefs follow the lead, and
-    // the single-game rules above fill whatever is left. A weak ranked story never leads.
+    // On a morning with no other lead, the best ranked story leads from this score. Set it to
+    // ScoringSelection.LeadThreshold (75) to leave those mornings without a paper.
+    private const decimal QuietLead = 50m;
+
+    // A ranked story strong enough to lead goes first, then the single-game rules' first pick,
+    // then the best quieter story. Ranked briefs follow, and single-game picks fill what is left.
     private static List<Story> AddSeason(List<Story> picks, ScoringSelection season, IReadOnlyList<Game> games)
     {
         var briefs = season.Briefs.Select(s => Describe(s, games)).OfType<Story>().ToArray();
-        var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault();
+        var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault()
+            ?? (season.Briefs.FirstOrDefault() is { } best && best.Score.Total >= QuietLead ? Describe(best, games) : null);
         if (lead is null) return picks;
         var merged = new List<Story> { lead };
         foreach (var story in briefs)
