@@ -35,6 +35,8 @@ export type Story = {
   playerName: string | null
   figure: { value: string; label: string; line?: string } | null
   split: { label: string; value: number }[] | null
+  /** The scoring chart discovery chose, with every verified appearance oldest first through this game. */
+  art?: { graphic: "breakout" | "drop" | "run"; scores: number[] } | null
   evidence: Evidence | null
   related: string[]
   sources: string[]
@@ -47,6 +49,10 @@ export type Paper = {
   reason: string | null
   reconstructed: boolean
   note: string | null
+  /** What was known about the game date's schedule at the cutoff. A failed feed never proves a quiet day. */
+  schedule?: "played" | "confirmedEmpty" | "unconfirmed"
+  /** Present once an issue has more than one version. The latest is the default view. */
+  revision?: { number: number; latest: number; correction: { at: string; reason: string; facts: string } | null }
   stories: Story[]
   /** Printed finals for a limited edition. */
   finals: string[]

@@ -28,10 +28,10 @@ export const getScoring = (window: number) => request<ScoringBoard>("/api/hot/sc
 
 export const getEditions = async () => (await request<{ editions: EditionListing[] }>("/api/daily")).editions
 
-/** Null means the date has no edition. A failed request throws. */
-export async function getEdition(date: string): Promise<Paper | null> {
+/** The latest version unless a revision is named. Null means it does not exist. A failed request throws. */
+export async function getEdition(date: string, revision?: number | null): Promise<Paper | null> {
   try {
-    return await request<Paper>(`/api/daily/${date}`)
+    return await request<Paper>(`/api/daily/${date}`, revision ? { revision } : undefined)
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 404) return null
     throw error

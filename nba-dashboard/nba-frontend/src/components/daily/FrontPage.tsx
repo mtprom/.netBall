@@ -1,7 +1,9 @@
 import { useState } from "react"
-import { getTeamTone } from "../../data/teams"
-import { prose } from "../../lib/format"
+import { Link } from "react-router-dom"
+import { getTeamTone, TEAM_INFO } from "../../data/teams"
+import { formatDay, prose } from "../../lib/format"
 import type { Paper, Story } from "../../types/daily"
+import { canDraw, ScoringArt } from "../ScoringArt"
 import Icon from "../paper/Icon"
 import Poster from "../paper/Poster"
 import TeamMark from "../paper/TeamMark"
@@ -25,6 +27,19 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
   const label = demo ? `${["Fictional demo", paper.reconstructed && "Reconstructed"].filter(Boolean).join(" · ")} / ${paper.edition}` : ""
   const close = () => setOpen(null)
 
+  if (!lead && (paper.schedule === "confirmedEmpty" || paper.schedule === "unconfirmed")) {
+    const quiet = paper.schedule === "confirmedEmpty"
+    const day = formatDay(paper.gameDate, { month: "long", day: "numeric", year: "numeric" })
+    return (
+      <article className="limited">
+        {label && <p className="kicker">{label}</p>}
+        <h1>{quiet ? "Quiet day" : "Schedule unavailable"}</h1>
+        <p className="copy" role="status">{quiet ? `No NBA games were scheduled for ${day}.` : `We could not verify the NBA schedule for ${day} by the morning cutoff.`}</p>
+        {quiet && <Link className="link mt-4" to="/history">Explore team history <Icon name="right" /></Link>}
+      </article>
+    )
+  }
+
   if (!lead) {
     return (
       <article className="limited">
@@ -39,7 +54,8 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
     )
   }
 
-  const { game } = lead
+  const { game, art } = lead
+  const chart = art && lead.playerName && lead.teamId !== null && canDraw(art.graphic, art.scores) ? art : null
   const sides = game && [{ id: game.visitorTeamId, score: game.visitorScore }, { id: game.homeTeamId, score: game.homeScore }].sort((a, b) => b.score - a.score)
   return (
     <section className={briefs.length ? "front" : "front solo"} aria-label="Front page">
@@ -68,7 +84,12 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
             </details>
           )}
         </div>
-        {lead.figure && <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={caption(lead)} split={lead.split} />}
+        {lead.figure && (
+          <div className="lead-art">
+            <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={caption(lead)} split={lead.split} />
+            {chart && <ScoringArt graphic={chart.graphic} evidence={{ player: lead.playerName!, team: TEAM_INFO[lead.teamId!]?.abbreviation ?? "", date: formatDay(paper.gameDate, { month: "short", day: "numeric", year: "numeric" }), color: getTeamTone(lead.teamId!).ground, scores: chart.scores }} />}
+          </div>
+        )}
       </article>
       {briefs.length > 0 && (
         <aside className="briefs" aria-label="Also in this edition">

@@ -26,6 +26,12 @@
   .lead-result .kicker { margin: 0 0 0 auto; }
   .lead-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
+  .lead-art { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  /* The poster sizes its number from its own height, which must be explicit when a chart follows. */
+  .lead-art > .poster:not(:last-child) { height: 440px; }
+  .correction { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 24px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+  .correction p { max-width: 78ch; }
+
   .poster { position: relative; container-type: size; min-height: 440px; overflow: hidden; }
   .poster svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .poster-figure { position: absolute; left: 6cqw; right: 4cqw; bottom: 74px; display: flex; flex-direction: column; font-family: var(--serif); }
@@ -98,6 +104,7 @@
     .briefs { grid-template: auto / 1fr 1fr; border-left: 0; padding: 20px 0 0; border-top: 1px solid var(--rule); gap: 20px; }
     .brief + .brief { border-top: 0; padding-top: 0; }
     .brief { grid-template-rows: 140px auto; }
+    .lead-art > .poster:not(:last-child) { height: 380px; }
     .poster { min-height: 380px; }
     .scores li:nth-child(n + 5) { display: none; }
     .scores li:nth-child(4) { border-right: 1px solid var(--rule); }
@@ -115,6 +122,8 @@
     .lead h1 em { display: inline; }
     .lead-result { margin: 16px 0; }
     .lead-actions > * { flex: 1 1 auto; white-space: nowrap; }
+    .lead-art { width: 100%; }
+    .lead-art > .poster:not(:last-child) { height: auto; }
     .poster { min-height: 0; aspect-ratio: 1.06; }
     .poster-figure { bottom: 62px; }
     .poster:has(.poster-split) .poster-figure { bottom: 88px; }

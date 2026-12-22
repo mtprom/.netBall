@@ -17,12 +17,36 @@ export function editionCalendar({ league, chicago }: Input): { editions: Edition
   return { editions: days.map(date => ({ date, status: "complete" as const, reconstructed: date < addDays(chicago, -9) })) }
 }
 
-export function editionFor({ league, result, chicago }: Input, date: string, state: string): Paper | null {
+/** `corrected` gives each issue with a lead a second version. The first misprints one assist total. */
+export function editionFor(input: Input, date: string, state: string, revision: string | null = null): Paper | null {
+  const paper = latestFor(input, date, state)
+  const lead = paper?.stories[0], assists = lead?.figure?.line?.match(/(\d+) AST/)
+  if (state !== "corrected" || !paper || !lead || !assists) return revision === null ? paper : null
+  if (revision !== null && revision !== "1" && revision !== "2") return null
+  const right = Number(assists[1]), wrong = right + 1
+  if (revision !== "1") return { ...paper, revision: { number: 2, latest: 2, correction: { at: `${date}T15:15:00Z`, reason: "The scorer took back an assist.", facts: `That changes ${lead.playerName} from ${wrong} to ${right} assists.` } } }
+  const old = (text: string) => text.replace(`${right} assists`, `${wrong} assists`).replace(`${right} AST`, `${wrong} AST`)
+  const rows = lead.evidence!.rows.map(row => row[0] === short(paper.gameDate) ? row.map((cell, i) => i === 4 ? wrong : cell) : row)
+  const first: Story = { ...lead, deck: old(lead.deck), figure: { ...lead.figure!, line: old(lead.figure!.line!) }, evidence: { ...lead.evidence!, rows } }
+  return { ...paper, stories: [first, ...paper.stories.slice(1)], revision: { number: 1, latest: 2, correction: null } }
+}
+
+// Stand-in for discovery's choice, following the P2 thresholds for a run and a breakout.
+function artFor(scores: number[]): Story["art"] {
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length
+  const before = scores.slice(0, -1), earlier = scores.slice(0, -3), recent = scores.slice(-3), points = scores[scores.length - 1]
+  if (earlier.length >= 5 && recent.every(n => n >= 20 && n >= mean(earlier) + 10)) return { graphic: "run", scores }
+  if (before.length >= 5 && points > Math.max(...before)) return { graphic: "breakout", scores }
+  return null
+}
+
+function latestFor({ league, result, chicago }: Input, date: string, state: string): Paper | null {
   if (date > chicago || !league.games.some(g => g.season === league.current && g.date < date)) return null
   const gameDate = addDays(date, -1)
   const slate = league.games.filter(g => g.date === gameDate)
   const base = { edition: date, gameDate, reconstructed: date < addDays(chicago, -9), note: null }
-  if (slate.length === 0) return { ...base, status: "complete", reason: "The league was off, so there is no result to lead with.", stories: [], finals: [] }
+  if (state === "unconfirmed") return { ...base, status: "limited", schedule: "unconfirmed", reason: null, stories: [], finals: [] }
+  if (slate.length === 0) return { ...base, status: "complete", schedule: "confirmedEmpty", reason: null, stories: [], finals: [] }
   if (state === "partial") return { ...base, status: "limited", reason: "One box score is still being checked, so this edition carries verified finals only.", stories: [], finals: slate.map(g => `${TEAM_INFO[g.away].abbreviation} ${g.as} · ${TEAM_INFO[g.home].abbreviation} ${g.hs}`) }
 
   const players = new Map(league.players.map(p => [p.id, p]))
@@ -51,6 +75,7 @@ export function editionFor({ league, result, chicago }: Input, date: string, sta
       game: result(e.game), gameId: e.game.id, teamId: e.player.team, playerId: e.player.id, playerName: e.player.name,
       figure: { value: String(pts), label: "Points", line: `${pts} PTS  ${reb} REB  ${ast} AST${blk ? `  ${blk} BLK` : ""}` },
       split: [{ label: last(e.player.name), value: pts }, { label: "Teammates", value: mine - pts }],
+      art: artFor(all.filter(x => x.player.id === e.player.id).sort((a, b) => a.game.date.localeCompare(b.game.date)).map(x => x.line.pts)),
       evidence: { title: `${e.player.name}’s five best scoring games`, sample: `${own.length} regular-season games through ${short(gameDate)}. ${reached === 1 ? "No other player has matched this total." : `${reached} performances league-wide have reached ${pts} points.`}`, columns: ["Date", "Opp.", "PTS", "REB", "AST", "Result"], strong: 2, rows: own.slice(0, 5).map(x => [short(x.game.date), against(x), x.line.pts, x.line.reb, x.line.ast, `${score(x)[0] > score(x)[1] ? "W" : "L"} ${score(x)[0]}–${score(x)[1]}`]) },
       related: [], sources: SOURCE,
     }

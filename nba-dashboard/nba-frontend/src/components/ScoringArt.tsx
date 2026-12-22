@@ -12,6 +12,11 @@ export type ScoringEvidence = {
 
 type Graphic = "points-poster" | "breakout" | "drop" | "run"
 
+/** Whether the scores can support the graphic. Callers use it to choose a fallback. */
+export function canDraw(graphic: Graphic, scores: readonly number[]) {
+  return scores.length >= 5 + (graphic === "run" ? 3 : 1) && Array.from(scores).every(n => Number.isSafeInteger(n) && n >= 0)
+}
+
 // Discovery supplies the angle. Never infer eligibility or a career record here.
 export function ScoringArt({ graphic, evidence }: { graphic: Graphic; evidence: ScoringEvidence }) {
   const { player, team, date, color, scores } = evidence
@@ -26,8 +31,7 @@ export function ScoringArt({ graphic, evidence }: { graphic: Graphic; evidence: 
   }, [graphic, scores])
 
   const recent = graphic === "run" ? 3 : 1
-  if (scores.length < 5 + recent || Array.from(scores).some(n => !Number.isSafeInteger(n) || n < 0))
-    return null
+  if (!canDraw(graphic, scores)) return null
 
   const points = scores[scores.length - 1]
   const earlier = scores.slice(0, -recent)
@@ -48,7 +52,7 @@ export function ScoringArt({ graphic, evidence }: { graphic: Graphic; evidence: 
           <strong>{points}</strong> points
         </div> :
         <>
-          <div className="points-strip" tabIndex={0} ref={strip}>
+          <div className="points-strip" tabIndex={0} role="group" aria-label={`${player}, points per game`} ref={strip}>
             {scores.map((score, index) => {
               const featured = index >= earlier.length
               return <div key={index}>

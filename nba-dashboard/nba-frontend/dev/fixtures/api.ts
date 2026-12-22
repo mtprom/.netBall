@@ -7,7 +7,7 @@ import { TEAM_INFO } from "../../src/data/teams"
 import { addDays, buildLeague, teamIds, zoneDate, type Line, type SimGame } from "./league"
 import { editionCalendar, editionFor } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "unconfirmed" | "corrected"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -194,7 +194,7 @@ export function createApi(now = new Date()) {
     if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(averages)
     if (p === "/api/hot/scoring") { const window = windowOf(q), l = state === "empty" ? [] : form(window); return { window, through: lastDay, eligible: l.length, players: l.filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5) } }
     if (p === "/api/daily") return editionCalendar(editionInput)
-    if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state)
+    if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state, q.get("revision"))
     if ((m = p.match(/^\/api\/games\/(\d{10})$/))) return gameCenter(m[1], state)
     return null
   }

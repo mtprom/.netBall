@@ -36,8 +36,9 @@ export function toPaper(edition: Edition): Paper {
 }
 
 /** Loads one edition. Null means none exists for the date; an unreadable or rejected edition throws. */
-export async function loadEdition(date: string, demo: boolean): Promise<Paper | null> {
-  if (PROPOSED && !demo) return getEdition(date)
+export async function loadEdition(date: string, demo: boolean, revision: number | null = null): Promise<Paper | null> {
+  if (PROPOSED && !demo) return getEdition(date, revision)
+  if (revision !== null) return null // Published files keep one version.
   const response = await fetch(demo ? "/desk-demo.json" : `/editions/${date}.json`, { cache: "no-store" })
   // A static host answers a missing file with 404 or with the application page.
   if (response.status === 404 || response.headers.get("content-type")?.includes("text/html")) return null
