@@ -7,25 +7,34 @@ const root = fileURLToPath(new URL("../", import.meta.url))
 const vite = await createServer({ root, configFile: false, envFile: false, server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } })
 const g = await vite.ssrLoadModule("/src/lib/game.ts")
 const links = await vite.ssrLoadModule("/src/lib/links.ts")
-const { RECORDED } = await vite.ssrLoadModule("/dev/fixtures/recorded.ts")
+const { SOURCED } = await vite.ssrLoadModule("/dev/fixtures/sourced.ts")
 await vite.close()
 
 const NOW = Date.parse("2026-12-22T20:00:00Z")
 const ago = minutes => new Date(NOW - minutes * 6e4).toISOString()
-const game = (over = {}) => ({ ...RECORDED, ...over })
+const game = (over = {}) => ({ ...SOURCED, ...over })
 const scored = (away, home, over = {}) => game({ visitorPeriods: away, homePeriods: home, visitorScore: away.reduce((a, b) => a + b, 0), homeScore: home.reduce((a, b) => a + b, 0), ...over })
 const line = (playerName, points, over = {}) => ({ playerId: 1, playerName, minutes: 30, points, rebounds: 0, assists: 0, steals: 0, blocks: 0, ...over })
 
-test("a real game reads correctly from its quarters and box score", () => {
-  const periods = g.periodsOf(RECORDED)
+test("a full game reads correctly from its quarters and box score", () => {
+  const periods = g.periodsOf(SOURCED)
   assert.equal(periods.done, 4)
-  assert.equal(g.swingText(RECORDED, periods), "The Spurs won the fourth quarter 32–17 and stretched a 6-point lead to 21.")
-  assert.deepEqual(g.periodNote(RECORDED, periods, 1), { title: "The Spurs take the second quarter", text: "The Spurs outscored the Celtics 36–31. The Spurs led 60–59 at halftime." })
-  assert.equal(g.periodNote(RECORDED, periods, 3).text, "The Spurs outscored the Celtics 32–17. The Spurs won 126–105.")
-  assert.equal(g.scoreHeadline(RECORDED, "final"), "The Spurs win by 21")
-  const best = g.topScorers(RECORDED.homePlayers, 126)
-  assert.equal(g.leaderText(RECORDED.homeTeamId, best, true), "Wembanyama led the Spurs with 40 points, 10 rebounds, 3 assists and 7 blocks.")
-  assert.equal(g.boxState(RECORDED.visitorPlayers, 105), "complete")
+  assert.equal(g.swingText(SOURCED, periods), "The Bulls won the fourth quarter 33–20 and stretched a 3-point lead to 16.")
+  assert.deepEqual(g.periodNote(SOURCED, periods, 1), { title: "The Bulls take the second quarter", text: "The Bulls outscored the Kings 33–24. The Bulls led 55–51 at halftime." })
+  assert.equal(g.periodNote(SOURCED, periods, 3).text, "The Bulls outscored the Kings 33–20. The Bulls won 118–102.")
+  assert.equal(g.scoreHeadline(SOURCED, "final"), "The Bulls win by 16")
+  const best = g.topScorers(SOURCED.homePlayers, 118)
+  assert.equal(g.leaderText(SOURCED.homeTeamId, best, true), "Ashdown led the Bulls with 33 points, 9 rebounds, 4 assists and 5 blocks.")
+  assert.equal(g.boxState(SOURCED.visitorPlayers, 102), "complete")
+})
+
+test("the invented box score is consistent with itself", () => {
+  for (const [players, margin] of [[SOURCED.homePlayers, 16], [SOURCED.visitorPlayers, -16]]) {
+    const total = key => players.reduce((sum, player) => sum + player[key], 0)
+    assert.equal(total("minutes"), 240)
+    assert.equal(total("plusMinus"), margin * 5)
+    for (const p of players) assert.equal(p.points, p.fieldGoalsMade * 2 + p.threePointersMade + p.freeThrowsMade, p.playerName)
+  }
 })
 
 test("a score is live only while it is fresh", () => {
@@ -42,18 +51,18 @@ test("a score is live only while it is fresh", () => {
 
 test("quarters are held back unless they add up", () => {
   assert.equal(g.periodsOf(game({ homePeriods: [], visitorPeriods: [] })), null)
-  assert.equal(g.periodsOf(game({ homePeriods: [24, 36, 34, 31] })), "mismatch")
-  assert.equal(g.periodsOf(game({ homePeriods: [24, 36, 34] })), "mismatch")
+  assert.equal(g.periodsOf(game({ homePeriods: [22, 33, 30, 32] })), "mismatch")
+  assert.equal(g.periodsOf(game({ homePeriods: [22, 33, 30] })), "mismatch")
   // Overtime cannot follow a fourth quarter that was not level.
   assert.equal(g.periodsOf(scored([25, 25, 25, 25, 10], [25, 25, 25, 24, 12])), "mismatch")
 })
 
 test("overtime is named in the notes and headline", () => {
   const two = scored([25, 25, 25, 25, 10, 6], [30, 20, 20, 30, 10, 9]), periods = g.periodsOf(two)
-  assert.equal(g.periodNote(two, periods, 3).text, "The Spurs outscored the Celtics 30–25. That left it 100–100 and forced overtime.")
+  assert.equal(g.periodNote(two, periods, 3).text, "The Bulls outscored the Kings 30–25. That left it 100–100 and forced overtime.")
   assert.deepEqual(g.periodNote(two, periods, 4), { title: "An even overtime", text: "Each team scored 10. That left it 110–110 and forced another overtime." })
-  assert.equal(g.periodNote(two, periods, 5).title, "The Spurs take the second overtime")
-  assert.equal(g.scoreHeadline(two, "final"), "The Spurs win by 3 in overtime")
+  assert.equal(g.periodNote(two, periods, 5).title, "The Bulls take the second overtime")
+  assert.equal(g.scoreHeadline(two, "final"), "The Bulls win by 3 in overtime")
 })
 
 test("the largest swing covers finished periods and every change of lead", () => {
@@ -77,14 +86,14 @@ test("the clock reads as a scoreboard does", () => {
 test("leaders wait for a complete box score and ties are shared", () => {
   assert.deepEqual(g.topScorers([line("Sam Rivers", 20)], 21), [])
   const tied = g.topScorers([line("Sam Rivers", 20), line("Alex Lake Jr.", 20), line("Jo Nwosu", 1)], 41)
-  assert.equal(g.leaderText(1610612759, tied, true), "Rivers and Lake each scored 20 for the Spurs.")
+  assert.equal(g.leaderText(1610612741, tied, true), "Rivers and Lake each scored 20 for the Bulls.")
   assert.equal(g.lineText(line("A", 1, { rebounds: 1, blocks: 2 })), "1 point and 1 rebound")
 })
 
 test("game addresses keep the teams and the id", () => {
-  assert.equal(links.gamePath(RECORDED), "/games/bos-at-sas-0099900001")
-  assert.deepEqual(links.parseGame("bos-at-sas-0099900001"), { id: "0099900001", visitorTeamId: 1610612738, homeTeamId: 1610612759 })
+  assert.equal(links.gamePath(SOURCED), "/games/sac-at-chi-0099900001")
+  assert.deepEqual(links.parseGame("sac-at-chi-0099900001"), { id: "0099900001", visitorTeamId: 1610612758, homeTeamId: 1610612741 })
   assert.deepEqual(links.parseGame("0099900001"), { id: "0099900001", visitorTeamId: null, homeTeamId: null })
   assert.equal(links.parseGame("nonsense"), null)
-  assert.equal(links.parseGame("bos-at-sas-12"), null)
+  assert.equal(links.parseGame("sac-at-chi-12"), null)
 })
