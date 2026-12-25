@@ -16,23 +16,9 @@ namespace NbaDashboard.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class GamesController : ControllerBase
+public partial class GamesController(NbaStatsClient nba, AppDbContext db, IMemoryCache cache, ILogger<GamesController> logger) : ControllerBase
 {
     private static readonly TimeSpan ScoreboardLife = TimeSpan.FromMinutes(30);
-    private readonly NbaStatsClient _nba;
-    private readonly AppDbContext _db;
-    private readonly IMapper _mapper;
-    private readonly IMemoryCache _cache;
-    private readonly ILogger<GamesController> _logger;
-
-    public GamesController(NbaStatsClient nba, AppDbContext db, IMapper mapper, IMemoryCache cache, ILogger<GamesController> logger)
-    {
-        _nba = nba;
-        _db = db;
-        _mapper = mapper;
-        _cache = cache;
-        _logger = logger;
-    }
 
     /// <summary>
     /// GET /api/games/upcoming
@@ -45,18 +31,18 @@ public class GamesController : ControllerBase
         var now = DateTime.UtcNow;
         var today = NbaCalendar.DayOf(now);
         var cacheKey = ScoreboardKey(today);
-        if (_cache.TryGetValue(cacheKey, out List<UpcomingGameDto>? cached))
+        if (cache.TryGetValue(cacheKey, out List<UpcomingGameDto>? cached))
             return Ok(cached);
 
         try
         {
             // The worker's saved copy avoids a call to the NBA.
-            var saved = await _db.CachedScoreboards.AsNoTracking()
+            var saved = await db.CachedScoreboards.AsNoTracking()
                 .FirstOrDefaultAsync(c => c.Date == today && c.FetchedAt >= now.AddMinutes(-20), ct);
             if (saved != null && await ReadSaved(saved, ct) is { } fromWorker)
                 return Keep(fromWorker, StoredGames.Utc(saved.FetchedAt));
 
-            var response = await _nba.GetAsync<ScoreboardV2Response>("scoreboardv2",
+            var response = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2",
                 new Dictionary<string, string>
                 {
                     ["GameDate"] = today.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
@@ -65,18 +51,18 @@ public class GamesController : ControllerBase
                 }, ct);
             if (response != null && await ParseScoreboard(response, ct) is { } games)
                 return Keep(games, now);
-            _logger.LogWarning("The NBA returned no readable scoreboard for {Date}", today);
+            logger.LogWarning("The NBA returned no readable scoreboard for {Date}", today);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to load the scoreboard for {Date}", today);
+            logger.LogError(ex, "Failed to load the scoreboard for {Date}", today);
         }
         return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Today's games are unavailable" });
 
         // Counted from the fetch, not the last visit. A busy page must not keep old scores alive.
         ActionResult<List<UpcomingGameDto>> Keep(List<UpcomingGameDto> games, DateTime fetchedUtc)
         {
-            _cache.Set(cacheKey, games, new DateTimeOffset(fetchedUtc).Add(ScoreboardLife));
+            cache.Set(cacheKey, games, new DateTimeOffset(fetchedUtc).Add(ScoreboardLife));
             return Ok(games);
         }
     }
@@ -92,7 +78,7 @@ public class GamesController : ControllerBase
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Failed to read the saved scoreboard, falling back to the NBA API");
+            logger.LogWarning(ex, "Failed to read the saved scoreboard, falling back to the NBA API");
             return null;
         }
     }
@@ -108,44 +94,34 @@ public class GamesController : ControllerBase
             return BadRequest(new { error = "date must be yyyy-MM-dd" });
 
         var cacheKey = $"game_results_{day:yyyyMMdd}";
-        if (_cache.TryGetValue(cacheKey, out SlateResultsDto? cached))
+        if (cache.TryGetValue(cacheKey, out SlateResultsDto? cached))
             return Ok(cached);
 
-        try
-        {
-            var start = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            var end = start.AddDays(1);
-            var games = await StoredGames.Finals(_db)
-                .Where(g => g.Date >= start && g.Date < end)
-                .OrderBy(g => g.Id)
-                .ToListAsync(ct);
-            var scoreboard = await _db.CachedScoreboards.AsNoTracking().FirstOrDefaultAsync(c => c.Date == day, ct);
-            var listed = StoredGames.ListedGames(scoreboard);
+        var start = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        var end = start.AddDays(1);
+        var finals = StoredGames.Finals(db).Where(g => g.Date >= start && g.Date < end);
+        var games = await finals.OrderBy(g => g.Id).Scores().ToListAsync(ct);
+        var scoreboard = await db.CachedScoreboards.AsNoTracking().FirstOrDefaultAsync(c => c.Date == day, ct);
+        var listed = StoredGames.ListedGames(scoreboard);
 
-            var stored = games.Select(g => g.Id).ToHashSet();
-            // A list that lacks a game we hold cannot prove that nothing else is missing.
-            if (listed != null && !stored.IsSubsetOf(listed.Select(g => g.Id))) listed = null;
-            // A stored final was played, whatever an older list says about it.
-            var expected = listed?.Where(g => !g.Postponed || stored.Contains(g.Id)).Select(g => g.Id).ToHashSet();
-            var updates = games.Select(g => g.IngestedAt).ToList();
-            if (listed != null) updates.Add(scoreboard!.FetchedAt);
+        var stored = games.Select(g => g.Id).ToHashSet();
+        // A list that lacks a game we hold cannot prove that nothing else is missing.
+        if (listed != null && !stored.IsSubsetOf(listed.Select(g => g.Id))) listed = null;
+        // A stored final was played, whatever an older list says about it.
+        var expected = listed?.Where(g => !g.Postponed || stored.Contains(g.Id)).Select(g => g.Id).ToHashSet();
+        var updates = await finals.Select(g => g.IngestedAt).ToListAsync(ct);
+        if (listed != null) updates.Add(scoreboard!.FetchedAt);
 
-            var result = new SlateResultsDto
-            {
-                GameDate = StoredGames.Day(day),
-                Coverage = expected == null ? "unknown" : expected.IsSubsetOf(stored) ? "complete" : "partial",
-                Expected = expected?.Count,
-                UpdatedAt = updates.Count == 0 ? null : StoredGames.Utc(updates.Max()),
-                Games = await StoredGames.ToResultsAsync(_db, games, ct),
-            };
-            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
-            return Ok(result);
-        }
-        catch (Exception ex)
+        var result = new SlateResultsDto
         {
-            _logger.LogError(ex, "Failed to load results for {Date}", day);
-            return StatusCode(500, new { error = "Failed to load results" });
-        }
+            GameDate = StoredGames.Day(day),
+            Coverage = expected == null ? "unknown" : expected.IsSubsetOf(stored) ? "complete" : "partial",
+            Expected = expected?.Count,
+            UpdatedAt = updates.Count == 0 ? null : StoredGames.Utc(updates.Max()),
+            Games = await StoredGames.ToResultsAsync(db, games, ct),
+        };
+        cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+        return Ok(result);
     }
 
     /// <summary>
@@ -156,259 +132,109 @@ public class GamesController : ControllerBase
     public async Task<ActionResult<GameDetailDto>> GetGame(string id, CancellationToken ct)
     {
         var cacheKey = $"game_detail_{id}";
-        if (_cache.TryGetValue(cacheKey, out GameDetailDto? cached))
+        if (cache.TryGetValue(cacheKey, out GameDetailDto? cached))
             return Ok(cached);
 
-        try
-        {
-            var game = await StoredGames.Finals(_db).Include(g => g.Season).FirstOrDefaultAsync(g => g.Id == id, ct);
-            if (game == null)
-                return NotFound();
+        var game = await StoredGames.Finals(db).Include(g => g.Season).FirstOrDefaultAsync(g => g.Id == id, ct);
+        if (game == null)
+            return NotFound();
 
-            var lines = await _db.PlayerGameStats.AsNoTracking()
-                .Where(s => s.GameId == id)
-                .Include(s => s.Player)
-                .ToListAsync(ct);
-            List<PlayerGameStatsDto> Players(int teamId) => lines
-                .Where(s => s.TeamId == teamId)
-                .OrderByDescending(s => s.Minutes).ThenBy(s => s.PlayerId)
-                .Select(s => _mapper.Map<PlayerGameStatsDto>(s))
-                .ToList();
-            var home = Players(game.HomeTeamId);
-            var visitor = Players(game.VisitorTeamId);
+        var lines = await db.PlayerGameStats.AsNoTracking()
+            .Where(s => s.GameId == id)
+            .Include(s => s.Player)
+            .ToListAsync(ct);
+        List<PlayerGameStatsDto> Players(int teamId) => lines
+            .Where(s => s.TeamId == teamId)
+            .OrderByDescending(s => s.Minutes).ThenBy(s => s.PlayerId)
+            .Select(s => s.ToDto())
+            .ToList();
+        var home = Players(game.HomeTeamId);
+        var visitor = Players(game.VisitorTeamId);
 
-            var result = new GameDetailDto
-            {
-                Id = game.Id,
-                GameDate = StoredGames.Day(game.Date),
-                Arena = game.Arena,
-                HomeTeamId = game.HomeTeamId,
-                VisitorTeamId = game.VisitorTeamId,
-                HomeScore = game.HomeScore,
-                VisitorScore = game.VisitorScore,
-                Overtimes = StoredGames.Overtimes(home.Sum(p => p.Minutes), visitor.Sum(p => p.Minutes)),
-                HomePlayers = home,
-                VisitorPlayers = visitor,
-                Pregame = await StoredGames.PregameAsync(_db, game, game.Season.Year, ct),
-                UpdatedAt = StoredGames.Utc(game.IngestedAt),
-            };
-            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
-            return Ok(result);
-        }
-        catch (Exception ex)
+        var result = new GameDetailDto
         {
-            _logger.LogError(ex, "Failed to load game {GameId}", id);
-            return StatusCode(500, new { error = "Failed to load game" });
-        }
+            Id = game.Id,
+            GameDate = StoredGames.Day(game.Date),
+            Arena = game.Arena,
+            HomeTeamId = game.HomeTeamId,
+            VisitorTeamId = game.VisitorTeamId,
+            HomeScore = game.HomeScore,
+            VisitorScore = game.VisitorScore,
+            Overtimes = StoredGames.Overtimes(home.Sum(p => p.Minutes), visitor.Sum(p => p.Minutes)),
+            HomePlayers = home,
+            VisitorPlayers = visitor,
+            Pregame = await StoredGames.PregameAsync(db, game, game.Season.Year, ct),
+            UpdatedAt = StoredGames.Utc(game.IngestedAt),
+        };
+        cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+        return Ok(result);
     }
 
     /// <summary>Null when the response has no game list, which is not the same as a day without games.</summary>
-    private async Task<List<UpcomingGameDto>?> ParseScoreboard(ScoreboardV2Response resp, CancellationToken ct)
+    private async Task<List<UpcomingGameDto>?> ParseScoreboard(ScoreboardV2Response response, CancellationToken ct)
     {
-        var gameHeader = resp.ResultSets.FirstOrDefault(rs => rs.Name == "GameHeader");
-        var lineScore = resp.ResultSets.FirstOrDefault(rs => rs.Name == "LineScore");
-
-        if (gameHeader == null)
+        if (response.Rows("GameHeader") is not { } listed)
             return null;
 
-        var gh = gameHeader.Headers;
-        int gameIdIdx = gh.IndexOf("GAME_ID");
-        int statusIdx = gh.IndexOf("GAME_STATUS_TEXT");
-        int homeTeamIdx = gh.IndexOf("HOME_TEAM_ID");
-        int visitorTeamIdx = gh.IndexOf("VISITOR_TEAM_ID");
-        int arenaIdx = gh.IndexOf("ARENA_NAME");
-        int dateIdx = gh.IndexOf("GAME_DATE_EST");
-
-        // Build lookups from LineScore: scores and team info (fallback when team not in DB)
-        var scores = new Dictionary<(string gameId, int teamId), int>();
-        var lineScoreTeams = new Dictionary<int, TeamDto>();
-        if (lineScore != null)
+        var lines = response.Rows("LineScore") ?? [];
+        // Our own team first, then the scoreboard's name for a team we do not store.
+        var teams = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.ToDto(), ct);
+        foreach (var line in lines)
         {
-            var lh = lineScore.Headers;
-            int lsGameIdIdx = lh.IndexOf("GAME_ID");
-            int lsTeamIdIdx = lh.IndexOf("TEAM_ID");
-            int lsPtsIdx = lh.IndexOf("PTS");
-            int lsAbbrIdx = lh.IndexOf("TEAM_ABBREVIATION");
-            int lsCityIdx = lh.IndexOf("TEAM_CITY_NAME");
-            int lsNameIdx = lh.IndexOf("TEAM_NICKNAME");
-
-            foreach (var row in lineScore.RowSet)
+            var (city, name) = (line.Text("TEAM_CITY_NAME"), line.Text("TEAM_NICKNAME"));
+            teams.TryAdd(line.Id("TEAM_ID"), new TeamDto
             {
-                var gid = row[lsGameIdIdx].GetString() ?? "";
-                var tid = row[lsTeamIdIdx].GetInt32();
-                var pts = lsPtsIdx >= 0 && row[lsPtsIdx].ValueKind != JsonValueKind.Null
-                    ? row[lsPtsIdx].GetInt32() : 0;
-                scores[(gid, tid)] = pts;
-
-                if (!lineScoreTeams.ContainsKey(tid))
-                {
-                    var abbr = lsAbbrIdx >= 0 ? (row[lsAbbrIdx].GetString() ?? "") : "";
-                    var city = lsCityIdx >= 0 ? (row[lsCityIdx].GetString() ?? "") : "";
-                    var name = lsNameIdx >= 0 ? (row[lsNameIdx].GetString() ?? "") : "";
-                    lineScoreTeams[tid] = new TeamDto
-                    {
-                        Id = tid,
-                        Abbreviation = abbr,
-                        City = city,
-                        Name = name,
-                        FullName = $"{city} {name}".Trim(),
-                    };
-                }
-            }
+                Id = line.Id("TEAM_ID"), Abbreviation = line.Text("TEAM_ABBREVIATION"),
+                City = city, Name = name, FullName = $"{city} {name}".Trim(),
+            });
         }
 
-        // Pre-load all team IDs we need
-        var allTeamIds = gameHeader.RowSet
-            .SelectMany(row => new[] { row[homeTeamIdx].GetInt32(), row[visitorTeamIdx].GetInt32() })
-            .Distinct()
-            .ToList();
-
-        var teams = await _db.Teams
-            .Where(t => allTeamIds.Contains(t.Id))
-            .ToDictionaryAsync(t => t.Id, ct);
-
         var result = new List<UpcomingGameDto>();
-        var seen = new HashSet<string>();
-        foreach (var row in gameHeader.RowSet)
+        foreach (var row in listed.DistinctBy(row => row.Text("GAME_ID")))
         {
-            var gameId = row[gameIdIdx].GetString() ?? "";
-            if (!seen.Add(gameId)) continue;
-            var homeTeamId = row[homeTeamIdx].GetInt32();
-            var visitorTeamId = row[visitorTeamIdx].GetInt32();
-            var statusText = row[statusIdx].GetString() ?? "";
-            var arena = arenaIdx >= 0 ? (row[arenaIdx].GetString() ?? "") : "";
-            var dateRaw = dateIdx >= 0 ? (row[dateIdx].GetString() ?? "") : "";
-
-            // Use DB team data, falling back to LineScore data when team not in DB
-            TeamDto homeTeamDto;
-            TeamDto visitorTeamDto;
-
-            if (teams.TryGetValue(homeTeamId, out var homeTeam))
-            {
-                homeTeamDto = new TeamDto
-                {
-                    Id = homeTeam.Id, Name = homeTeam.Name, FullName = homeTeam.FullName,
-                    Abbreviation = homeTeam.Abbreviation, City = homeTeam.City,
-                    Conference = homeTeam.Conference, Division = homeTeam.Division,
-                };
-            }
-            else if (lineScoreTeams.TryGetValue(homeTeamId, out var lsHome))
-            {
-                homeTeamDto = lsHome;
-            }
-            else continue;
-
-            if (teams.TryGetValue(visitorTeamId, out var visitorTeam))
-            {
-                visitorTeamDto = new TeamDto
-                {
-                    Id = visitorTeam.Id, Name = visitorTeam.Name, FullName = visitorTeam.FullName,
-                    Abbreviation = visitorTeam.Abbreviation, City = visitorTeam.City,
-                    Conference = visitorTeam.Conference, Division = visitorTeam.Division,
-                };
-            }
-            else if (lineScoreTeams.TryGetValue(visitorTeamId, out var lsVisitor))
-            {
-                visitorTeamDto = lsVisitor;
-            }
-            else continue;
-
-            scores.TryGetValue((gameId, homeTeamId), out var homeScore);
-            scores.TryGetValue((gameId, visitorTeamId), out var visitorScore);
-
-            var status = MapStatus(statusText);
-            var date = ParseGameDateTime(dateRaw, statusText);
-
+            var id = row.Text("GAME_ID");
+            var status = row.Text("GAME_STATUS_TEXT");
+            if (!teams.TryGetValue(row.Id("HOME_TEAM_ID"), out var home) || !teams.TryGetValue(row.Id("VISITOR_TEAM_ID"), out var visitor))
+                continue;
+            int Score(int teamId) => lines.LastOrDefault(l => l.Text("GAME_ID") == id && l.Id("TEAM_ID") == teamId)?.Number("PTS") ?? 0;
             result.Add(new UpcomingGameDto
             {
                 Game = new GameDto
                 {
-                    Id = gameId,
-                    Date = date,
-                    Status = status,
-                    HomeTeamId = homeTeamId,
-                    VisitorTeamId = visitorTeamId,
-                    HomeScore = homeScore,
-                    VisitorScore = visitorScore,
-                    Arena = arena,
+                    Id = id,
+                    Date = TipOff(row.Text("GAME_DATE_EST"), status),
+                    Status = MapStatus(status),
+                    HomeTeamId = home.Id,
+                    VisitorTeamId = visitor.Id,
+                    HomeScore = Score(home.Id),
+                    VisitorScore = Score(visitor.Id),
+                    Arena = row.Text("ARENA_NAME"),
                 },
-                HomeTeam = homeTeamDto,
-                VisitorTeam = visitorTeamDto,
+                HomeTeam = home,
+                VisitorTeam = visitor,
             });
         }
 
         // Games were listed but none could be matched to its teams. That is not an empty day.
-        if (result.Count == 0 && gameHeader.RowSet.Count > 0)
-            return null;
-        return result;
+        return result.Count == 0 && listed.Count > 0 ? null : result;
     }
 
-    private static string MapStatus(string statusText)
+    private static string MapStatus(string status)
     {
-        if (statusText.Contains("Final", StringComparison.OrdinalIgnoreCase))
-            return "Final";
-        if (statusText.Contains("ET", StringComparison.OrdinalIgnoreCase)
-            || statusText.Contains("PM", StringComparison.OrdinalIgnoreCase)
-            || statusText.Contains("AM", StringComparison.OrdinalIgnoreCase))
-            return "Scheduled";
-        return "In Progress";
+        bool Has(string word) => status.Contains(word, StringComparison.OrdinalIgnoreCase);
+        return Has("Final") ? "Final" : Has("ET") || Has("PM") || Has("AM") ? "Scheduled" : "In Progress";
     }
-    private static readonly Regex GameTimeRegex =
-        new(@"(\d{1,2}:\d{2}\s*[AP]M)\s*ET", RegexOptions.IgnoreCase);
 
-    private static string ParseGameDateTime(string dateRaw, string statusText)
+    [GeneratedRegex(@"(\d{1,2}:\d{2}\s*[AP]M)\s*ET", RegexOptions.IgnoreCase)]
+    private static partial Regex TipTime();
+
+    /// <summary>The start in UTC. Without a tip time in the status it is midnight Eastern of the game's date.</summary>
+    private static string TipOff(string date, string status)
     {
-        if (!DateTime.TryParse(dateRaw, out var dateOnly))
-        {
+        if (!DateTime.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             return DateTime.UtcNow.ToString("O");
-        }
-
-        // Try to extract time like "7:30 PM ET"
-        var match = GameTimeRegex.Match(statusText ?? "");
-
-        DateTime easternDateTime;
-
-        if (match.Success)
-        {
-            // Parse the time portion
-            if (!DateTime.TryParse(
-                    match.Groups[1].Value,
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out var parsedTime))
-            {
-                parsedTime = DateTime.MinValue;
-            }
-
-            easternDateTime = new DateTime(
-                dateOnly.Year,
-                dateOnly.Month,
-                dateOnly.Day,
-                parsedTime.Hour,
-                parsedTime.Minute,
-                0,
-                DateTimeKind.Unspecified
-            );
-        }
-        else
-        {
-            // Fallback for "Final", "Halftime", etc.
-            easternDateTime = new DateTime(
-                dateOnly.Year,
-                dateOnly.Month,
-                dateOnly.Day,
-                0,
-                0,
-                0,
-                DateTimeKind.Unspecified
-            );
-        }
-
-        var utc = TimeZoneInfo.ConvertTimeToUtc(
-            easternDateTime,
-            NbaCalendar.Eastern
-        );
-
-        return utc.ToString("O");
+        TimeOnly.TryParse(TipTime().Match(status).Groups[1].Value, CultureInfo.InvariantCulture, out var time);
+        var eastern = DateOnly.FromDateTime(day).ToDateTime(time, DateTimeKind.Unspecified);
+        return TimeZoneInfo.ConvertTimeToUtc(eastern, NbaCalendar.Eastern).ToString("O");
     }
 }

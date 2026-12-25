@@ -9,21 +9,8 @@ namespace NbaDashboard.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class TeamsController : ControllerBase
+public class TeamsController(AppDbContext db, IMemoryCache cache) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly IMapper _mapper;
-    private readonly IMemoryCache _cache;
-    private readonly ILogger<TeamsController> _logger;
-
-    public TeamsController(AppDbContext db, IMapper mapper, IMemoryCache cache, ILogger<TeamsController> logger)
-    {
-        _db = db;
-        _mapper = mapper;
-        _cache = cache;
-        _logger = logger;
-    }
-
     /// <summary>
     /// GET /api/teams/1610612738/recent?limit=9
     /// The team's latest stored finals this season, newest first.
@@ -34,35 +21,27 @@ public class TeamsController : ControllerBase
         limit = Math.Clamp(limit, 1, 82);
         var seasonYear = StoredGames.CurrentSeasonYear();
         var cacheKey = $"team_recent_{teamId}_{seasonYear}_{limit}";
-        if (_cache.TryGetValue(cacheKey, out TeamRecentDto? cached))
+        if (cache.TryGetValue(cacheKey, out TeamRecentDto? cached))
             return Ok(cached);
 
-        try
-        {
-            if (!await _db.Teams.AnyAsync(t => t.Id == teamId, ct))
-                return NotFound();
+        if (!await db.Teams.AnyAsync(t => t.Id == teamId, ct))
+            return NotFound();
 
-            var games = await StoredGames.Finals(_db)
-                .Where(g => g.Season.Year == seasonYear
-                    && (g.HomeTeamId == teamId || g.VisitorTeamId == teamId))
-                .OrderByDescending(g => g.Date).ThenByDescending(g => g.Id)
-                .Take(limit)
-                .ToListAsync(ct);
+        var games = await StoredGames.Finals(db)
+            .Where(g => g.Season.Year == seasonYear
+                && (g.HomeTeamId == teamId || g.VisitorTeamId == teamId))
+            .OrderByDescending(g => g.Date).ThenByDescending(g => g.Id)
+            .Take(limit)
+            .Scores().ToListAsync(ct);
 
-            var result = new TeamRecentDto
-            {
-                TeamId = teamId,
-                SeasonYear = seasonYear,
-                Games = await StoredGames.ToResultsAsync(_db, games, ct),
-            };
-            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
-            return Ok(result);
-        }
-        catch (Exception ex)
+        var result = new TeamRecentDto
         {
-            _logger.LogError(ex, "Failed to load recent games for team {TeamId}", teamId);
-            return StatusCode(500, new { error = "Failed to load recent games" });
-        }
+            TeamId = teamId,
+            SeasonYear = seasonYear,
+            Games = await StoredGames.ToResultsAsync(db, games, ct),
+        };
+        cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+        return Ok(result);
     }
 
     /// <summary>
@@ -78,41 +57,33 @@ public class TeamsController : ControllerBase
         var seasonYear = StoredGames.CurrentSeasonYear();
         // One entry for the whole league. An entry per combination of teams would have no useful limit.
         var cacheKey = $"team_averages_{seasonYear}";
-        if (_cache.TryGetValue(cacheKey, out List<TeamSeasonAveragesDto>? cached))
+        if (cache.TryGetValue(cacheKey, out List<TeamSeasonAveragesDto>? cached))
             return Ok(cached!.Where(row => ids.Contains(row.TeamId)).ToList());
 
-        try
+        var known = await db.Teams.OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(ct);
+        var (games, totals) = await StoredGames.SeasonAsync(db, known, seasonYear, ct);
+
+        var today = StoredGames.TodayEastern();
+        var first = games.Count == 0 ? today : DateOnly.FromDateTime(games.Min(g => g.Date));
+        var scoreboards = await db.CachedScoreboards.AsNoTracking()
+            .Where(c => c.Date > first && c.Date < today)
+            .ToListAsync(ct);
+        var listings = scoreboards
+            .Select(c => (c.Date, Games: StoredGames.ListedGames(c)))
+            .Where(c => c.Games != null)
+            .ToDictionary(c => c.Date, c => c.Games!);
+
+        var result = known.Select(teamId =>
         {
-            var known = await _db.Teams.OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(ct);
-            var (games, totals) = await StoredGames.SeasonAsync(_db, known, seasonYear, ct);
+            var row = StoredGames.AveragesFor(teamId, games, totals);
+            if (row.GamesPlayed == 0) return row;
+            var stored = DateOnly.FromDateTime(games.Where(g => g.Involves(teamId)).Max(g => g.Date));
+            row.LastPlayed = StoredGames.LastPlayed(teamId, stored, today, listings) is { } day ? StoredGames.Day(day) : null;
+            return row;
+        }).ToList();
 
-            var today = StoredGames.TodayEastern();
-            var first = games.Count == 0 ? today : DateOnly.FromDateTime(games.Min(g => g.Date));
-            var scoreboards = await _db.CachedScoreboards.AsNoTracking()
-                .Where(c => c.Date > first && c.Date < today)
-                .ToListAsync(ct);
-            var listings = scoreboards
-                .Select(c => (c.Date, Games: StoredGames.ListedGames(c)))
-                .Where(c => c.Games != null)
-                .ToDictionary(c => c.Date, c => c.Games!);
-
-            var result = known.Select(teamId =>
-            {
-                var row = StoredGames.AveragesFor(teamId, games, totals);
-                if (row.GamesPlayed == 0) return row;
-                var stored = DateOnly.FromDateTime(games.Where(g => g.HomeTeamId == teamId || g.VisitorTeamId == teamId).Max(g => g.Date));
-                row.LastPlayed = StoredGames.LastPlayed(teamId, stored, today, listings) is { } day ? StoredGames.Day(day) : null;
-                return row;
-            }).ToList();
-
-            _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
-            return Ok(result.Where(row => ids.Contains(row.TeamId)).ToList());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load team season averages");
-            return StatusCode(500, new { error = "Failed to load team season averages" });
-        }
+        cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+        return Ok(result.Where(row => ids.Contains(row.TeamId)).ToList());
     }
 
     [HttpGet("{teamId:int}/matchup/{opponentId:int}")]
@@ -120,69 +91,58 @@ public class TeamsController : ControllerBase
         int teamId, int opponentId, CancellationToken ct)
     {
         var cacheKey = $"matchup_{teamId}_{opponentId}";
-        if (_cache.TryGetValue(cacheKey, out MatchupHistoryDto? cached))
+        if (cache.TryGetValue(cacheKey, out MatchupHistoryDto? cached))
             return Ok(cached);
 
-        try
+        var team = await db.Teams.FindAsync([teamId], ct);
+        var opponent = await db.Teams.FindAsync([opponentId], ct);
+        if (team == null || opponent == null)
+            return NotFound();
+
+        var games = await StoredGames.Finals(db)
+            .Where(g => (g.HomeTeamId == teamId && g.VisitorTeamId == opponentId)
+                || (g.HomeTeamId == opponentId && g.VisitorTeamId == teamId))
+            .OrderByDescending(g => g.Date).ThenByDescending(g => g.Id)
+            .Take(5)
+            .Include(g => g.HomeTeam)
+            .Include(g => g.VisitorTeam)
+            .Include(g => g.PlayerGameStats)
+                .ThenInclude(s => s.Player)
+            .AsSplitQuery()
+            .ToListAsync(ct);
+
+        var matchupGames = games.Select(g => new MatchupGameDto
         {
-            var team = await _db.Teams.FindAsync([teamId], ct);
-            var opponent = await _db.Teams.FindAsync([opponentId], ct);
-            if (team == null || opponent == null)
-                return NotFound();
+            Game = g.ToDto(),
+            HomeTeam = g.HomeTeam.ToDto(),
+            VisitorTeam = g.VisitorTeam.ToDto(),
+            HomePlayerStats = g.PlayerGameStats
+                .Where(s => s.TeamId == g.HomeTeamId)
+                .Select(s => s.ToDto())
+                .OrderByDescending(s => s.Minutes)
+                .ToList(),
+            VisitorPlayerStats = g.PlayerGameStats
+                .Where(s => s.TeamId == g.VisitorTeamId)
+                .Select(s => s.ToDto())
+                .OrderByDescending(s => s.Minutes)
+                .ToList(),
+        }).ToList();
 
-            var games = await StoredGames.Finals(_db)
-                .Where(g => (g.HomeTeamId == teamId && g.VisitorTeamId == opponentId)
-                    || (g.HomeTeamId == opponentId && g.VisitorTeamId == teamId))
-                .OrderByDescending(g => g.Date).ThenByDescending(g => g.Id)
-                .Take(5)
-                .Include(g => g.HomeTeam)
-                .Include(g => g.VisitorTeam)
-                .Include(g => g.PlayerGameStats)
-                    .ThenInclude(s => s.Player)
-                .AsSplitQuery()
-                .ToListAsync(ct);
+        int teamWins = games.Count(g =>
+            (g.HomeTeamId == teamId && g.HomeScore > g.VisitorScore) ||
+            (g.VisitorTeamId == teamId && g.VisitorScore > g.HomeScore));
 
-            var matchupGames = games.Select(g => new MatchupGameDto
-            {
-                Game = _mapper.Map<GameDto>(g),
-                HomeTeam = _mapper.Map<TeamDto>(g.HomeTeam),
-                VisitorTeam = _mapper.Map<TeamDto>(g.VisitorTeam),
-                HomePlayerStats = g.PlayerGameStats
-                    .Where(s => s.TeamId == g.HomeTeamId)
-                    .Select(s => _mapper.Map<PlayerGameStatsDto>(s))
-                    .OrderByDescending(s => s.Minutes)
-                    .ToList(),
-                VisitorPlayerStats = g.PlayerGameStats
-                    .Where(s => s.TeamId == g.VisitorTeamId)
-                    .Select(s => _mapper.Map<PlayerGameStatsDto>(s))
-                    .OrderByDescending(s => s.Minutes)
-                    .ToList(),
-            }).ToList();
-
-            int teamWins = games.Count(g =>
-                (g.HomeTeamId == teamId && g.HomeScore > g.VisitorScore) ||
-                (g.VisitorTeamId == teamId && g.VisitorScore > g.HomeScore));
-
-            var result = new MatchupHistoryDto
-            {
-                Team = _mapper.Map<TeamDto>(team),
-                Opponent = _mapper.Map<TeamDto>(opponent),
-                Games = matchupGames,
-                TeamWins = teamWins,
-                OpponentWins = games.Count - teamWins,
-            };
-
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(4),
-            });
-
-            return Ok(result);
-        }
-        catch (Exception ex)
+        var result = new MatchupHistoryDto
         {
-            _logger.LogError(ex, "Failed to load matchup history for teams {TeamId} vs {OpponentId}", teamId, opponentId);
-            return StatusCode(500, new { error = "Failed to load matchup history" });
-        }
+            Team = team.ToDto(),
+            Opponent = opponent.ToDto(),
+            Games = matchupGames,
+            TeamWins = teamWins,
+            OpponentWins = games.Count - teamWins,
+        };
+
+        cache.Set(cacheKey, result, TimeSpan.FromHours(4));
+
+        return Ok(result);
     }
 }

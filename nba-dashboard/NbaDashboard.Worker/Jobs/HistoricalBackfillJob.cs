@@ -31,8 +31,8 @@ public class HistoricalBackfillJob
         int currentSeasonYear = NbaCalendar.CurrentSeason();
 
         _logger.LogInformation("Starting historical backfill: seasons {Start}-{End}",
-            $"{_startSeasonYear}-{(_startSeasonYear + 1) % 100:D2}",
-            $"{currentSeasonYear}-{(currentSeasonYear + 1) % 100:D2}");
+            NbaCalendar.SeasonLabel(_startSeasonYear),
+            NbaCalendar.SeasonLabel(currentSeasonYear));
 
         for (int year = currentSeasonYear; year >= _startSeasonYear; year--)
         {

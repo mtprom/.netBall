@@ -14,4 +14,7 @@ public static class NbaCalendar
     /// <summary>The year a season starts in. Tipoff is in October, so spring belongs to the previous year.</summary>
     public static int SeasonOf(DateOnly day) => day.Month >= 10 ? day.Year : day.Year - 1;
     public static int CurrentSeason() => SeasonOf(Today());
+
+    /// <summary>"2026-27" for the season that starts in 2026.</summary>
+    public static string SeasonLabel(int year) => $"{year}-{(year + 1) % 100:D2}";
 }

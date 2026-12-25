@@ -2,29 +2,10 @@ using NbaDashboard.Core.Entities;
 
 namespace NbaDashboard.Api.DTOs;
 
-public interface IMapper
+/// <summary>Copies stored entities into response DTOs.</summary>
+public static class Mapping
 {
-    T Map<T>(object? source) where T : class;
-}
-
-/// <summary>Copies stored entities into response DTOs. A missing entity maps to null.</summary>
-public class DtoMapper : IMapper
-{
-    public T Map<T>(object? source) where T : class
-    {
-        object? result = source switch
-        {
-            null => null,
-            Team team => Map(team),
-            Game game => Map(game),
-            PlayerGameStats stats => Map(stats),
-            PlayerSeasonStats stats => Map(stats),
-            _ => throw new InvalidOperationException($"No mapping from {source.GetType().Name}."),
-        };
-        return (T)result!;
-    }
-
-    private static TeamDto Map(Team s) => new()
+    public static TeamDto ToDto(this Team s) => new()
     {
         Id = s.Id,
         Name = s.Name,
@@ -35,7 +16,7 @@ public class DtoMapper : IMapper
         Division = s.Division,
     };
 
-    private static GameDto Map(Game s) => new()
+    public static GameDto ToDto(this Game s) => new()
     {
         Id = s.Id,
         Date = s.Date.ToString("O"),
@@ -47,7 +28,7 @@ public class DtoMapper : IMapper
         Arena = s.Arena,
     };
 
-    private static PlayerGameStatsDto Map(PlayerGameStats s) => new()
+    public static PlayerGameStatsDto ToDto(this PlayerGameStats s) => new()
     {
         PlayerId = s.PlayerId,
         PlayerName = s.Player.FirstName + " " + s.Player.LastName,
@@ -72,7 +53,7 @@ public class DtoMapper : IMapper
         PlusMinus = s.PlusMinus,
     };
 
-    private static PlayerSeasonAvgDto Map(PlayerSeasonStats s) => new()
+    public static PlayerSeasonAvgDto ToDto(this PlayerSeasonStats s) => new()
     {
         PlayerId = s.PlayerId,
         PlayerName = s.Player.FirstName + " " + s.Player.LastName,

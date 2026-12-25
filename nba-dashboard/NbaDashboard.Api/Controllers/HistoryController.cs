@@ -3,18 +3,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Queries;
+using NbaDashboard.Core;
 using NbaDashboard.Infrastructure.Data;
+using FinalScore = NbaDashboard.Api.Queries.StoredGames.FinalScore;
 
 namespace NbaDashboard.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class HistoryController : ControllerBase
+public class HistoryController(AppDbContext db, IMemoryCache cache) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly IMemoryCache _cache;
-    private readonly ILogger<HistoryController> _logger;
-
     private static readonly Dictionary<int, string> SeasonAnnotations = new()
     {
         [1998] = "lockout",
@@ -22,16 +20,9 @@ public class HistoryController : ControllerBase
         [2019] = "bubble",
     };
 
-    private static readonly HashSet<int> HeatmapMonths = [10, 11, 12, 1, 2, 3, 4];
-    private static readonly int[] HeatmapMonthOrder = [10, 11, 12, 1, 2, 3, 4];
+    private static readonly int[] HeatmapMonths = [10, 11, 12, 1, 2, 3, 4];
 
-    public HistoryController(AppDbContext db, IMemoryCache cache, ILogger<HistoryController> logger)
-    {
-        _db = db;
-        _cache = cache;
-        _logger = logger;
-    }
-
+    /// <summary>Regular-season finals for one team, or for the whole league, where "wins" are home wins.</summary>
     [HttpGet]
     public async Task<ActionResult<HistoryResponseDto>> GetHistory(
         [FromQuery] int? teamId,
@@ -44,372 +35,147 @@ public class HistoryController : ControllerBase
             return BadRequest(new { error });
 
         var cacheKey = $"history_{teamId ?? 0}_{fromSeason}_{toSeason}";
-        if (_cache.TryGetValue(cacheKey, out HistoryResponseDto? cached))
+        if (cache.TryGetValue(cacheKey, out HistoryResponseDto? cached))
             return Ok(cached);
 
-        try
+        var today = DateTime.UtcNow.Date;
+        var league = StoredGames.Finals(db)
+            .Where(g => !g.Postseason && g.Date.Date <= today && g.Season.Year >= fromSeason && g.Season.Year <= toSeason);
+        var games = await league.Where(g => teamId == null || g.HomeTeamId == teamId || g.VisitorTeamId == teamId).Scores().ToListAsync(ct);
+        var seasons = games.GroupBy(g => g.Season).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.ToList());
+        bool Won(FinalScore g) => g.Winner == (teamId ?? g.HomeTeamId);
+
+        var result = new HistoryResponseDto
         {
-            var todayUtc = DateTime.UtcNow.Date;
-
-            // Step 1: Resolve season IDs → year mapping
-            var seasonMap = await _db.Seasons
-                .Where(s => s.Year >= fromSeason && s.Year <= toSeason)
-                .ToDictionaryAsync(s => s.Id, s => s.Year, ct);
-
-            var seasonIds = seasonMap.Keys.ToList();
-
-            // Step 2: Single projected query
-            var baseQuery = StoredGames.Finals(_db)
-                .Where(g => !g.Postseason
-                         && g.Date.Date <= todayUtc
-                         && seasonIds.Contains(g.SeasonId));
-
-            if (teamId.HasValue)
+            Metrics = new()
             {
-                var tid = teamId.Value;
-                baseQuery = baseQuery.Where(g => g.HomeTeamId == tid || g.VisitorTeamId == tid);
-            }
-
-            var games = await baseQuery
-                .Select(g => new
-                {
-                    g.Id,
-                    g.Date,
-                    g.SeasonId,
-                    g.HomeTeamId,
-                    g.VisitorTeamId,
-                    g.HomeScore,
-                    g.VisitorScore,
-                })
-                .AsNoTracking()
-                .ToListAsync(ct);
-
-            // Step 3: In-memory aggregation
-
-            // -- Metrics --
-            var totalGames = games.Count;
-            var seasonYearsInData = games.Select(g => seasonMap[g.SeasonId]).Distinct().Count();
-            var totalMargin = games.Sum(g => Math.Abs(g.HomeScore - g.VisitorScore));
-
-            var metrics = new HistoryMetricsDto
+                TotalGames = games.Count,
+                SeasonsCovered = seasons.Count,
+                AvgMarginOfVictory = games.Count == 0 ? 0 : Math.Round(games.Average(g => g.Margin), 1),
+            },
+            SeasonBarData = Enumerable.Range(fromSeason, toSeason - fromSeason + 1).Select(year => new SeasonBarDatumDto
             {
-                TotalGames = totalGames,
-                SeasonsCovered = seasonYearsInData,
-                AvgMarginOfVictory = totalGames > 0 ? Math.Round((double)totalMargin / totalGames, 1) : 0,
-            };
-
-            // -- Season bar data --
-            var countsBySeason = games
-                .GroupBy(g => seasonMap[g.SeasonId])
-                .ToDictionary(grp => grp.Key, grp => grp.Count());
-
-            var seasonBarData = Enumerable.Range(fromSeason, toSeason - fromSeason + 1)
-                .Select(y => new SeasonBarDatumDto
-                {
-                    SeasonYear = y,
-                    SeasonLabel = $"{y}-{(y + 1) % 100:D2}",
-                    GameCount = countsBySeason.GetValueOrDefault(y),
-                    Annotation = SeasonAnnotations.GetValueOrDefault(y),
-                })
-                .ToList();
-
-            // -- Heatmap data --
-            var heatmapGames = games.Where(g => HeatmapMonths.Contains(g.Date.Month));
-
-            var heatmapGroups = heatmapGames
-                .GroupBy(g => (SeasonYear: seasonMap[g.SeasonId], Month: g.Date.Month))
-                .ToDictionary(grp => grp.Key, grp =>
-                {
-                    int wins, losses;
-                    if (teamId.HasValue)
-                    {
-                        var tid = teamId.Value;
-                        wins = grp.Count(g =>
-                            (g.HomeTeamId == tid && g.HomeScore > g.VisitorScore) ||
-                            (g.VisitorTeamId == tid && g.VisitorScore > g.HomeScore));
-                        losses = grp.Count() - wins;
-                    }
-                    else
-                    {
-                        wins = grp.Count(g => g.HomeScore > g.VisitorScore);
-                        losses = grp.Count() - wins;
-                    }
-                    return (Wins: wins, Losses: losses);
-                });
-
-            var seasonsInData = games
-                .Select(g => seasonMap[g.SeasonId])
-                .Distinct()
-                .OrderBy(y => y)
-                .ToList();
-
-            var heatmapData = new List<HeatmapCellDto>();
-            foreach (var sy in seasonsInData)
+                SeasonYear = year,
+                SeasonLabel = NbaCalendar.SeasonLabel(year),
+                GameCount = seasons.GetValueOrDefault(year)?.Count ?? 0,
+                Annotation = SeasonAnnotations.GetValueOrDefault(year),
+            }).ToList(),
+            HeatmapData = seasons.SelectMany(season => HeatmapMonths.Select(month =>
             {
-                foreach (var mo in HeatmapMonthOrder)
+                var played = season.Value.Where(g => g.Date.Month == month).ToList();
+                var wins = played.Count(Won);
+                return new HeatmapCellDto
                 {
-                    var key = (SeasonYear: sy, Month: mo);
-                    if (heatmapGroups.TryGetValue(key, out var cell))
-                    {
-                        var total = cell.Wins + cell.Losses;
-                        heatmapData.Add(new HeatmapCellDto
-                        {
-                            SeasonYear = sy,
-                            Month = mo,
-                            Wins = cell.Wins,
-                            Losses = cell.Losses,
-                            WinPct = total > 0 ? Math.Round((double)cell.Wins / total, 3) : null,
-                        });
-                    }
-                    else
-                    {
-                        heatmapData.Add(new HeatmapCellDto
-                        {
-                            SeasonYear = sy,
-                            Month = mo,
-                            Wins = 0,
-                            Losses = 0,
-                            WinPct = null,
-                        });
-                    }
-                }
-            }
-
-            // -- Season stats --
-            var seasonStatsList = seasonsInData.Select(sy =>
-            {
-                var sg = games.Where(g => seasonMap[g.SeasonId] == sy).ToList();
-                var gc = sg.Count;
-
-                double? winPct = null, homeWp = null, awayWp = null;
-                double? avgTotal = null, leagueHomeWp = null;
-
-                if (teamId.HasValue)
-                {
-                    var tid = teamId.Value;
-                    var wins = sg.Count(g =>
-                        (g.HomeTeamId == tid && g.HomeScore > g.VisitorScore) ||
-                        (g.VisitorTeamId == tid && g.VisitorScore > g.HomeScore));
-                    winPct = gc > 0 ? Math.Round((double)wins / gc, 3) : null;
-
-                    var homeGames = sg.Where(g => g.HomeTeamId == tid).ToList();
-                    var awayGames = sg.Where(g => g.VisitorTeamId == tid).ToList();
-                    var homeWins = homeGames.Count(g => g.HomeScore > g.VisitorScore);
-                    var awayWins = awayGames.Count(g => g.VisitorScore > g.HomeScore);
-                    homeWp = wins > 0
-                        ? Math.Round((double)homeWins / wins, 3)
-                        : 0;
-                    awayWp = wins > 0
-                        ? Math.Round((double)awayWins / wins, 3)
-                        : 0;
-                }
-                else
-                {
-                    avgTotal = gc > 0 ? Math.Round(sg.Average(g => (double)(g.HomeScore + g.VisitorScore)), 1) : null;
-                    var homeWins = sg.Count(g => g.HomeScore > g.VisitorScore);
-                    leagueHomeWp = gc > 0 ? Math.Round((double)homeWins / gc, 3) : null;
-                }
-
-                return new SeasonStatDatumDto
-                {
-                    SeasonYear = sy,
-                    SeasonLabel = $"{sy}-{(sy + 1) % 100:D2}",
-                    GameCount = gc,
-                    WinPct = winPct,
-                    HomeWinPct = homeWp,
-                    AwayWinPct = awayWp,
-                    AvgTotalPoints = avgTotal,
-                    LeagueHomeWinPct = leagueHomeWp,
-                    CloseGames = sg.Count(g => Math.Abs(g.HomeScore - g.VisitorScore) <= 5),
-                    ModerateGames = sg.Count(g => { var m = Math.Abs(g.HomeScore - g.VisitorScore); return m >= 6 && m <= 19; }),
-                    BlowoutGames = sg.Count(g => Math.Abs(g.HomeScore - g.VisitorScore) >= 20),
+                    SeasonYear = season.Key,
+                    Month = month,
+                    Wins = wins,
+                    Losses = played.Count - wins,
+                    WinPct = Share(wins, played.Count),
                 };
-            }).ToList();
-
-            // -- League placement (single team + single season only) --
-            LeaguePlacementDto? leaguePlacement = null;
-            if (teamId.HasValue && fromSeason == toSeason)
+            })).ToList(),
+            SeasonStats = seasons.Select(season => SeasonStats(teamId, season.Key, season.Value)).ToList(),
+            ClosestGames = games.OrderBy(g => g.Margin).ThenByDescending(g => g.Date).Take(20).Select(ToDto).ToList(),
+            BlowoutGames = games.Where(g => g.Margin >= 20).OrderByDescending(g => g.Margin).ThenByDescending(g => g.Date)
+                .Take(20).Select(ToDto).ToList(),
+            BestWorstGames = teamId == null ? null : new()
             {
-                var placementGames = await StoredGames.Finals(_db)
-                    .Where(g => !g.Postseason
-                             && g.Date.Date <= todayUtc
-                             && seasonIds.Contains(g.SeasonId))
-                    .Select(g => new
-                    {
-                        g.SeasonId,
-                        g.HomeTeamId,
-                        g.VisitorTeamId,
-                        g.HomeScore,
-                        g.VisitorScore,
-                    })
-                    .AsNoTracking()
-                    .ToListAsync(ct);
+                LargestWin = First(games.Where(Won).OrderByDescending(g => g.Margin)),
+                LargestLoss = First(games.Where(g => !Won(g)).OrderByDescending(g => g.Margin)),
+                HighestScoringGame = First(games.OrderByDescending(g => g.Total)),
+                LowestScoringGame = First(games.OrderBy(g => g.Total)),
+            },
+            LeaguePlacement = teamId is { } selected && fromSeason == toSeason
+                ? await Placement(selected, fromSeason, await league.Scores().ToListAsync(ct), ct) : null,
+        };
 
-                if (placementGames.Count > 0)
-                {
-                    var placementTeamIds = placementGames
-                        .SelectMany(g => new[] { g.HomeTeamId, g.VisitorTeamId })
-                        .Distinct()
-                        .ToList();
-
-                    var teamLookup = await _db.Teams
-                        .Where(t => placementTeamIds.Contains(t.Id))
-                        .Select(t => new
-                        {
-                            t.Id,
-                            t.FullName,
-                            t.Abbreviation,
-                            t.Conference,
-                        })
-                        .AsNoTracking()
-                        .ToDictionaryAsync(t => t.Id, ct);
-
-                    var rankedTeams = placementGames
-                        .SelectMany(g => new[]
-                        {
-                            new { TeamId = g.HomeTeamId, IsWin = g.HomeScore > g.VisitorScore },
-                            new { TeamId = g.VisitorTeamId, IsWin = g.VisitorScore > g.HomeScore },
-                        })
-                        .GroupBy(r => r.TeamId)
-                        .Select(grp =>
-                        {
-                            teamLookup.TryGetValue(grp.Key, out var teamInfo);
-                            var wins = grp.Count(r => r.IsWin);
-                            var gameCount = grp.Count();
-
-                            return new LeaguePlacementTeamDto
-                            {
-                                TeamId = grp.Key,
-                                TeamName = teamInfo?.FullName ?? $"Team {grp.Key}",
-                                Abbreviation = teamInfo?.Abbreviation ?? grp.Key.ToString(),
-                                Conference = teamInfo?.Conference ?? "Unknown",
-                                Wins = wins,
-                                Losses = gameCount - wins,
-                                GameCount = gameCount,
-                                WinPct = gameCount > 0 ? Math.Round((double)wins / gameCount, 3) : 0,
-                            };
-                        })
-                        .OrderByDescending(t => t.WinPct)
-                        .ThenByDescending(t => t.Wins)
-                        .ThenBy(t => t.Abbreviation)
-                        .ToList();
-
-                    var conferenceRanks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                    for (var i = 0; i < rankedTeams.Count; i++)
-                    {
-                        var team = rankedTeams[i];
-                        team.LeagueRank = i + 1;
-
-                        var nextConferenceRank = conferenceRanks.GetValueOrDefault(team.Conference) + 1;
-                        conferenceRanks[team.Conference] = nextConferenceRank;
-                        team.ConferenceRank = nextConferenceRank;
-                    }
-
-                    var selectedTeamPlacement = rankedTeams.FirstOrDefault(t => t.TeamId == teamId.Value);
-                    if (selectedTeamPlacement != null)
-                    {
-                        leaguePlacement = new LeaguePlacementDto
-                        {
-                            SeasonYear = fromSeason,
-                            SeasonLabel = $"{fromSeason}-{(fromSeason + 1) % 100:D2}",
-                            SelectedTeamId = teamId.Value,
-                            SelectedLeagueRank = selectedTeamPlacement.LeagueRank,
-                            SelectedConferenceRank = selectedTeamPlacement.ConferenceRank,
-                            SelectedConference = selectedTeamPlacement.Conference,
-                            Teams = rankedTeams,
-                        };
-                    }
-                }
-            }
-
-            // -- Game log subsets --
-            HistoryGameDto ToDto(dynamic g) => new()
-            {
-                Id = g.Id,
-                Date = ((DateTime)g.Date).ToString("yyyy-MM-dd"),
-                SeasonYear = seasonMap[(int)g.SeasonId],
-                Month = ((DateTime)g.Date).Month,
-                HomeTeamId = g.HomeTeamId,
-                AwayTeamId = g.VisitorTeamId,
-                HomeScore = g.HomeScore,
-                AwayScore = g.VisitorScore,
-            };
-
-            var closestGames = games
-                .OrderBy(g => Math.Abs(g.HomeScore - g.VisitorScore))
-                .ThenByDescending(g => g.Date)
-                .Take(20)
-                .Select(g => ToDto(g))
-                .ToList();
-
-            var blowoutGames = games
-                .Where(g => Math.Abs(g.HomeScore - g.VisitorScore) >= 20)
-                .OrderByDescending(g => Math.Abs(g.HomeScore - g.VisitorScore))
-                .ThenByDescending(g => g.Date)
-                .Take(20)
-                .Select(g => ToDto(g))
-                .ToList();
-
-            // -- Best/worst games (team mode only) --
-            BestWorstGamesDto? bestWorstGames = null;
-            if (teamId.HasValue)
-            {
-                var tid = teamId.Value;
-                var teamWins = games
-                    .Where(g => (g.HomeTeamId == tid && g.HomeScore > g.VisitorScore) ||
-                                (g.VisitorTeamId == tid && g.VisitorScore > g.HomeScore))
-                    .ToList();
-                var teamLosses = games
-                    .Where(g => (g.HomeTeamId == tid && g.HomeScore < g.VisitorScore) ||
-                                (g.VisitorTeamId == tid && g.VisitorScore < g.HomeScore))
-                    .ToList();
-
-                bestWorstGames = new BestWorstGamesDto
-                {
-                    LargestWin = teamWins
-                        .OrderByDescending(g => Math.Abs(g.HomeScore - g.VisitorScore))
-                        .Select(g => ToDto(g))
-                        .FirstOrDefault(),
-                    LargestLoss = teamLosses
-                        .OrderByDescending(g => Math.Abs(g.HomeScore - g.VisitorScore))
-                        .Select(g => ToDto(g))
-                        .FirstOrDefault(),
-                    HighestScoringGame = games
-                        .OrderByDescending(g => g.HomeScore + g.VisitorScore)
-                        .Select(g => ToDto(g))
-                        .FirstOrDefault(),
-                    LowestScoringGame = games
-                        .Where(g => g.HomeScore > 0 && g.VisitorScore > 0)
-                        .OrderBy(g => g.HomeScore + g.VisitorScore)
-                        .Select(g => ToDto(g))
-                        .FirstOrDefault(),
-                };
-            }
-
-            // Step 4: Assemble, cache, return
-            var result = new HistoryResponseDto
-            {
-                Metrics = metrics,
-                SeasonBarData = seasonBarData,
-                HeatmapData = heatmapData,
-                ClosestGames = closestGames,
-                BlowoutGames = blowoutGames,
-                SeasonStats = seasonStatsList,
-                BestWorstGames = bestWorstGames,
-                LeaguePlacement = leaguePlacement,
-            };
-
-            // An unknown team has no games. Keeping its empty answer would let any number fill the cache.
-            if (totalGames > 0)
-                _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
-
-            return Ok(result);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load history for team {TeamId}, seasons {From}-{To}",
-                teamId, fromSeason, toSeason);
-            return StatusCode(500, new { error = "Failed to load game history" });
-        }
+        // An unknown team has no games. Keeping its empty answer would let any number fill the cache.
+        if (games.Count > 0)
+            cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+        return Ok(result);
     }
+
+    private static SeasonStatDatumDto SeasonStats(int? teamId, int year, List<FinalScore> games)
+    {
+        var stats = new SeasonStatDatumDto
+        {
+            SeasonYear = year,
+            SeasonLabel = NbaCalendar.SeasonLabel(year),
+            GameCount = games.Count,
+            CloseGames = games.Count(g => g.Margin <= 5),
+            ModerateGames = games.Count(g => g.Margin is > 5 and < 20),
+            BlowoutGames = games.Count(g => g.Margin >= 20),
+        };
+        var homeWins = games.Count(g => g.Winner == g.HomeTeamId && g.Winner == (teamId ?? g.Winner));
+        if (teamId is { } team)
+        {
+            var wins = games.Count(g => g.Winner == team);
+            stats.WinPct = Share(wins, games.Count);
+            // Where the wins came from, so these two add up to one.
+            stats.HomeWinPct = Share(homeWins, wins) ?? 0;
+            stats.AwayWinPct = Share(wins - homeWins, wins) ?? 0;
+        }
+        else
+        {
+            stats.AvgTotalPoints = Math.Round(games.Average(g => g.Total), 1);
+            stats.LeagueHomeWinPct = Share(homeWins, games.Count);
+        }
+        return stats;
+    }
+
+    /// <summary>Every team's record in one season, ranked. Null when the selected team did not play.</summary>
+    private async Task<LeaguePlacementDto?> Placement(int selected, int year, List<FinalScore> league, CancellationToken ct)
+    {
+        var teams = await db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
+        var ranked = league.SelectMany(g => new[] { (Team: g.HomeTeamId, Game: g), (Team: g.VisitorTeamId, Game: g) })
+            .GroupBy(r => r.Team, r => r.Game)
+            .Select(own =>
+            {
+                var (team, count, wins) = (teams[own.Key], own.Count(), own.Count(g => g.Winner == own.Key));
+                return new LeaguePlacementTeamDto
+                {
+                    TeamId = team.Id,
+                    TeamName = team.FullName,
+                    Abbreviation = team.Abbreviation,
+                    Conference = team.Conference,
+                    Wins = wins,
+                    Losses = count - wins,
+                    GameCount = count,
+                    WinPct = Math.Round((double)wins / count, 3),
+                };
+            })
+            .OrderByDescending(t => t.WinPct).ThenByDescending(t => t.Wins).ThenBy(t => t.Abbreviation)
+            .ToList();
+        for (var i = 0; i < ranked.Count; i++)
+        {
+            ranked[i].LeagueRank = i + 1;
+            ranked[i].ConferenceRank = ranked.Take(i + 1).Count(t => t.Conference == ranked[i].Conference);
+        }
+
+        return ranked.Find(t => t.TeamId == selected) is not { } own ? null : new LeaguePlacementDto
+        {
+            SeasonYear = year,
+            SeasonLabel = NbaCalendar.SeasonLabel(year),
+            SelectedTeamId = selected,
+            SelectedLeagueRank = own.LeagueRank,
+            SelectedConferenceRank = own.ConferenceRank,
+            SelectedConference = own.Conference,
+            Teams = ranked,
+        };
+    }
+
+    private static double? Share(int part, int whole) => whole == 0 ? null : Math.Round((double)part / whole, 3);
+
+    private static HistoryGameDto? First(IEnumerable<FinalScore> games) => games.Select(ToDto).FirstOrDefault();
+
+    private static HistoryGameDto ToDto(FinalScore g) => new()
+    {
+        Id = g.Id,
+        Date = StoredGames.Day(g.Date),
+        SeasonYear = g.Season,
+        Month = g.Date.Month,
+        HomeTeamId = g.HomeTeamId,
+        AwayTeamId = g.VisitorTeamId,
+        HomeScore = g.HomeScore,
+        AwayScore = g.VisitorScore,
+    };
 }

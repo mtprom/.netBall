@@ -95,7 +95,7 @@ public class SyncStandingsJob
 
     private async Task SyncSeasonAsync(int seasonYear, int currentSeasonYear, CancellationToken ct)
     {
-        var seasonStr = $"{seasonYear}-{(seasonYear + 1) % 100:D2}";
+        var seasonStr = NbaCalendar.SeasonLabel(seasonYear);
         var today = NbaCalendar.Today();
         var isCompletedSeason = seasonYear < currentSeasonYear;
 

@@ -7,6 +7,22 @@ namespace NbaDashboard.Infrastructure.NbaStats.Models;
 public class ScoreboardV2Response
 {
     public List<ScoreboardResultSet> ResultSets { get; set; } = [];
+
+    /// <summary>Null when the response has no such table, which is not the same as an empty one.</summary>
+    public List<ScoreboardRow>? Rows(string table) => ResultSets.FirstOrDefault(set => set.Name == table) is { } set
+        ? set.RowSet.Select(cells => new ScoreboardRow(set.Headers, cells)).ToList() : null;
+}
+
+/// <summary>One row, read by column name.</summary>
+public sealed record ScoreboardRow(List<string> Headers, List<System.Text.Json.JsonElement> Cells)
+{
+    private System.Text.Json.JsonElement? Cell(string column) =>
+        Headers.IndexOf(column) is >= 0 and var i && Cells[i].ValueKind != System.Text.Json.JsonValueKind.Null ? Cells[i] : null;
+
+    /// <summary>Empty when the column is missing or null.</summary>
+    public string Text(string column) => Cell(column)?.GetString() ?? "";
+    public int? Number(string column) => Cell(column)?.GetInt32();
+    public int Id(string column) => Number(column) ?? throw new FormatException($"The scoreboard has a row without {column}.");
 }
 
 public static class ScoreboardStatus

@@ -2,11 +2,11 @@ namespace NbaDashboard.Api.DTOs;
 
 public class PlayerHistoryHighlightsDto
 {
-    public PlayerHistoryHighlightGameDto? HighestPoints { get; set; }
-    public PlayerHistoryHighlightGameDto? HighestRebounds { get; set; }
-    public PlayerHistoryHighlightGameDto? HighestAssists { get; set; }
-    public PlayerHistoryHighlightGameDto? BestEfficiency { get; set; }
-    public PlayerHistoryHighlightGameDto? WorstShooting { get; set; }
-    public PlayerHistoryHighlightGameDto? BestPlusMinus { get; set; }
-    public PlayerHistoryHighlightGameDto? WorstPlusMinus { get; set; }
+    public PlayerHistoryGameDto? HighestPoints { get; set; }
+    public PlayerHistoryGameDto? HighestRebounds { get; set; }
+    public PlayerHistoryGameDto? HighestAssists { get; set; }
+    public PlayerHistoryGameDto? BestEfficiency { get; set; }
+    public PlayerHistoryGameDto? WorstShooting { get; set; }
+    public PlayerHistoryGameDto? BestPlusMinus { get; set; }
+    public PlayerHistoryGameDto? WorstPlusMinus { get; set; }
 }

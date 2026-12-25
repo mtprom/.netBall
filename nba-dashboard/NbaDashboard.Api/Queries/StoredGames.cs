@@ -15,7 +15,17 @@ public static class StoredGames
     public const string DateFormat = "yyyy-MM-dd";
 
     public sealed record ListedGame(string Id, int HomeTeamId, int VisitorTeamId, bool Postponed, bool Began);
-    public sealed record FinalScore(DateTime Date, int HomeTeamId, int VisitorTeamId, int HomeScore, int VisitorScore);
+
+    /// <summary>One final, and what it means for either team in it.</summary>
+    public sealed record FinalScore(string Id, DateTime Date, int Season, int HomeTeamId, int VisitorTeamId, int HomeScore, int VisitorScore)
+    {
+        public int Margin => Math.Abs(HomeScore - VisitorScore);
+        public int Total => HomeScore + VisitorScore;
+        public int Winner => HomeScore > VisitorScore ? HomeTeamId : VisitorTeamId;
+        public bool Involves(int teamId) => HomeTeamId == teamId || VisitorTeamId == teamId;
+        public int For(int teamId) => HomeTeamId == teamId ? HomeScore : VisitorScore;
+        public int Against(int teamId) => HomeTeamId == teamId ? VisitorScore : HomeScore;
+    }
 
     public sealed record BoxTotal(string GameId, int TeamId, int Rebounds, int Assists);
 
@@ -26,6 +36,9 @@ public static class StoredGames
     public static IQueryable<Game> Finals(AppDbContext db) =>
         db.Games.AsNoTracking().Where(g => g.Status == "Final"
             && g.HomeScore > 0 && g.VisitorScore > 0 && g.HomeScore != g.VisitorScore);
+
+    public static IQueryable<FinalScore> Scores(this IQueryable<Game> games) =>
+        games.Select(g => new FinalScore(g.Id, g.Date, g.Season.Year, g.HomeTeamId, g.VisitorTeamId, g.HomeScore, g.VisitorScore));
 
     /// <summary>
     /// Player rows from finals the player entered. A box score also lists the players who sat out, with
@@ -72,22 +85,15 @@ public static class StoredGames
         if (scoreboard == null) return null;
         try
         {
-            var header = JsonSerializer.Deserialize<ScoreboardV2Response>(scoreboard.PayloadJson)?
-                .ResultSets.FirstOrDefault(set => set.Name == "GameHeader");
-            if (header == null) return null;
-            int id = header.Headers.IndexOf("GAME_ID"), status = header.Headers.IndexOf("GAME_STATUS_TEXT");
-            int home = header.Headers.IndexOf("HOME_TEAM_ID"), visitor = header.Headers.IndexOf("VISITOR_TEAM_ID");
-            if (id < 0 || status < 0 || home < 0 || visitor < 0) return null;
-
-            return header.RowSet.Select(row =>
+            return JsonSerializer.Deserialize<ScoreboardV2Response>(scoreboard.PayloadJson)?.Rows("GameHeader")?.Select(row =>
             {
-                var text = row[status].GetString()?.Trim() ?? "";
+                var text = row.Text("GAME_STATUS_TEXT").Trim();
                 var postponed = ScoreboardStatus.CalledOff(text);
                 // Until a game starts, the status is its tip time ("7:30 pm ET") or "TBD".
                 var began = !postponed && text.Length > 0
                     && !text.EndsWith("ET", StringComparison.OrdinalIgnoreCase)
                     && !text.Equals("TBD", StringComparison.OrdinalIgnoreCase);
-                return new ListedGame(row[id].GetString() ?? "", row[home].GetInt32(), row[visitor].GetInt32(), postponed, began);
+                return new ListedGame(row.Text("GAME_ID"), row.Id("HOME_TEAM_ID"), row.Id("VISITOR_TEAM_ID"), postponed, began);
             }).ToList();
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentOutOfRangeException)
@@ -115,13 +121,13 @@ public static class StoredGames
     }
 
     /// <summary>Regular-season finals involving any of the teams, and the teams' own box score totals in them.</summary>
-    public static async Task<(List<Game> Games, List<BoxTotal> Totals)> SeasonAsync(
+    public static async Task<(List<FinalScore> Games, List<BoxTotal> Totals)> SeasonAsync(
         AppDbContext db, IReadOnlyCollection<int> teamIds, int seasonYear, CancellationToken ct)
     {
         var games = await Finals(db)
             .Where(g => !g.Postseason && g.Season.Year == seasonYear
                 && (teamIds.Contains(g.HomeTeamId) || teamIds.Contains(g.VisitorTeamId)))
-            .ToListAsync(ct);
+            .Scores().ToListAsync(ct);
         var totals = await db.PlayerGameStats
             .Where(s => teamIds.Contains(s.TeamId) && s.Game.Status == "Final" && !s.Game.Postseason && s.Game.Season.Year == seasonYear)
             .GroupBy(s => new { s.GameId, s.TeamId })
@@ -131,24 +137,21 @@ public static class StoredGames
     }
 
     /// <summary>One team's averages over the games given. The other teams' games are ignored. LastPlayed is left to the caller.</summary>
-    public static TeamSeasonAveragesDto AveragesFor(int teamId, IEnumerable<Game> games, IEnumerable<BoxTotal> totals)
+    public static TeamSeasonAveragesDto AveragesFor(int teamId, IEnumerable<FinalScore> games, IEnumerable<BoxTotal> totals)
     {
-        var own = games.Where(g => g.HomeTeamId == teamId || g.VisitorTeamId == teamId).ToList();
-        var scores = own.Select(g => g.HomeTeamId == teamId
-                ? (g.Id, Scored: g.HomeScore, Allowed: g.VisitorScore)
-                : (g.Id, Scored: g.VisitorScore, Allowed: g.HomeScore))
-            .ToList();
-        var ids = scores.Select(g => g.Id).ToHashSet();
+        var own = games.Where(g => g.Involves(teamId)).ToList();
+        var ids = own.Select(g => g.Id).ToHashSet();
+        var wins = own.Count(g => g.Winner == teamId);
         // A game whose player rows never arrived says nothing about rebounds or assists.
         var box = totals.Where(t => t.TeamId == teamId && ids.Contains(t.GameId)).ToList();
         return new TeamSeasonAveragesDto
         {
             TeamId = teamId,
-            GamesPlayed = scores.Count,
-            Wins = scores.Count(g => g.Scored > g.Allowed),
-            Losses = scores.Count(g => g.Scored < g.Allowed),
-            Points = Average(scores.Sum(g => g.Scored), scores.Count),
-            Allowed = Average(scores.Sum(g => g.Allowed), scores.Count),
+            GamesPlayed = own.Count,
+            Wins = wins,
+            Losses = own.Count - wins,
+            Points = Average(own.Sum(g => g.For(teamId)), own.Count),
+            Allowed = Average(own.Sum(g => g.Against(teamId)), own.Count),
             Rebounds = Average(box.Sum(b => b.Rebounds), box.Count),
             Assists = Average(box.Sum(b => b.Assists), box.Count),
             BoxScoreGames = box.Count,
@@ -170,8 +173,7 @@ public static class StoredGames
             .Where(s => s.SeasonId == game.SeasonId && s.SnapshotDate == latest && teamIds.Contains(s.TeamId))
             .ToListAsync(ct);
         var (games, totals) = await SeasonAsync(db, teamIds, seasonYear, ct);
-        var counted = games.Where(g => g.Date < latest).OrderBy(g => g.Date).ThenBy(g => g.Id)
-            .Select(g => new FinalScore(g.Date, g.HomeTeamId, g.VisitorTeamId, g.HomeScore, g.VisitorScore)).ToList();
+        var counted = games.Where(g => g.Date < latest).OrderBy(g => g.Date).ThenBy(g => g.Id).ToList();
         if (records.Count != 2 || records.Any(r => FormFor(r.TeamId, r.Wins, r.Losses, counted) == null)) return null;
 
         var earlier = games.Where(g => g.Date < game.Date).ToList();
@@ -179,7 +181,7 @@ public static class StoredGames
         {
             var averages = AveragesFor(teamId, earlier, totals);
             if (averages.GamesPlayed == 0) return averages;
-            var last = earlier.Where(g => g.HomeTeamId == teamId || g.VisitorTeamId == teamId).Max(g => g.Date);
+            var last = earlier.Where(g => g.Involves(teamId)).Max(g => g.Date);
             // The NBA Cup final, played in December since 2023, is not in the record and is not stored.
             var cupFinalPossible = seasonYear >= 2023 && game.Date.Month == 12 && last.AddDays(1) < game.Date;
             averages.LastPlayed = cupFinalPossible ? null : Day(last);
@@ -193,14 +195,14 @@ public static class StoredGames
     /// </summary>
     public static (List<string> LastSeven, string Through)? FormFor(int teamId, int wins, int losses, IReadOnlyList<FinalScore> oldestFirst)
     {
-        var played = oldestFirst.Where(g => g.HomeTeamId == teamId || g.VisitorTeamId == teamId).ToList();
-        var won = played.Select(g => g.HomeTeamId == teamId ? g.HomeScore > g.VisitorScore : g.VisitorScore > g.HomeScore).ToList();
+        var played = oldestFirst.Where(g => g.Involves(teamId)).ToList();
+        var won = played.Select(g => g.Winner == teamId).ToList();
         if (played.Count == 0 || played.Count != wins + losses || won.Count(w => w) != wins) return null;
         return (won.TakeLast(7).Select(w => w ? "W" : "L").ToList(), Day(played[^1].Date));
     }
 
     /// <summary>Maps finals in the order given, adding overtimes from stored player minutes.</summary>
-    public static async Task<List<GameResultDto>> ToResultsAsync(AppDbContext db, IReadOnlyCollection<Game> games, CancellationToken ct)
+    public static async Task<List<GameResultDto>> ToResultsAsync(AppDbContext db, IReadOnlyCollection<FinalScore> games, CancellationToken ct)
     {
         var ids = games.Select(g => g.Id).ToList();
         var lines = await db.PlayerGameStats
