@@ -190,13 +190,13 @@ public partial class GamesController(NbaStatsClient nba, AppDbContext db, IMemor
         }
 
         var result = new List<UpcomingGameDto>();
-        foreach (var row in listed.DistinctBy(row => row.Text("GAME_ID")))
+        foreach (var row in listed.DistinctBy(row => row.Required("GAME_ID")))
         {
-            var id = row.Text("GAME_ID");
-            var status = row.Text("GAME_STATUS_TEXT");
+            var id = row.Required("GAME_ID");
+            var status = row.Required("GAME_STATUS_TEXT");
             if (!teams.TryGetValue(row.Id("HOME_TEAM_ID"), out var home) || !teams.TryGetValue(row.Id("VISITOR_TEAM_ID"), out var visitor))
                 continue;
-            int Score(int teamId) => lines.LastOrDefault(l => l.Text("GAME_ID") == id && l.Id("TEAM_ID") == teamId)?.Number("PTS") ?? 0;
+            int Score(int teamId) => lines.LastOrDefault(l => l.Required("GAME_ID") == id && l.Id("TEAM_ID") == teamId)?.Number("PTS") ?? 0;
             result.Add(new UpcomingGameDto
             {
                 Game = new GameDto

@@ -41,7 +41,9 @@ public class HistoryController(AppDbContext db, IMemoryCache cache) : Controller
         var today = DateTime.UtcNow.Date;
         var league = StoredGames.Finals(db)
             .Where(g => !g.Postseason && g.Date.Date <= today && g.Season.Year >= fromSeason && g.Season.Year <= toSeason);
-        var games = await league.Where(g => teamId == null || g.HomeTeamId == teamId || g.VisitorTeamId == teamId).Scores().ToListAsync(ct);
+        // Newest first, so equal games always come out in the same order.
+        var games = await league.Where(g => teamId == null || g.HomeTeamId == teamId || g.VisitorTeamId == teamId)
+            .OrderByDescending(g => g.Date).ThenBy(g => g.Id).Scores().ToListAsync(ct);
         var seasons = games.GroupBy(g => g.Season).OrderBy(g => g.Key).ToDictionary(g => g.Key, g => g.ToList());
         bool Won(FinalScore g) => g.Winner == (teamId ?? g.HomeTeamId);
 

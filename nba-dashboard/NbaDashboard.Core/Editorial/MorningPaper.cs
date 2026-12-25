@@ -178,7 +178,7 @@ public static class MorningPaper
             _ => throw new ArgumentOutOfRangeException(nameof(season))
         };
         return new(game.Id, angle, headline, Line(game), (int)season.Score, featured.PlayerId, featured.Points,
-            season.Result.Points - featured.Points, featured.TeamId, name,
+            StoryArticle.Points(game, featured.TeamId) - featured.Points, featured.TeamId, name,
             season.Angle == SeasonAngle.Volume ? null : scores, StoryArticle.FromSeason(game, player, season, position));
     }
 }

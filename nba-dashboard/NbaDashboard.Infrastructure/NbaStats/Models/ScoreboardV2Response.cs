@@ -21,6 +21,8 @@ public sealed record ScoreboardRow(List<string> Headers, List<System.Text.Json.J
 
     /// <summary>Empty when the column is missing or null.</summary>
     public string Text(string column) => Cell(column)?.GetString() ?? "";
+    /// <summary>For a column the answer cannot be read without. Its absence means the format changed.</summary>
+    public string Required(string column) => Headers.Contains(column) ? Text(column) : throw new FormatException($"The scoreboard has no {column} column.");
     public int? Number(string column) => Cell(column)?.GetInt32();
     public int Id(string column) => Number(column) ?? throw new FormatException($"The scoreboard has a row without {column}.");
 }

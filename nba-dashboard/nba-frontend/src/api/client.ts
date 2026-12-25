@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL ?? ""
+const BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "")
 
 /** An answer from the API that was not a success. */
 export class HttpError extends Error {

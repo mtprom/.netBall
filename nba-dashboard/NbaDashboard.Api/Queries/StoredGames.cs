@@ -87,13 +87,13 @@ public static class StoredGames
         {
             return JsonSerializer.Deserialize<ScoreboardV2Response>(scoreboard.PayloadJson)?.Rows("GameHeader")?.Select(row =>
             {
-                var text = row.Text("GAME_STATUS_TEXT").Trim();
+                var text = row.Required("GAME_STATUS_TEXT").Trim();
                 var postponed = ScoreboardStatus.CalledOff(text);
                 // Until a game starts, the status is its tip time ("7:30 pm ET") or "TBD".
                 var began = !postponed && text.Length > 0
                     && !text.EndsWith("ET", StringComparison.OrdinalIgnoreCase)
                     && !text.Equals("TBD", StringComparison.OrdinalIgnoreCase);
-                return new ListedGame(row.Text("GAME_ID"), row.Id("HOME_TEAM_ID"), row.Id("VISITOR_TEAM_ID"), postponed, began);
+                return new ListedGame(row.Required("GAME_ID"), row.Id("HOME_TEAM_ID"), row.Id("VISITOR_TEAM_ID"), postponed, began);
             }).ToList();
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentOutOfRangeException)
