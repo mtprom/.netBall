@@ -106,7 +106,7 @@ export const TEAM_INFO: Record<number, { name: string; fullName: string; abbrevi
   1610612745: { name: "Rockets", fullName: "Houston Rockets", abbreviation: "HOU", city: "Houston", conference: "West", division: "Southwest" },
   1610612746: { name: "Clippers", fullName: "LA Clippers", abbreviation: "LAC", city: "Los Angeles", conference: "West", division: "Pacific" },
   1610612747: { name: "Lakers", fullName: "Los Angeles Lakers", abbreviation: "LAL", city: "Los Angeles", conference: "West", division: "Pacific" },
-  1610612763: { name: "Grizzlies", fullName: "Memphis Grizzlies", abbreviation: "MEM", city: "Memphis", conference: "West", division: "Northwest" },
+  1610612763: { name: "Grizzlies", fullName: "Memphis Grizzlies", abbreviation: "MEM", city: "Memphis", conference: "West", division: "Southwest" },
   1610612750: { name: "Timberwolves", fullName: "Minnesota Timberwolves", abbreviation: "MIN", city: "Minneapolis", conference: "West", division: "Northwest" },
   1610612740: { name: "Pelicans", fullName: "New Orleans Pelicans", abbreviation: "NOP", city: "New Orleans", conference: "West", division: "Southwest" },
   1610612760: { name: "Thunder", fullName: "Oklahoma City Thunder", abbreviation: "OKC", city: "Oklahoma City", conference: "West", division: "Northwest" },

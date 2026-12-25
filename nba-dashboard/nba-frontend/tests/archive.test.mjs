@@ -7,11 +7,12 @@ const root = fileURLToPath(new URL("../", import.meta.url))
 const vite = await createServer({ root, configFile: false, envFile: false, server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true } })
 const a = await vite.ssrLoadModule("/src/lib/archive.ts")
 const f = await vite.ssrLoadModule("/src/lib/franchise.ts")
+const { TEAM_INFO } = await vite.ssrLoadModule("/src/data/teams.ts")
 await vite.close()
 
 const cell = (seasonYear, month, wins, losses) => ({ seasonYear, month, wins, losses, winPct: wins + losses ? wins / (wins + losses) : null })
 const season = (seasonYear, wins, gameCount) => ({ seasonYear, gameCount, winPct: Math.round((wins / gameCount) * 1000) / 1000 })
-const OKC = 1610612760, CHA = 1610612766, NOP = 1610612740, SAS = 1610612759
+const OKC = 1610612760, CHA = 1610612766, NOP = 1610612740, SAS = 1610612759, LAC = 1610612746
 
 test("the total record is weighted by games and survives rounded rates", () => {
   assert.deepEqual(a.totalRecord([season(2011, 1, 3), season(2012, 60, 82)]), { wins: 61, losses: 24 })
@@ -57,6 +58,7 @@ test("franchises carry the name they used that season", () => {
   assert.equal(f.identityIn(OKC, 2008).fullName, "Oklahoma City Thunder")
   assert.deepEqual([2001, 2002, 2003, 2004, 2013, 2014].map(year => f.identityIn(CHA, year)?.name ?? null), ["Hornets", null, null, "Bobcats", "Bobcats", "Hornets"])
   assert.deepEqual([2001, 2002, 2005, 2007, 2013].map(year => f.identityIn(NOP, year)?.abbreviation ?? null), [null, "NOH", "NOK", "NOH", "NOP"])
+  assert.deepEqual([1996, 2014, 2015].map(year => f.identityIn(LAC, year).fullName), ["Los Angeles Clippers", "Los Angeles Clippers", "LA Clippers"])
   assert.equal(f.identityIn(1, 2020), null)
 })
 
@@ -68,4 +70,10 @@ test("the heading uses the latest name in the range and lists the others", () =>
   assert.equal(f.headingFor(CHA, 1999, 2005).note, "Includes the Charlotte Hornets (1999–00 to 2001–02).")
   assert.equal(f.headingFor(NOP, 2003, 2008).note, "Now the New Orleans Pelicans. Includes the New Orleans/Oklahoma City Hornets (2005–06 to 2006–07).")
   assert.deepEqual(f.headingFor(NOP, 1996, 1999), { name: "New Orleans Pelicans", note: null })
+})
+
+test("each division holds five teams", () => {
+  const sizes = {}
+  for (const { division } of Object.values(TEAM_INFO)) sizes[division] = (sizes[division] ?? 0) + 1
+  assert.deepEqual(sizes, { Atlantic: 5, Central: 5, Southeast: 5, Northwest: 5, Pacific: 5, Southwest: 5 })
 })
