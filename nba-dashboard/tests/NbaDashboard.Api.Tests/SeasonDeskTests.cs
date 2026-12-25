@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -53,24 +54,116 @@ public class SeasonDeskTests : IAsyncLifetime
     [Fact]
     public async Task ReplayPrintsALabeledPaperWithSlumpsAndStreaks()
     {
-        var page = JsonSerializer.SerializeToElement(await SeasonDesk.Replay(db, log, Night.AddDays(1)), EditionStore.Json);
+        var page = JsonSerializer.SerializeToElement(await SeasonDesk.Replay(db, log, Night.AddDays(1), EditionSource.Fictional), EditionStore.Json);
         if (Environment.GetEnvironmentVariable("SEASON_REPLAY_OUTPUT") is { Length: > 0 } path)
             await File.WriteAllTextAsync(path, page.GetRawText());
         Assert.True(page.GetProperty("reconstructed").GetBoolean());
         Assert.Equal("2023-12-10", page.GetProperty("edition").GetString());
         Assert.Equal("2023-12-09", page.GetProperty("gameDate").GetString());
-        var stories = page.GetProperty("briefs").EnumerateArray().Prepend(page.GetProperty("lead")).ToArray();
+        // These rows are made up, and the file has to say so.
+        Assert.Equal("fictional", page.GetProperty("source").GetString());
+        var stories = page.GetProperty("stories").EnumerateArray().ToArray();
         Assert.Equal(3, stories.Length);
-        var headlines = stories.Select(s => s.GetProperty("headline").GetString()).ToArray();
-        Assert.Contains("Player 1 scored 60, topping a personal season high of 39", headlines);
-        Assert.Contains("Player 4 scored 2 after averaging 30.0 over 8 games", headlines);
-        Assert.Contains("Player 3 scored at least 39 in 3 straight games played", headlines);
+        string[] Text(string name) => stories.Select(s => s.GetProperty(name).GetString()!).ToArray();
+        int At(string headline) => Array.IndexOf(Text("headline"), headline) is >= 0 and var i ? i : throw new Xunit.Sdk.XunitException(headline);
+        var (high, slump, run) = (At("Player 1 scored 60, topping a personal season high of 39"),
+            At("Player 4 scored 2 after averaging 30.0 over 8 games"), At("Player 3 scored at least 39 in 3 straight games played"));
         // The chart shows the same games the claim was proven on.
+        Assert.Equal(0, high);
         Assert.Equal(new[] { 17, 0, 4, 5, 4, 6, 6, 39, 60 },
-            stories[0].GetProperty("scores").EnumerateArray().Select(s => s.GetInt32()));
-        Assert.Equal("Player 1", stories[0].GetProperty("player").GetString());
+            stories[0].GetProperty("art").GetProperty("scores").EnumerateArray().Select(s => s.GetInt32()));
+        Assert.Equal(new[] { "breakout", "drop", "run" }, new[] { high, slump, run }.Select(i => stories[i].GetProperty("art").GetProperty("graphic").GetString()));
+        Assert.Equal("Player 1", Text("playerName")[0]);
         Assert.Equal(1, stories[0].GetProperty("teamId").GetInt32());
-        Assert.All(stories, s => Assert.Matches(@"^T\d \d+ · T\d \d+$", s.GetProperty("result").GetString()));
+        Assert.All(Text("resultText"), r => Assert.Matches(@"^T\d \d+ · T\d \d+$", r));
+        Assert.All(Text("place"), p => Assert.Equal("Example", p));
+        // Team 1 and Team 2 share a city, so the text needs their full names.
+        Assert.Equal("Example Team 1 beat Example Team 2 121–112. In the previous 8 regular-season appearances, Player 1 topped out at 39 points.", Text("deck")[0]);
+        Assert.Equal("Player 1 averaged 10.1 points per game across those 8 appearances. The rest of the team combined for 61 points against Example Team 2.",
+            Assert.Single(stories[0].GetProperty("body").EnumerateArray()).GetString());
+        string[][] Rows(int i) => stories[i].GetProperty("evidence").GetProperty("rows").EnumerateArray()
+            .Select(r => r.EnumerateArray().Select(c => c.ToString()).ToArray()).ToArray();
+        Assert.Equal(new[] { "Dec 9", "T2", "60", "W 121–112" }, Rows(high)[0]);
+        Assert.Equal(new[] { "60", "39", "17", "6", "6" }, Rows(high).Select(r => r[2]));
+        Assert.Equal(new[] { "2", "30", "30", "30", "30", "30" }, Rows(slump).Select(r => r[2]));
+        Assert.Equal("at T3", Rows(slump)[0][1]);
+        Assert.Equal(new[] { "39", "41", "40" }, Rows(run).Select(r => r[2]));
+        Assert.Equal(new[] { stories[run].GetProperty("id").GetString() },
+            stories[slump].GetProperty("related").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public async Task ReplayRefusesSeasonsWithRenamedTeams() =>
+        await Assert.ThrowsAsync<InvalidDataException>(() => SeasonDesk.Replay(db, log, new(2008, 1, 2), EditionSource.Nba));
+
+    private Task<Shortlist> Run(ListClient nba, EditionStore store, DateOnly today, int hour = 7) =>
+        DeskCommand.Morning(nba, db, store, today, new(hour, 30, 0), dir.FullName);
+
+    [Fact]
+    public async Task AQuietDayNeedsTheLeagueScheduleAndAnEmptyDatabase()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var (off, today) = (Night.AddDays(1), Night.AddDays(2));
+        DateOnly[] around = [Night, Night.AddDays(3)];
+        Assert.Equal("confirmedEmpty", (await Run(new(http, log) { Schedule = around }, store, today)).Schedule);
+        // The schedule is down, has not started, belongs to another season, or lists a game that night,
+        // such as a playoff game the season log would never show.
+        foreach (var nba in new ListClient[] { new(http, log), new(http, log) { Schedule = [Night.AddDays(3)] },
+            new(http, log) { Schedule = around, SeasonYear = "2022-23" }, new(http, log) { Schedule = [Night, off] } })
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => Run(nba, store, today));
+            Assert.Equal("unconfirmed", (await Run(nba, store, today, 8)).Schedule);
+        }
+        // Games are stored for a date the scoreboard shows as empty.
+        await Assert.ThrowsAsync<InvalidDataException>(() => Run(new(http, log) { Schedule = [Night.AddDays(-1)] }, store, off));
+        // A failed scoreboard retries until the last call and is never a quiet day.
+        await Assert.ThrowsAsync<HttpRequestException>(() => Run(new(http, log) { Down = true, Schedule = around }, store, today));
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { Down = true, Schedule = around }, store, today, 8)).Schedule);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFailedOrEmptyScoreboardLeavesTheEditorsDraftAlone(bool down)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        var early = today.ToDateTime(new(6, 30));
+        var draft = store.Tick(early, await Run(new(http, log) { Board = Scores }, store, today));
+        draft = store.Choose(early, draft.Version, "B");
+        store.SetTagline(early, draft.Version, draft.Revision, "Still mine.");
+        var broken = new ListClient(http, log) { Down = down };
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(broken, store, today));
+        Assert.Equal(("B", "Still mine."), (store.Read(today)!.Decision, store.Read(today)!.Tagline));
+        Assert.Equal("published", store.Tick(today.ToDateTime(new(8, 30)), await Run(broken, store, today, 8)).Status);
+        var lead = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir.FullName, "public", "2023-12-10.json"))).RootElement.GetProperty("stories")[0];
+        Assert.Equal((draft.Lead!.Headline, "Still mine."), (lead.GetProperty("headline").GetString(), lead.GetProperty("deck").GetString()));
+        Assert.True(lead.GetProperty("evidence").GetProperty("rows").GetArrayLength() > 0);
+    }
+
+    [Fact]
+    public async Task APostponedGameRunsTheFinalsAndSaysWhy()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var nba = new ListClient(http, log) { Board = Scores, Postponed = true };
+        await Assert.ThrowsAsync<InvalidDataException>(() => Run(nba, store, Night.AddDays(1)));
+        var list = await Run(nba, store, Night.AddDays(1), 8);
+        Assert.Equal(("played", "One of 3 games had no final score by the morning cutoff, so this edition carries verified finals only.", 2),
+            (list.Schedule, list.Reason, list.Finals!.Length));
+        Assert.Empty(list.Stories);
+    }
+
+    [Fact]
+    public async Task ABlockedDraftFromAnEarlierReleaseNeverRunsAsComplete()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        File.WriteAllText(Path.Combine(dir.FullName, "2023-12-10.json"),
+            """{"list":{"edition":"2023-12-10","blocker":"Check player coverage.","stories":[]},"version":"A","decision":"auto","status":"waiting"}""");
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { Down = true }, store, Night.AddDays(1), 8)).Schedule);
     }
 
     [Fact]
@@ -79,9 +172,9 @@ public class SeasonDeskTests : IAsyncLifetime
         var edition = Night.AddDays(1);
         var last = games[^1].Id;
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            SeasonDesk.Replay(db, log.Where(l => l.GameId != last).ToArray(), edition));
+            SeasonDesk.Replay(db, log.Where(l => l.GameId != last).ToArray(), edition, EditionSource.Fictional));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            SeasonDesk.Replay(db, log.Where(l => l.GameId != last || l.PlayerId != 3).ToArray(), edition));
+            SeasonDesk.Replay(db, log.Where(l => l.GameId != last || l.PlayerId != 3).ToArray(), edition, EditionSource.Fictional));
     }
 
     [Fact]
@@ -117,14 +210,14 @@ public class SeasonDeskTests : IAsyncLifetime
         var ranked = MorningPaper.Select(edition, Scores, slate, SeasonStories.Select(Night, log, games));
         Assert.NotEqual(plain.Stories, ranked.Stories);
 
-        var store = new EditionStore(dir.FullName);
+        var store = new EditionStore(dir.FullName, EditionSource.Fictional);
         var draft = store.Tick(early, EditionStore.KeepChoice(null, plain, plain));
         // Nobody has chosen yet, so the better list wins.
         Assert.Same(ranked, EditionStore.KeepChoice(draft, ranked, plain));
         store.Choose(early, draft.Version, "A");
         var done = store.Tick(early.AddMinutes(30), EditionStore.KeepChoice(store.Read(edition), ranked, plain));
         Assert.Equal("published", done.Status);
-        Assert.Equal(plain.Stories[0], done.Lead);
+        Assert.Equal(plain.Stories[0].Headline, done.Lead!.Headline);
     }
 
     [Fact]
@@ -193,6 +286,27 @@ public class SeasonDeskTests : IAsyncLifetime
         : NbaStatsClient(http, NullLogger<NbaStatsClient>.Instance)
     {
         public bool Down { get; set; }
+        public FinalScore[] Board { get; init; } = [];
+        public bool Postponed { get; init; }
+        public DateOnly[]? Schedule { get; init; }
+        public string SeasonYear { get; init; } = "2023-24";
+
+        private ScoreboardV2Response Scoreboard()
+        {
+            static List<JsonElement> Row(params object[] cells) => cells.Select(c => JsonSerializer.SerializeToElement(c)).ToList();
+            var date = $"{Night:yyyy-MM-dd}T00:00:00";
+            var games = Board.Select(s => Row(date, s.Id, s.HomeId, s.AwayId, 3)).ToList();
+            if (Postponed) games.Add(Row(date, "0022300098", 5, 6, 1));
+            return new()
+            {
+                ResultSets =
+                [
+                    new() { Name = "GameHeader", Headers = ["GAME_DATE_EST", "GAME_ID", "HOME_TEAM_ID", "VISITOR_TEAM_ID", "GAME_STATUS_ID"], RowSet = games },
+                    new() { Name = "LineScore", Headers = ["TEAM_ID", "GAME_ID", "PTS"],
+                        RowSet = Board.SelectMany(s => new[] { Row(s.HomeId, s.Id, s.Home), Row(s.AwayId, s.Id, s.Away) }).ToList() }
+                ]
+            };
+        }
         public int Calls { get; private set; }
 
         public static LeagueGameFinderResponse Response(IEnumerable<PlayerLine> log) => new()
@@ -209,6 +323,18 @@ public class SeasonDeskTests : IAsyncLifetime
             CancellationToken ct = default) where T : default
         {
             if (Down) throw new HttpRequestException("Timed out.");
+            if (endpoint == "scoreboardv2") return Task.FromResult((T?)(object)Scoreboard());
+            if (endpoint == "scheduleleaguev2")
+            {
+                if (Schedule == null) throw new HttpRequestException("Timed out.");
+                Assert.Equal("2023-24", parameters!["Season"]);
+                return Task.FromResult((T?)(object)new ScheduleLeagueV2Response { LeagueSchedule = new()
+                {
+                    SeasonYear = SeasonYear,
+                    GameDates = Schedule.Select(d => new ScheduleDate
+                        { GameDate = d.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture) + " 00:00:00", Games = [new() { GameId = "x" }] }).ToList()
+                } });
+            }
             Assert.Equal("leaguegamelog", endpoint);
             Assert.Equal("2023-24", parameters!["Season"]);
             Calls++;

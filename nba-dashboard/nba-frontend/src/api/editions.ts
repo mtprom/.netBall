@@ -1,58 +1,44 @@
-import { readDaily, type Edition, type Lead } from "./daily"
+import { readDaily, readPublished, type Edition } from "./daily"
 import { getEdition, PROPOSED } from "./pending"
 import { TEAM_INFO } from "../data/teams"
-import type { Paper, Story } from "../types/daily"
+import type { Paper } from "../types/daily"
 
-const GRAPHICS: Record<string, NonNullable<Story["art"]>["graphic"]> = { "season-high": "breakout", slump: "drop", streak: "run" }
-
-/** The one number a story is about. A one-point win has no featured player. */
-function figure({ angle, points }: Lead): Story["figure"] {
-  if (points !== null) return { value: String(points), label: "Points" }
-  return angle === "finish" ? { value: "1", label: "Point margin" } : null
-}
-
-function art({ angle, scores }: Lead): Story["art"] {
-  const graphic = GRAPHICS[angle ?? ""]
-  return graphic && scores ? { graphic, scores } : null
-}
-
-/** Presents a published edition file through the same page as a full edition. */
-export function toPaper(edition: Edition): Paper {
-  const { lead } = edition
-  const printed = lead === null ? [] : [lead, ...(edition.briefs ?? [])]
-  const stories = printed.map((lead, i): Story => {
-    // Fictional demo teams and players have no page or color.
-    const known = lead.teamId != null && lead.teamId in TEAM_INFO
-    return {
-      id: `${edition.edition}-${i === 0 ? "lead" : `brief-${i}`}`,
-      place: "",
-      headline: lead.headline,
-      deck: i === 0 ? edition.tagline ?? "" : lead.result,
-      body: [],
-      game: null,
-      resultText: lead.result,
-      gameId: lead.gameId,
-      teamId: known ? lead.teamId! : null,
-      playerId: known ? lead.playerId ?? null : null,
-      playerName: lead.player ?? null,
-      figure: figure(lead),
-      art: art(lead),
-      split: lead.points === null || lead.teammates === null ? null : [{ label: "Featured player", value: lead.points }, { label: "Teammates", value: lead.teammates }],
-      evidence: null,
-      related: [],
-      sources: [],
-    }
-  })
+/** Presents a version 1 example, which carries one bare headline, through the same page. */
+export function toPaper({ edition, gameDate, lead, reason, results }: Edition): Paper {
   return {
-    edition: edition.edition,
-    gameDate: edition.gameDate,
+    edition, gameDate, reconstructed: true, note: null,
     status: lead === null ? "limited" : "complete",
-    reason: edition.reason ?? null,
-    reconstructed: edition.reconstructed ?? false,
-    note: null,
-    stories,
-    finals: edition.results ?? [],
+    reason: reason ?? null,
+    finals: results ?? [],
+    stories: lead === null ? [] : [{
+      id: `${edition}-lead`, place: "", headline: lead.headline, deck: "", body: [], game: null,
+      resultText: lead.result, gameId: lead.gameId, teamId: null, playerId: null, playerName: null,
+      figure: lead.points === null ? null : { value: String(lead.points), label: "Points" },
+      split: lead.points === null || lead.teammates === null ? null
+        : [{ label: "Featured player", value: lead.points }, { label: "Teammates", value: lead.teammates }],
+      evidence: null, related: [], sources: [],
+    }],
   }
+}
+
+/** Made-up teams have no page, color or label, so a sample prints its own score line instead. */
+function withoutUnknownTeams(paper: Paper): Paper {
+  const known = (id: number | null) => id !== null && id in TEAM_INFO
+  return { ...paper, stories: paper.stories.map(story => ({
+    ...story,
+    teamId: known(story.teamId) ? story.teamId : null,
+    playerId: known(story.teamId) ? story.playerId : null,
+    game: story.game && known(story.game.homeTeamId) && known(story.game.visitorTeamId) ? story.game : null,
+  })) }
+}
+
+/** The demo takes only files marked fictional. Every other page takes only real editions for the day. */
+export function readEdition(data: unknown, demo: boolean, date: string): Paper {
+  if (!demo) return readPublished(data, "nba", date)
+  const sample = data as { schemaVersion?: number; paper?: unknown } | null
+  // `desk demo` wraps the published file with the private draft it came from.
+  if (sample?.paper) return withoutUnknownTeams(readPublished(sample.paper, "fictional"))
+  return sample?.schemaVersion === 1 ? toPaper(readDaily(data, demo)) : withoutUnknownTeams(readPublished(data, "fictional"))
 }
 
 /** Loads one edition. Null means none exists for the date; an unreadable or rejected edition throws. */
@@ -63,5 +49,5 @@ export async function loadEdition(date: string, demo: boolean, revision: number 
   // A static host answers a missing file with 404 or with the application page.
   if (response.status === 404 || response.headers.get("content-type")?.includes("text/html")) return null
   if (!response.ok) throw new Error(`Edition request failed with ${response.status}`)
-  return toPaper(readDaily(await response.json(), demo, date))
+  return readEdition(await response.json(), demo, date)
 }

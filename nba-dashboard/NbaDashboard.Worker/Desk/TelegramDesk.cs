@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using NbaDashboard.Core.Editorial;
 
 namespace NbaDashboard.Worker.Desk;
 
@@ -17,7 +18,7 @@ public sealed class TelegramDesk
     public TelegramDesk(string root, long owner, Func<DateTime> clock, Func<string, object, Task<JsonElement>> api)
     {
         if (owner <= 0) throw new ArgumentOutOfRangeException(nameof(owner));
-        store = new(root);
+        store = new(root, EditionSource.Nba);
         path = Path.Combine(root, "telegram.json");
         now = clock;
         call = api;
@@ -130,7 +131,17 @@ public sealed class TelegramDesk
         var rows = new List<object[]>();
         object Button(string text, string action) => new { text, callback_data = $"{stamp}:{page}:{action}" };
         var text = $"Morning Paper · {date:MMM d}\n";
-        if (stories.Length == 0) text += e.List.Blocker;
+        if (stories.Length == 0)
+        {
+            var held = e.Decision == "hold";
+            text += e.List.Blocker ?? "No NBA games yesterday.";
+            text += e.Status == "published" ? "\n\nPublished without a lead story."
+                : held ? "\n\nOn hold. Nothing will run."
+                : e.List.Blocker == null ? "\n\nThe quiet-day edition runs at 7 AM."
+                : "\n\nIf this doesn’t clear, an edition without a lead runs at 8:30 AM.";
+            if (time.Hour < 7 && e.Status != "published")
+                rows.Add([held ? Button("Reset to auto", "reset") : Button("Hold", "hold")]);
+        }
         else
         {
             var story = stories[page];
@@ -180,7 +191,7 @@ public sealed class TelegramDesk
             var e = store.Read(DateOnly.FromDateTime(time));
             var parts = data.GetString()!.Split(':');
             if (e == null || parts.Length != 3 || parts[0] != state.Stamp || parts[0] != Stamp(e, time) ||
-                parts[1] != state.Page.ToString() || state.Page >= e.List.Stories.Length) return;
+                parts[1] != state.Page.ToString() || (state.Page >= e.List.Stories.Length && parts[2] is not ("hold" or "reset"))) return;
             var action = parts[2];
             if (action is "next" or "prev")
             {

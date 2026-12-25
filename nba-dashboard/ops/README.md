@@ -29,7 +29,7 @@ Replace `2024-03-01` with any `YYYY-MM-DD` that has a preceding day. Inspect `dr
 
 For a browser preview, run `mkdir -p nba-frontend/public` and then `ops/demo > nba-frontend/public/desk-demo.json`, then `cd nba-frontend && npm run dev`. Open /daily?demo on the printed origin. The preview is explicitly labeled fictional. Remove the generated sample before building a public image. The normal /daily page accepts only today's Chicago edition. Existing routes stay in place.
 
-The example chooses Sam Rivers scoring 54 against 48 for the rest of his team, ahead of a 51-point scorer and a one-point win. The three rules are provisional. They require a 30+ scorer outscoring his teammates, 50+ points, or a one-point game. Each game and angle can appear once. The demo has no season history, so it shows none of the season stories below. No photo, career or league record claims. A quiet slate or unknown schedule leaves the page empty. Add an exact-date archive only after validating its sources.
+The example chooses Sam Rivers scoring 54 against 48 for the rest of his team, ahead of a 51-point scorer and a one-point win. The three rules are provisional. They require a 30+ scorer outscoring his teammates, 50+ points, or a one-point game. Each game and angle can appear once. The demo has no season history, so it shows none of the season stories below. No photo, career or league record claims. The demo never shows a quiet or limited edition. Add an exact-date archive only after validating its sources.
 
 ## Season highs, slumps and streaks
 
@@ -45,7 +45,7 @@ To rebuild a past edition from a stored season, without writing to the database 
 dc run --rm --no-deps worker desk replay 2024-01-15 > 2024-01-15.json
 ```
 
-The result is marked `reconstructed`, and the page labels it. The public file now carries the other picks as `briefs`. Files published earlier still open.
+The result is marked `reconstructed`, and the page labels it. Seasons before 2015-16 are refused, because only current team names are stored. See [the edition format](EDITION-FORMAT.md) for every field and state.
 
 ## Bring the server back
 
@@ -94,7 +94,7 @@ Install one line in the Linux operator's crontab, using the real paths and an ac
 */15 * * * * flock -n /srv/netball/.desk.lock /srv/netball/nba-dashboard/ops/desk scheduled
 ```
 
-Chicago defaults come from the handoff. Hangfire collects box scores at 04:00, season averages at 04:30 and standings at 05:00 (05:00 to 06:00 Eastern). At 06:00 the desk syncs yesterday again, which fills anything that sweep missed. At 06:30 and 06:45 it prepares the shortlist. At 07:00 it rechecks and publishes, with retries through 08:45 and another sync at 07:45. A completed date is immutable. The browser reads only the public date file, never drafts. If there is no edition at 09:00, check cron output, `ops/desk show` and `ops/desk coverage`. A failed scoreboard request can leave an earlier draft visible privately. Only status published means the file was released.
+Chicago defaults come from the handoff. Hangfire collects box scores at 04:00, season averages at 04:30 and standings at 05:00 (05:00 to 06:00 Eastern). At 06:00 the desk syncs yesterday again, which fills anything that sweep missed. At 06:30 and 06:45 it prepares the shortlist. At 07:00 it rechecks and publishes a paper with a lead, or a confirmed quiet day, with retries through 08:45 and another sync at 07:45. From 08:30 it publishes what it can prove without a lead: final scores with the reason, or a note that the schedule could not be verified. A completed date is immutable. The browser reads only the public date file, never drafts. If there is no edition at 09:00, check cron output, `ops/desk show` and `ops/desk coverage`. A failed scoreboard request can leave an earlier draft visible privately. Only status published means the file was released.
 
 The live path expects scoreboardv2 GameHeader and LineScore for yesterday. It compares final scores and IDs with stored games, matches traditional and advanced player/team identities and reconciles scoring. It blocks mixed or unsupported slates, including playoffs. Verify the live response format and feed availability on the box. Publication is single-host only. No automatic correction of released editions. Remove the cron line to pause future editions. Preserve /var/lib/netball/desk and the database volume.
 

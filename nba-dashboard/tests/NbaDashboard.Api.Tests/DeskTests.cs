@@ -51,9 +51,11 @@ public class DeskTests : IDisposable
             new("002demo001", "share", "Sam Rivers outscored his teammates 54–48", "OAK 98 · FOX 102", 206, 10, 54, 48, 1, "Sam Rivers"),
             new("002demo002", "scoring", "Alex Lake scored 51", "BAY 107 · ELM 116", 151, 30, 51, 65, 3, "Alex Lake"),
             new("002demo003", "finish", "SEA won by a single point", "SEA 109 · ASH 108", 100, TeamId: 6)
-        }, list.Stories);
+        }, list.Stories.Select(s => s with { Article = null }));
         Assert.Equal("published", demo.GetProperty("status").GetString());
-        Assert.Equal(list.Stories[0], demo.GetProperty("lead").Deserialize<Story>(EditionStore.Json));
+        Assert.Equal(demo.GetProperty("draft").GetProperty("list").GetProperty("stories")[0].GetRawText().Replace(" ", ""),
+            demo.GetProperty("lead").GetRawText().Replace(" ", ""));
+        Assert.Equal("fictional", demo.GetProperty("paper").GetProperty("source").GetString());
     }
 
     [Theory]
@@ -112,7 +114,7 @@ public class DeskTests : IDisposable
         var late = SelectAt(DateTime.UnixEpoch.AddYears(100));
         Assert.Equal(early.Edition, late.Edition);
         Assert.Equal(early.Blocker, late.Blocker);
-        Assert.Equal(early.Stories, late.Stories);
+        Assert.Equal(JsonSerializer.Serialize(early), JsonSerializer.Serialize(late));
     }
 
     [Fact]
@@ -120,7 +122,7 @@ public class DeskTests : IDisposable
     {
         var (scores, games) = DeskDemo.Fixture(Date);
         var list = MorningPaper.Select(Date, scores.Reverse().ToArray(), games);
-        Assert.Equal(Sample().Stories, list.Stories);
+        Assert.Equal(JsonSerializer.Serialize(Sample().Stories), JsonSerializer.Serialize(list.Stories));
         Assert.Equal(new[] { "share", "scoring", "finish" }, list.Stories.Select(x => x.Angle));
         Assert.Equal(48, list.Stories[0].Teammates);
     }
@@ -154,22 +156,23 @@ public class DeskTests : IDisposable
     [Fact]
     public void OverrideSurvivesRestartAndTheOtherPicksRunAsBriefs()
     {
-        var store = new EditionStore(dir.FullName);
+        var store = new EditionStore(dir.FullName, EditionSource.Fictional);
         var draft = store.Tick(Morning, Sample());
         Assert.Throws<InvalidOperationException>(() => store.Choose(Morning, "old", "B"));
         Assert.Throws<InvalidOperationException>(() => store.Choose(Morning, draft.Version, "D"));
         Assert.Throws<InvalidOperationException>(() => store.Choose(Morning.AddMinutes(30), draft.Version, "A"));
         store.Choose(Morning, draft.Version, "B");
-        var fresh = new EditionStore(dir.FullName);
+        var fresh = new EditionStore(dir.FullName, EditionSource.Fictional);
         var edition = fresh.Tick(Morning.AddMinutes(30), Sample());
         Assert.Equal("published", edition.Status);
         Assert.Equal("scoring", edition.Lead!.Angle);
         var path = Path.Combine(dir.FullName, "public", "2026-12-12.json");
         var content = File.ReadAllText(path);
         var page = JsonDocument.Parse(content).RootElement;
-        Assert.Equal("scoring", page.GetProperty("lead").GetProperty("angle").GetString());
-        Assert.Equal(new[] { "share", "finish" },
-            page.GetProperty("briefs").EnumerateArray().Select(b => b.GetProperty("angle").GetString()));
+        Assert.Equal(new[] { "2026-12-12-002demo002-scoring-30", "2026-12-12-002demo001-share-10", "2026-12-12-002demo003-finish-6" },
+            page.GetProperty("stories").EnumerateArray().Select(b => b.GetProperty("id").GetString()));
+        Assert.Equal((2, "fictional", "complete", "played"), (page.GetProperty("schemaVersion").GetInt32(), page.GetProperty("source").GetString(),
+            page.GetProperty("status").GetString(), page.GetProperty("schedule").GetString()));
         Assert.False(page.GetProperty("reconstructed").GetBoolean());
         Assert.False(page.TryGetProperty("decision", out _));
         fresh.Tick(Morning.AddHours(1), new(Date, "late", []));
@@ -179,7 +182,7 @@ public class DeskTests : IDisposable
     [Fact]
     public void HoldSurvivesNewEvidenceAndResetRestoresAuto()
     {
-        var store = new EditionStore(dir.FullName);
+        var store = new EditionStore(dir.FullName, EditionSource.Fictional);
         var draft = store.Tick(Morning, Sample());
         store.Choose(Morning, draft.Version, "hold");
         Assert.Null(store.Tick(Morning, Sample()).Lead);
@@ -192,10 +195,139 @@ public class DeskTests : IDisposable
         Assert.Equal("share", store.Tick(Morning.AddMinutes(30), Sample()).Lead!.Angle);
     }
 
+    private JsonElement? Page()
+    {
+        var path = Path.Combine(dir.FullName, "public", "2026-12-12.json");
+        return File.Exists(path) ? JsonDocument.Parse(File.ReadAllText(path)).RootElement : null;
+    }
+
+    [Fact]
+    public void StoriesCarryAnArticleEvidenceAndAnEditorsTagline()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var draft = store.Tick(Morning, Sample());
+        store.SetTagline(Morning, draft.Version, draft.Revision, "A night to frame.");
+        store.Tick(Morning.AddMinutes(30), Sample());
+        var stories = Page()!.Value.GetProperty("stories").EnumerateArray().ToArray();
+        string[] Body(int i) => stories[i].GetProperty("body").EnumerateArray().Select(b => b.GetString()!).ToArray();
+        // The fixture's teams have no city, so the text uses their abbreviation.
+        const string summary = "FOX beat OAK 102–98. Sam Rivers scored 54 points for FOX, and the rest of the team combined for 48.";
+        Assert.Equal("A night to frame.", stories[0].GetProperty("deck").GetString());
+        // Three players tied for OAK's lead, so no line names one of them.
+        Assert.Equal(new[] { summary }, Body(0));
+        Assert.Equal("ELM beat BAY 116–107. Alex Lake scored 51 points for ELM, and the rest of the team combined for 65.",
+            stories[1].GetProperty("deck").GetString());
+        Assert.Equal(new[] { "Sample led SEA with 23 points. Kit Park led ASH with 27 points." }, Body(2));
+        var table = stories[0].GetProperty("evidence");
+        Assert.Equal(102, table.GetProperty("rows").EnumerateArray().Last()[1].GetInt32());
+        Assert.Equal(102, table.GetProperty("rows").EnumerateArray().SkipLast(1).Sum(r => r[1].GetInt32()));
+        Assert.Equal("NBA box score, checked against the final score.", stories[0].GetProperty("sources")[0].GetString());
+        Assert.Equal(0, stories[0].GetProperty("game").GetProperty("overtimes").GetInt32());
+    }
+
+    [Fact]
+    public void AConfirmedQuietDayRunsAtSeven()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        Assert.Equal("ready", store.Tick(Morning, Shortlist.Quiet(Date)).Status);
+        Assert.Null(Page());
+        Assert.Equal("published", store.Tick(Morning.AddMinutes(30), Shortlist.Quiet(Date)).Status);
+        var page = Page()!.Value;
+        Assert.Equal(("complete", "confirmedEmpty", 0), (page.GetProperty("status").GetString(),
+            page.GetProperty("schedule").GetString(), page.GetProperty("stories").GetArrayLength()));
+    }
+
+    [Theory]
+    [InlineData("incomplete", "limited", "played", "One of 3 box scores didn’t pass our checks by the morning cutoff, so this edition carries verified finals only.", 3)]
+    [InlineData("unconfirmed", "limited", "unconfirmed", null, 0)]
+    [InlineData("nothing", "complete", "played", null, 3)]
+    public void AnEditionWithoutALeadWaitsForTheLastCall(string night, string status, string schedule, string? reason, int finals)
+    {
+        var (scores, games) = DeskDemo.Fixture(Date, night == "incomplete");
+        if (night == "nothing")
+            foreach (var game in games)
+            {
+                // Level every scorer out and widen the one-point game.
+                foreach (var team in game.PlayerGameStats.GroupBy(p => p.TeamId))
+                {
+                    var total = team.Sum(p => p.Points);
+                    foreach (var (p, i) in team.Select((p, i) => (p, i))) p.Points = total / 5 + (i < total % 5 ? 1 : 0);
+                }
+                if (game.Id != "002demo003") continue;
+                game.PlayerGameStats.First(p => p.TeamId == game.HomeTeamId).Points -= 5;
+                game.HomeScore -= 5;
+                scores[2] = scores[2] with { Home = game.HomeScore };
+            }
+        var list = night == "unconfirmed" ? Shortlist.Unconfirmed(Date) : MorningPaper.Select(Date, scores, games);
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        store.Tick(Morning.AddMinutes(30), list);
+        store.Tick(Morning.AddMinutes(119), list);
+        Assert.Null(Page());
+        Assert.Equal("published", store.Tick(Morning.AddHours(2), list).Status);
+        var page = Page()!.Value;
+        Assert.Equal((status, schedule, reason, finals), (page.GetProperty("status").GetString(), page.GetProperty("schedule").GetString(),
+            page.GetProperty("reason").GetString(), page.GetProperty("finals").GetArrayLength()));
+        Assert.Equal(0, page.GetProperty("stories").GetArrayLength());
+        Assert.DoesNotContain("sync", page.GetRawText());
+    }
+
+    [Fact]
+    public void AHoldStillStopsEveryEdition()
+    {
+        foreach (var list in new[] { Shortlist.Quiet(Date), Shortlist.Unconfirmed(Date), Sample() })
+        {
+            var store = new EditionStore(Path.Combine(dir.FullName, list.Schedule + list.Stories.Length), EditionSource.Nba);
+            var draft = store.Tick(Morning, list);
+            store.Choose(Morning, draft.Version, "hold");
+            Assert.Equal("held", store.Tick(Morning.AddHours(2), list).Status);
+            Assert.Empty(dir.GetDirectories("public", SearchOption.AllDirectories));
+        }
+    }
+
+    [Fact]
+    public void ATaglineLastsWhileItsLeadsFactsDo()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var list = Sample();
+        var draft = store.Tick(Morning, list);
+        store.SetTagline(Morning, draft.Version, draft.Revision, "Keep me.");
+        Assert.Equal("Keep me.", store.Tick(Morning, list with { Stories = list.Stories[..2] }).Tagline);
+        Shortlist corrected = list with { Stories = [list.Stories[0] with { Points = 55 }, .. list.Stories[1..]] };
+        Assert.Null(store.Tick(Morning, corrected).Tagline);
+    }
+
+    [Fact]
+    public void ATeammateWithoutAStoredNameStillPrints()
+    {
+        var (scores, games) = DeskDemo.Fixture(Date);
+        games[0].PlayerGameStats.Last(p => p.TeamId == 1).Player.FirstName = "";
+        var rows = MorningPaper.Select(Date, scores, games).Stories[0].Article!.Evidence.Rows;
+        Assert.Contains(rows, r => r[0] is "Name not stored");
+    }
+
+    [Fact]
+    public void ADraftFromAnEarlierReleaseKeepsItsLeadAndTagline()
+    {
+        // What the first release saved: fewer story fields and a version made from the whole file.
+        var old = Sample().Stories.Select(s => new { s.GameId, s.Angle, s.Headline, s.Result, s.Priority, s.PlayerId, s.Points, s.Teammates });
+        File.WriteAllText(Path.Combine(dir.FullName, "2026-12-12.json"), JsonSerializer.Serialize(new
+        {
+            list = new { edition = Date, blocker = (string?)null, stories = old }, version = "FDD5B391B1A4B3AD",
+            decision = "B", status = "ready", tagline = "Lake arrives.", revision = 2
+        }, EditionStore.Json));
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var next = store.Tick(Morning, Sample());
+        Assert.Equal(("B", "Lake arrives.", 2L, "FDD5B391B1A4B3AD"), (next.Decision, next.Tagline, next.Revision, next.Version));
+        store.Tick(Morning.AddMinutes(30), Sample());
+        var lead = Page()!.Value.GetProperty("stories")[0];
+        Assert.Equal(("Alex Lake scored 51", "Lake arrives."), (lead.GetProperty("headline").GetString(), lead.GetProperty("deck").GetString()));
+        Assert.StartsWith("ELM beat BAY 116–107.", lead.GetProperty("body")[0].GetString());
+    }
+
     [Fact]
     public void MissedWindowDoesNotPublish()
     {
-        var store = new EditionStore(dir.FullName);
+        var store = new EditionStore(dir.FullName, EditionSource.Fictional);
         store.Tick(Morning.AddHours(3), Sample());
         Assert.False(Directory.Exists(Path.Combine(dir.FullName, "public")));
     }
