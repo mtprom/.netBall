@@ -153,7 +153,7 @@ test("a dated published headline uses the historical name and carries no invente
   const { publishedIssue } = await vite.ssrLoadModule("/src/pages/ReadingRoomPage.tsx")
   const { ReadingRoom } = await vite.ssrLoadModule("/src/ReadingRoom.tsx")
   const { readerPath } = await vite.ssrLoadModule("/src/lib/links.ts")
-  const paper = { edition: "2007-03-02", gameDate: "2007-03-01", stories: [{
+  const paper = { edition: "2007-03-02", gameDate: "2007-03-01", finals: ["Lake 100 · Dune 96"], stories: [{
     id: "2007-03-02-lead", place: "", headline: "Vale scores 30", deck: "", body: [], game: null,
     resultText: "Lake 100 · Dune 96", gameId: "a", teamId: 1610612760, playerId: 9, playerName: "Theo Vale",
     evidence: null, related: [], sources: [],
@@ -165,6 +165,12 @@ test("a dated published headline uses the historical name and carries no invente
   assert.match(html, /id="story-2007-03-02-lead" open=""/)
   assert.match(html, /Seattle SuperSonics/)
   assert.match(html, /compare\?a=theo-vale-9/)
-  assert.doesNotMatch(html, /Thunder|See the evidence|Source ·/)
+  assert.doesNotMatch(html, /Thunder|See the evidence|Source ·|Final scores/)
+  const empty = over => renderToStaticMarkup(createElement(ReadingRoom, { issue: publishedIssue({ ...paper, schedule: "played", stories: [], ...over }) }))
+  assert.match(empty({}), /No qualifying articles.*Final scores · 2007-03-01.*Lake 100 · Dune 96/)
+  const quiet = empty({ schedule: "confirmedEmpty", finals: [] })
+  assert.match(quiet, /No NBA games were scheduled for March 1, 2007/)
+  assert.doesNotMatch(quiet, /No qualifying|Final scores/)
+  assert.doesNotMatch(empty({ schedule: "unconfirmed", finals: [] }), /No NBA games|Final scores/)
   assert.equal(readerPath(issue.date, "a & b", 1), "/reading-room?date=2007-03-02&revision=1&story=a+%26+b")
 })
