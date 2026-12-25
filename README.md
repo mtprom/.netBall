@@ -43,6 +43,6 @@ Remove the generated `desk-demo.json` from `nba-frontend/public` before building
 | [Infrastructure](nba-dashboard/NbaDashboard.Infrastructure/) | Maps game, team, and player records to PostgreSQL with Entity Framework Core 8. |
 | [Core](nba-dashboard/NbaDashboard.Core/) | Defines the basketball data model and the rules for discovering and ranking stories. |
 | [ASP.NET Core API](nba-dashboard/NbaDashboard.Api/Controllers/) | Serves matchup history, player and team analytics, standings, and recent performance. |
-| [React frontend](nba-dashboard/nba-frontend/src/) | Renders interactive charts and filters with TypeScript, Recharts, and Tailwind CSS. Vite runs the development server and builds the app. |
+| [React frontend](nba-dashboard/nba-frontend/src/) | Renders interactive charts and filters with TypeScript and Tailwind CSS. Vite runs the development server and builds the app. |
 
-For an example that crosses the backend and frontend, the [Daily replay guide](nba-dashboard/ops/DAILY-CONTRACT.md) traces fictional box scores through SQLite and into React. With one advanced stat row missing, the reader still shows three verified scores and explains why it withheld the headline.
+Each morning becomes one file. [The edition format](nba-dashboard/ops/EDITION-FORMAT.md) lists every field, and the page refuses a file that contradicts itself.

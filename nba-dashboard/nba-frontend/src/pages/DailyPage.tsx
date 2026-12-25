@@ -1,7 +1,5 @@
-// The replay test loads this module without the app's Vite config, so imports stay relative.
 import { Link, useSearchParams } from "react-router-dom"
-import type { Edition } from "../api/daily"
-import { loadEdition, toPaper } from "../api/editions"
+import { loadEdition } from "../api/editions"
 import { getResults, getUpcomingGames } from "../api/games"
 import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "../api/standings"
@@ -60,7 +58,8 @@ export default function DailyPage() {
     change("team", team)
   }
 
-  if (demo) return <DailyView demo paper={paper} message={settled ? "Sample unavailable." : "Checking the morning edition…"} />
+  if (demo) return paper ? <FrontPage paper={paper} demo />
+    : <p role="status" className="copy py-9">{settled ? "Sample unavailable." : "Checking the morning edition…"}</p>
 
   const results = slate.data
   const lastNight = date === today && gameDate === dayBefore
@@ -101,10 +100,4 @@ function NoEdition({ date, today, revision, onLatest }: { date: string; today: s
       <p className="copy" role="status">{date === today ? "Today’s paper hasn’t been published. Check below for available results." : `Nothing was published on ${formatDay(date, { month: "long", day: "numeric", year: "numeric" })}.`}</p>
     </div>
   )
-}
-
-/** Renders one validated edition file. Used by the demo and the replay test. */
-export function DailyView({ demo, paper, message }: { demo: boolean; paper: Edition | ReturnType<typeof toPaper> | null; message: string }) {
-  if (!paper) return <p role="status" className="copy py-9">{message}</p>
-  return <FrontPage paper={"stories" in paper ? paper : toPaper(paper)} demo={demo} />
 }

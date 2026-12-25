@@ -79,13 +79,6 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               {lead.evidence && <button type="button" className="secondary" onClick={() => setOpen(true)}>See the evidence</button>}
             </div>
           )}
-          {!lead.evidence && lead.split && (
-            <details className="plot-data">
-              <summary>Behind the headline</summary>
-              <p>{lead.split[0].value} points by the featured player + {lead.split[1].value} by teammates = {lead.split[0].value + lead.split[1].value} team points.</p>
-              <p><small>{paper.gameDate} · Game {lead.gameId}</small></p>
-            </details>
-          )}
         </div>
         {lead.figure && (
           <div className="lead-art">
