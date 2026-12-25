@@ -111,7 +111,7 @@ public static class DeskCommand
         catch (Exception ex)
         {
             Console.Error.WriteLine($"No confirmed slate ({ex.GetType().Name}).");
-            if (await Unsettled(db, board, store.Read(today)?.List, today, time >= EditionStore.LastCall) is { } unsettled)
+            if (await Unsettled(nba, db, board, store.Read(today)?.List, today, time >= EditionStore.LastCall, root) is { } unsettled)
                 return unsettled;
             throw;
         }
@@ -129,8 +129,8 @@ public static class DeskCommand
 
     // What to save when the night can't be confirmed, or null to leave the saved draft alone and retry.
     // An early draft matters even without stories, because an editor can only hold what exists.
-    private static async Task<Shortlist?> Unsettled(AppDbContext db, ScoreboardV2Response? board, Shortlist? saved,
-        DateOnly today, bool lastCall)
+    private static async Task<Shortlist?> Unsettled(NbaStatsClient nba, AppDbContext db, ScoreboardV2Response? board,
+        Shortlist? saved, DateOnly today, bool lastCall, string root)
     {
         // A blocked draft from an older release has no public reason to print, so it does not count.
         var kept = saved is { Blocker: not null, Finals: null, Schedule: not EditionSchedule.Unconfirmed } ? null : saved;
@@ -138,10 +138,33 @@ public static class DeskCommand
             return kept is { Blocker: null } && !lastCall ? null : partial;
         if (kept == null) return Shortlist.Unconfirmed(today);
         if (!lastCall) return null;
-        // Out of retries. Use what an earlier run confirmed, unless a game has turned up on a quiet day.
+        // Out of retries. Use what an earlier run confirmed, if it still holds.
         var listed = board?.ResultSets.FirstOrDefault(s => s.Name == "GameHeader")?.RowSet.Count > 0;
-        return kept.Schedule == EditionSchedule.ConfirmedEmpty && (listed || await SeasonDesk.AnyStored(db, today.AddDays(-1)))
-            ? Shortlist.Unconfirmed(today) : kept;
+        if (kept.Schedule == EditionSchedule.ConfirmedEmpty)
+            return listed || await SeasonDesk.AnyStored(db, today.AddDays(-1)) ? Shortlist.Unconfirmed(today) : kept;
+        return kept.Finals == null ? kept : await Recheck(nba, db, kept, today, root);
+    }
+
+    // Stored scores can be corrected after a draft is saved. Build the paper again from what is stored
+    // now, and use it only if every claim and final in the draft comes out the same.
+    private static async Task<Shortlist> Recheck(NbaStatsClient nba, AppDbContext db, Shortlist kept, DateOnly today, string root)
+    {
+        var games = await SeasonDesk.Slate(db, today.AddDays(-1));
+        var slate = games.Select(g => new FinalScore(g.Id, g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore)).ToArray();
+        var plain = MorningPaper.Select(today, slate, games);
+        var still = kept.Finals!.Intersect(plain.Finals ?? []).ToArray();
+        if (still.Length == kept.Finals!.Length)
+        {
+            // An edition with a reason claims only its finals.
+            if (kept.Reason != null) return kept;
+            if (still.Length == plain.Finals?.Length)
+            {
+                var ranked = MorningPaper.Select(today, slate, games, await SeasonDesk.Latest(nba, db, today.AddDays(-1), slate, root));
+                foreach (var now in new[] { ranked, plain })
+                    if (EditionStore.VersionOf(now) == EditionStore.VersionOf(kept)) return now with { Finals = kept.Finals, Note = kept.Note };
+            }
+        }
+        return MorningPaper.Changed(today, still) with { Note = kept.Note };
     }
 
     // A sentence for the reader, or null when every listed game went ahead.

@@ -90,6 +90,10 @@ public static class MorningPaper
     public static Shortlist AllCalledOff(DateOnly edition) => new(edition, "Every game was called off.", [], Finals: [],
         Reason: "Every game on the schedule was called off, so there are no results.");
 
+    // Stored facts no longer match a draft, and there is no scoreboard to settle it.
+    public static Shortlist Changed(DateOnly edition, string[] finals) => new(edition, "Stored results changed after the draft was saved.", [],
+        Finals: finals, Reason: "Some stored results changed after we first checked them, " + Carries(finals));
+
     // The scoreboard listed more games than it marked final by the last call.
     public static Shortlist WithoutEveryFinal(DateOnly edition, int listed, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games)
     {

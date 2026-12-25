@@ -218,6 +218,49 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Empty((await Run(late, store, today, 8)).Stories);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ACorrectedScoreNeverRunsFromAnOldDraft(bool down, bool scoreToo)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        var draft = store.Tick(today.ToDateTime(new(6, 30)), await Run(new(http, log) { Board = Scores }, store, today, 6));
+        Assert.Contains("scored 60", draft.Lead!.Headline);
+        var row = await db.PlayerGameStats.Include(p => p.Game).SingleAsync(p => p.GameId == draft.Lead.GameId && p.Points == 60);
+        row.Points = 59;
+        if (!scoreToo) (await db.PlayerGameStats.FirstAsync(p => p.GameId == row.GameId && p.TeamId == row.TeamId && p.PlayerId != row.PlayerId)).Points++;
+        else if (row.TeamId == row.Game.HomeTeamId) row.Game.HomeScore--;
+        else row.Game.VisitorScore--;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var last = store.Tick(today.ToDateTime(new(8, 30)), await Run(new(http, log) { Down = down }, store, today, 8));
+        Assert.Equal("published", last.Status);
+        Assert.Empty(last.List.Stories);
+        Assert.StartsWith("Some stored results changed", last.List.Reason);
+        // A final that changed is dropped too. One that did not still prints.
+        Assert.Equal(draft.List.Finals!.Length - (scoreToo ? 1 : 0), last.List.Finals!.Length);
+        Assert.DoesNotContain("scored 60", File.ReadAllText(Path.Combine(dir.FullName, "public", "2023-12-10.json")));
+    }
+
+    [Fact]
+    public async Task ALimitedDraftDropsAFinalThatChanged()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        store.Tick(today.ToDateTime(new(6, 30)), await Run(new(http, log) { Board = Scores, Extra = ["Halftime"] }, store, today, 6));
+        var id = Scores[0].Id;
+        (await db.Games.SingleAsync(g => g.Id == id)).HomeScore += 2;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var list = await Run(new(http, log) { Down = true }, store, today, 8);
+        Assert.StartsWith("Some stored results changed", list.Reason);
+        Assert.Single(list.Finals!);
+    }
+
     [Fact]
     public async Task AFinishedGameWithoutAScoreCountsAsOneWithoutAFinal()
     {
