@@ -8,18 +8,18 @@ public class ScoringWindowTests
     private static readonly DateOnly Start = new(2023, 12, 1);
 
     private static ScoringWindow? Window(params int[] scores) =>
-        ScoringWindow.Measure(scores.Select((p, i) => new ScoringRow($"g{i:00}", Start.AddDays(i), 1, 7, p, $"g{i:00}")), $"g{scores.Length - 1:00}");
+        ScoringWindow.Measure(scores.Select((p, i) => new PlayerLine($"g{i:00}", Start.AddDays(i), 1, 7, p)), $"g{scores.Length - 1:00}");
 
     [Theory]
     [InlineData(20, true)]
     [InlineData(19, false)]
     public void AHighNeedsTwentyPoints(int points, bool high) =>
-        Assert.Equal(high, Window(17, 0, 4, 5, 4, points)!.Breakout() != null);
+        Assert.Equal(high, Window(17, 0, 4, 5, 4, points)!.IsHigh);
 
     [Fact]
     public void AHighMustBeatThePriorHighAndFollowFiveGames()
     {
-        Assert.Null(Window(39, 0, 4, 5, 4, 39)!.Breakout());
+        Assert.False(Window(39, 0, 4, 5, 4, 39)!.IsHigh);
         Assert.Null(Window(17, 0, 4, 5, 39));
     }
 
@@ -27,17 +27,17 @@ public class ScoringWindowTests
     [InlineData(50, true)]
     [InlineData(49, false)]
     public void VolumeStartsAtFifty(int points, bool volume) =>
-        Assert.Equal(volume, Window(60, 60, 60, 60, 60, points)!.QualifiesForVolume);
+        Assert.Equal(volume, Window(60, 60, 60, 60, 60, points)!.IsVolume);
 
     [Theory]
     [InlineData(15, true)]
     [InlineData(16, false)]
     public void ASlumpIsHalfTheAverage(int points, bool slump) =>
-        Assert.Equal(slump, Window(30, 30, 30, 30, 30, points)!.QualifiesForDrop);
+        Assert.Equal(slump, Window(30, 30, 30, 30, 30, points)!.IsSlump);
 
     [Fact]
     public void OneHugeGameDoesNotMakeTheNextNightASlump() =>
-        Assert.False(Window(10, 10, 10, 10, 70, 5)!.QualifiesForDrop);
+        Assert.False(Window(10, 10, 10, 10, 70, 5)!.IsSlump);
 
     [Theory]
     [InlineData(20, true)]
@@ -48,7 +48,7 @@ public class ScoringWindowTests
     [Fact]
     public void TwoGamesOnOneDateCannotBeOrdered()
     {
-        var rows = Enumerable.Range(0, 6).Select(i => new ScoringRow($"g{i}", Start.AddDays(Math.Min(i, 4)), 1, 7, 10, ""));
+        var rows = Enumerable.Range(0, 6).Select(i => new PlayerLine($"g{i}", Start.AddDays(Math.Min(i, 4)), 1, 7, 10));
         Assert.Null(ScoringWindow.Measure(rows, "g5"));
     }
 }

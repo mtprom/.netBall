@@ -57,8 +57,8 @@ public class SeasonStoriesTests
     private static readonly (int, SeasonAngle)[] All =
         [(1, SeasonAngle.High), (2, SeasonAngle.Volume), (3, SeasonAngle.Streak), (4, SeasonAngle.Slump)];
 
-    private static SeasonClaim[] Stories(IEnumerable<PlayerLine> log, IEnumerable<Game> games) =>
-        SeasonStories.Select(Night, log, games).Decisions.SelectMany(d => d.Candidate.Story.Claims).Cast<SeasonClaim>().ToArray();
+    private static SeasonStory[] Stories(IEnumerable<PlayerLine> log, IEnumerable<Game> games) =>
+        SeasonStories.Find(Night, log, games).ToArray();
     private static (int, SeasonAngle)[] Claims(IEnumerable<PlayerLine> log, IEnumerable<Game> games) =>
         Stories(log, games).Select(c => (c.Featured.PlayerId, c.Angle)).Order().ToArray();
 
@@ -108,7 +108,7 @@ public class SeasonStoriesTests
             log.RemoveAll(l => l.GameId == games[i].Id && l.PlayerId == 4);
         }
         var slump = Stories(log, games).Single(c => c.Angle == SeasonAngle.Slump);
-        Assert.Equal(30m, slump.Window.PregameAverage);
+        Assert.Equal(30m, slump.Window.Average);
         Assert.Equal(5, slump.Window.Baseline.Count);
     }
 
@@ -121,7 +121,7 @@ public class SeasonStoriesTests
         var i = log.FindIndex(l => l.GameId == games[1].Id && l.PlayerId == 4);
         log[i] = log[i] with { Points = 0 };
         var slump = Stories(log, games).Single(c => c.Angle == SeasonAngle.Slump);
-        Assert.Equal(26.25m, slump.Window.PregameAverage);
+        Assert.Equal(26.25m, slump.Window.Average);
     }
 
     [Theory]

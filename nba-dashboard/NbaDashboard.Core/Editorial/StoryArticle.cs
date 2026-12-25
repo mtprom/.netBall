@@ -35,37 +35,56 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
                 ["Player", "PTS"], scorers, 1), false);
     }
 
-    public static StoryArticle FromSeason(Game game, PlayerGameStats player, SeasonClaim claim, int position)
+    public static StoryArticle FromSeason(Game game, PlayerGameStats player, SeasonStory season, int position)
     {
         var plain = FromBox(game, player);
         var (team, other) = player.TeamId == game.HomeTeamId ? (game.HomeTeam, game.VisitorTeam) : (game.VisitorTeam, game.HomeTeam);
-        var names = new GameNames(game.Id, player.PlayerId, Name(player), player.TeamId, Label(team, other),
-            player.TeamId == game.HomeTeamId ? game.VisitorTeamId : game.HomeTeamId, Label(other, team));
-        // Neighboring stories alternate which sentence comes first.
-        var copy = ScoringCopy.Draft($"scoring:{game.Id}:{player.PlayerId}", claim, names, (uint)position % 2, null, []);
+        var (name, opponent, result, window) = (Name(player), Label(other, team), season.Result, season.Window);
+        var count = window.Baseline.Count;
+        var outcome = $"{Label(team, other)} {(result.Won ? "beat" : "lost to")} {opponent} " +
+            $"{Math.Max(result.Points, result.OpponentPoints)}–{Math.Min(result.Points, result.OpponentPoints)}.";
+        var (comparison, detail) = season.Angle switch
+        {
+            SeasonAngle.High or SeasonAngle.Volume => (
+                $"In the previous {count} regular-season appearances, {name} topped out at {Count(window.PriorHigh)}.",
+                $"{name} averaged {Average(window.Average)} per game across those {count} appearances."),
+            SeasonAngle.Slump => (
+                $"{name} averaged {Average(window.Average)} per game over the previous {count} regular-season appearances.",
+                $"The median for those {count} appearances was {Average(window.Median)}."),
+            SeasonAngle.Streak when season.Run is { } run => (
+                $"{name} averaged {Average(run.RecentAverage)} over the last {run.Recent.Count} regular-season appearances, up from {Average(run.EarlierAverage)} over the preceding {run.Earlier.Count}.",
+                $"{name} scored at least {Count(run.Floor)} in each of those {run.Recent.Count} appearances."),
+            _ => throw new ArgumentOutOfRangeException(nameof(season))
+        };
         return plain with
         {
-            Summary = copy?.Brief ?? plain.Summary, Body = copy?.Expanded is { } more ? [more] : plain.Body,
-            Evidence = Table(Name(player), claim) ?? plain.Evidence, SeasonChecked = true
+            // Neighboring stories alternate which sentence comes first.
+            Summary = position % 2 == 0 ? $"{outcome} {comparison}" : $"{comparison} {outcome}",
+            Body = [$"{detail} The rest of the team combined for {Count(result.Points - player.Points)} against {opponent}."],
+            Evidence = Table(name, season) ?? plain.Evidence, SeasonChecked = true
         };
     }
 
-    private static StoryEvidence? Table(string name, SeasonClaim claim)
+    private static string Count(int points) => points == 1 ? "1 point" : $"{points} points";
+    private static string Average(decimal points) =>
+        points.ToString("0.#", CultureInfo.InvariantCulture) is var text && text == "1" ? "1 point" : $"{text} points";
+
+    private static StoryEvidence? Table(string name, SeasonStory season)
     {
         // Without every opponent's label, show the box score instead of a table with holes.
-        if (claim.Games.Count != claim.Window.Baseline.Count + 1) return null;
-        var latest = claim.Games.OrderByDescending(g => g.Date).ToArray();
-        var night = claim.Featured;
-        var games = $"{latest.Length} regular-season games through {Day(night.Date)}.";
-        var (title, sample, rows) = claim.Angle switch
+        if (season.Games.Count == 0) return null;
+        var latest = season.Games.OrderByDescending(g => g.Date).ToArray();
+        var games = $"{latest.Length} regular-season games through {Day(season.Featured.Date)}.";
+        var (title, sample, rows) = season.Angle switch
         {
             SeasonAngle.Slump => ($"{name}’s latest games",
-                string.Create(CultureInfo.InvariantCulture, $"The latest {Math.Min(6, latest.Length)} of {games} The average was {claim.Window.PregameAverage:0.0} before this one."),
+                string.Create(CultureInfo.InvariantCulture, $"The latest {Math.Min(6, latest.Length)} of {games} The average was {season.Window.Average:0.0} before this one."),
                 latest.Take(6)),
             SeasonAngle.Streak => ($"Every game in {name}’s run", $"Latest first, from {games}",
-                latest.TakeWhile(g => g.Points >= claim.Run!.Recent.Min(r => r.Points))),
-            _ => ($"{name}’s best scoring games this season", $"From {games}",
-                latest.OrderByDescending(g => g.Points).Take(5).Union(latest.Take(1)))
+                latest.TakeWhile(g => g.Points >= season.Run!.Floor)),
+            SeasonAngle.High or SeasonAngle.Volume => ($"{name}’s best scoring games this season", $"From {games}",
+                latest.OrderByDescending(g => g.Points).Take(5).Union(latest.Take(1))),
+            _ => throw new ArgumentOutOfRangeException(nameof(season))
         };
         return new(title, sample, ["Date", "Opp.", "PTS", "Result"], rows.Select(g => new object[]
         {

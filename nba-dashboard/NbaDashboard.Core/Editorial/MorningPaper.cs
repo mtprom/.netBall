@@ -30,7 +30,7 @@ public static class MorningPaper
         score == new FinalScore(g.Id, g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore);
 
     public static Shortlist Select(DateOnly edition, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games,
-        ScoringSelection? season = null)
+        SeasonPicks? season = null)
     {
         if (slate.Count == 0) return Shortlist.Unconfirmed(edition);
         var stored = games.ToLookup(g => g.Id);
@@ -137,16 +137,16 @@ public static class MorningPaper
     }
 
     // On a morning with no other lead, the best ranked story leads from this score. Set it to
-    // ScoringSelection.LeadThreshold (75) to leave those mornings without a paper.
+    // 75, the score that normally earns a lead, to leave those mornings without a paper.
     private const decimal QuietLead = 50m;
 
     // A ranked story strong enough to lead goes first, then the single-game rules' first pick,
     // then the best quieter story. Ranked briefs follow, and single-game picks fill what is left.
-    private static List<Story> AddSeason(List<Story> picks, ScoringSelection season, IReadOnlyList<Game> games)
+    private static List<Story> AddSeason(List<Story> picks, SeasonPicks season, IReadOnlyList<Game> games)
     {
         var briefs = season.Briefs.Select((s, i) => Describe(s, games, i + 1)).OfType<Story>().ToArray();
         var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault()
-            ?? (season.Briefs.FirstOrDefault() is { } best && best.Score.Total >= QuietLead ? Describe(best, games) : null);
+            ?? (season.Briefs.FirstOrDefault() is { } best && best.Score >= QuietLead ? Describe(best, games) : null);
         if (lead is null) return picks;
         var merged = new List<Story> { lead };
         foreach (var story in briefs)
@@ -158,30 +158,27 @@ public static class MorningPaper
         return merged;
     }
 
-    private static Story? Describe(RankedScoringStory ranked, IReadOnlyList<Game> games, int position = 0)
+    private static Story? Describe(SeasonStory season, IReadOnlyList<Game> games, int position = 0)
     {
-        if (ranked.Evidence is not SeasonClaim claim) return null;
-        var game = games.Single(g => g.Id == claim.Featured.GameId);
-        var player = game.PlayerGameStats.Single(p => p.PlayerId == claim.Featured.PlayerId);
+        var (window, featured) = (season.Window, season.Featured);
+        var game = games.Single(g => g.Id == featured.GameId);
+        var player = game.PlayerGameStats.Single(p => p.PlayerId == featured.PlayerId);
         var name = StoryArticle.Name(player);
         if (name.Length == 0) return null;
-        var points = claim.Featured.Points!.Value;
-        var window = claim.Window;
-        // A run is found on its last three games but may be longer. Print its real length.
-        var floor = claim.Run?.Recent.Min(r => r.Points);
-        var (angle, headline) = claim.Angle switch
+        var scores = window.Baseline.Append(featured).Select(g => g.Points).ToArray();
+        var (angle, headline) = season.Angle switch
         {
-            SeasonAngle.High => ("season-high", $"{name} scored {points}, topping a personal season high of {window.PriorHigh}"),
-            SeasonAngle.Volume => ("scoring", $"{name} scored {points}"),
+            SeasonAngle.High => ("season-high", $"{name} scored {featured.Points}, topping a personal season high of {window.PriorHigh}"),
+            SeasonAngle.Volume => ("scoring", $"{name} scored {featured.Points}"),
             SeasonAngle.Slump => ("slump", string.Create(CultureInfo.InvariantCulture,
-                $"{name} scored {points} after averaging {window.PregameAverage:0.0} over {window.Baseline.Count} games")),
-            SeasonAngle.Streak => ("streak",
-                $"{name} scored at least {floor} in {window.Baseline.Append(window.Featured).Reverse().TakeWhile(r => r.Points >= floor).Count()} straight games played"),
-            _ => throw new ArgumentOutOfRangeException(nameof(ranked))
+                $"{name} scored {featured.Points} after averaging {window.Average:0.0} over {window.Baseline.Count} games")),
+            // A run is found on its last three games but may be longer. Print its real length.
+            SeasonAngle.Streak => ("streak", $"{name} scored at least {season.Run!.Floor} in " +
+                $"{scores.Reverse().TakeWhile(p => p >= season.Run.Floor).Count()} straight games played"),
+            _ => throw new ArgumentOutOfRangeException(nameof(season))
         };
-        return new(game.Id, angle, headline, Line(game), (int)ranked.Score.Total, claim.Featured.PlayerId, points,
-            StoryArticle.Points(game, claim.Featured.TeamId) - points, claim.Featured.TeamId, name,
-            claim.Angle == SeasonAngle.Volume ? null : window.Baseline.Append(window.Featured).Select(r => r.Points!.Value).ToArray(),
-            StoryArticle.FromSeason(game, player, claim, position));
+        return new(game.Id, angle, headline, Line(game), (int)season.Score, featured.PlayerId, featured.Points,
+            season.Result.Points - featured.Points, featured.TeamId, name,
+            season.Angle == SeasonAngle.Volume ? null : scores, StoryArticle.FromSeason(game, player, season, position));
     }
 }

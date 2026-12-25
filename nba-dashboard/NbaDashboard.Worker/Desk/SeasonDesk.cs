@@ -17,7 +17,7 @@ public static class SeasonDesk
     // This morning's ranking. A failure returns null and the single-game rules carry the paper.
     // The log is kept in the private desk folder, so a later timeout cannot change the draft
     // under an editor's choice. Stored box scores are checked against it every time.
-    public static async Task<ScoringSelection?> Latest(NbaStatsClient nba, AppDbContext db, DateOnly day,
+    public static async Task<SeasonPicks?> Latest(NbaStatsClient nba, AppDbContext db, DateOnly day,
         IReadOnlyList<FinalScore> slate, string root)
     {
         try
