@@ -10,9 +10,14 @@ public sealed record PlayerLine(string GameId, DateOnly Date, int TeamId, int Pl
 public sealed record SeasonClaim(SeasonAngle Angle, ScoringWindow Window, ScoringContext Context, ScoringRun? Run = null)
     : IScoringClaim
 {
+    // Every appearance through the featured game, for the evidence table. Empty when a game's
+    // teams have no stored label.
+    public IReadOnlyList<SeasonGame> Games { get; init; } = [];
     public ScoringRow Featured => Window.Featured;
     public string ClaimKey => $"season-{Angle}:v1";
 }
+
+public sealed record SeasonGame(DateOnly Date, bool Home, string Opponent, int Points, int TeamPoints, int OpponentPoints);
 
 // Ranks one night against the same regular season, using stored box scores.
 //
@@ -25,6 +30,8 @@ public static class SeasonStories
     public static ScoringSelection Select(DateOnly date, IEnumerable<PlayerLine> season, IEnumerable<Game> stored)
     {
         var log = season.Where(l => l.Date <= date).ToArray();
+        stored = stored.ToArray();
+        var games = stored.ToDictionary(g => g.Id);
         var lines = log.ToLookup(l => l.PlayerId);
         var boxes = stored.Where(g => Day(g) <= date)
             .SelectMany(g => g.PlayerGameStats, (g, p) => (Line: new PlayerLine(g.Id, Day(g), p.TeamId, p.PlayerId, p.Points),
@@ -34,10 +41,10 @@ public static class SeasonStories
         var claims = new List<SeasonClaim>();
         foreach (var line in log.Where(l => l.Date == date))
         {
-            var games = lines[line.PlayerId].ToArray();
+            var played = lines[line.PlayerId].ToArray();
             var box = boxes[line.PlayerId].ToArray();
-            if (!Matches(games, box) ||
-                ScoringWindow.Measure(games.Select(Row), line.GameId) is not { } window ||
+            if (!Matches(played, box) ||
+                ScoringWindow.Measure(played.Select(Row), line.GameId) is not { } window ||
                 results.SingleOrDefault(r => r.GameId == line.GameId && r.TeamId == line.TeamId) is not { } result)
                 continue;
             var context = new ScoringContext(result,
@@ -49,7 +56,21 @@ public static class SeasonStories
             if (window.QualifiesForDrop && box.Single(b => b.Line == line).Minutes >= 20) claims.Add(new(SeasonAngle.Slump, window, context));
             if (window.Run() is { } run) claims.Add(new(SeasonAngle.Streak, window, context, run));
         }
-        return ScoringSelection.Select(claims);
+        return ScoringSelection.Select(claims.Select(c => c with { Games = History(c) }));
+
+        SeasonGame[] History(SeasonClaim claim)
+        {
+            var rows = claim.Window.Baseline.Append(claim.Featured).Select(r =>
+            {
+                var game = games[r.GameId];
+                var home = game.HomeTeamId == r.TeamId;
+                var opponent = (home ? game.VisitorTeam : game.HomeTeam)?.Abbreviation;
+                return results.SingleOrDefault(x => x.GameId == r.GameId && x.TeamId == r.TeamId) is { } result &&
+                    !string.IsNullOrWhiteSpace(opponent)
+                    ? new SeasonGame(r.Date, home, opponent, r.Points!.Value, result.Points, result.OpponentPoints) : null;
+            }).OfType<SeasonGame>().ToArray();
+            return rows.Length == claim.Window.Baseline.Count + 1 ? rows : [];
+        }
     }
 
     // The box score also lists players who never entered, with no minutes and no points. The log

@@ -152,12 +152,12 @@ test("a dated published headline uses the historical name and carries no invente
   const { StaticRouter } = await import("react-router-dom/server.js")
   const { publishedIssue } = await vite.ssrLoadModule("/src/pages/ReadingRoomPage.tsx")
   const { ReadingRoom } = await vite.ssrLoadModule("/src/ReadingRoom.tsx")
-  const { toPaper } = await vite.ssrLoadModule("/src/api/editions.ts")
   const { readerPath } = await vite.ssrLoadModule("/src/lib/links.ts")
-  const paper = toPaper({ edition: "2007-03-02", gameDate: "2007-03-01", lead: {
-    gameId: "a", headline: "Vale scores 30", result: "Lake 100 · Dune 96", player: "Theo Vale",
-    playerId: 9, teamId: 1610612760, points: 30, teammates: 70,
-  } })
+  const paper = { edition: "2007-03-02", gameDate: "2007-03-01", stories: [{
+    id: "2007-03-02-lead", place: "", headline: "Vale scores 30", deck: "", body: [], game: null,
+    resultText: "Lake 100 · Dune 96", gameId: "a", teamId: 1610612760, playerId: 9, playerName: "Theo Vale",
+    evidence: null, related: [], sources: [],
+  }] }
   const issue = publishedIssue(paper)
   const selected = issue.articles[0].id
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: readerPath(issue.date, selected) },

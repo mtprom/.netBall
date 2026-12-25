@@ -11,7 +11,7 @@ cd nba-frontend
 ./node_modules/.bin/tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target ES2020 --module esnext --moduleResolution bundler --jsx react-jsx --skipLibCheck src/pages/DailyPage.tsx
 ```
 
-The desk commands print JSON to stdout. The [reader tests](../nba-frontend/tests/daily.test.mjs) launch the built worker only in offline desk modes. Both examples work with the existing `/daily?demo` preview when supplied as `/desk-demo.json`. Keep fictional files out of public builds. The live route still expects a legacy public file for today in Chicago.
+The desk commands print JSON to stdout. The [reader tests](../nba-frontend/tests/daily.test.mjs) launch the built worker only in offline desk modes. Both examples work with the existing `/daily?demo` preview when supplied as `/desk-demo.json`. Keep fictional files out of public builds. The live route reads [version 2 files](EDITION-FORMAT.md) marked `nba`.
 
 ## Replay through SQLite and React
 

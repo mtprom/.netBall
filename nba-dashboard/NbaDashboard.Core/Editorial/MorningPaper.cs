@@ -7,8 +7,16 @@ public record FinalScore(string Id, int HomeId, int Home, int AwayId, int Away);
 // Scores are every appearance this season, oldest first and ending with this game.
 public record Story(string GameId, string Angle, string Headline, string Result, int Priority,
     int? PlayerId = null, int? Points = null, int? Teammates = null,
-    int? TeamId = null, string? Player = null, int[]? Scores = null);
-public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories);
+    int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null);
+// Blocker is for the editor. Reason is what a reader may see when the edition runs without stories.
+public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories,
+    string Schedule = EditionSchedule.Played, string? Reason = null, string[]? Finals = null)
+{
+    // Only for a date that the scoreboard, the league schedule and stored games all show as empty.
+    public static Shortlist Quiet(DateOnly edition) => new(edition, null, [], EditionSchedule.ConfirmedEmpty);
+    public static Shortlist Unconfirmed(DateOnly edition) =>
+        new(edition, "No confirmed slate. Check schedule or day off.", [], EditionSchedule.Unconfirmed);
+}
 
 public static class MorningPaper
 {
@@ -24,48 +32,46 @@ public static class MorningPaper
     public static Shortlist Select(DateOnly edition, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games,
         ScoringSelection? season = null)
     {
-        Shortlist Wait(string reason) => new(edition, reason, []);
-        if (slate.Count == 0) return Wait("No confirmed slate. Check schedule or day off.");
+        if (slate.Count == 0) return Shortlist.Unconfirmed(edition);
+        var stored = games.ToLookup(g => g.Id);
+        var checks = slate.Select(s => (Score: s, Game: stored[s.Id].FirstOrDefault())).Select(x => (x.Score, x.Game,
+            Problem: x.Game == null ? "missing" : Problem(edition, x.Score, x.Game))).ToArray();
+        var finals = Finals(edition, slate, games);
+        var open = checks.Count(x => x.Problem != null);
+        Shortlist Wait(string blocker) => new(edition, blocker, [], Finals: finals, Reason:
+            slate.Any(s => !s.Id.StartsWith("002", StringComparison.Ordinal))
+                ? "Some of these games were outside the regular season, which this paper doesn’t cover yet."
+            : (open == 0 ? "The list of games" : slate.Count == 1 ? "The night’s only box score"
+                : open == 1 ? $"One of {slate.Count} box scores" : $"{open} of {slate.Count} box scores") +
+                " didn’t pass our checks by the morning cutoff, " + Carries(finals));
         if (slate.DistinctBy(s => s.Id).Count() != slate.Count ||
             !slate.Select(s => s.Id).Order().SequenceEqual(games.Select(g => g.Id).Order()))
             return Wait("Schedule and stored game IDs differ. Check yesterday's sync.");
+        if (checks.FirstOrDefault(x => x.Problem != null).Problem is { } problem) return Wait(problem);
 
         var candidates = new List<Story>();
-        foreach (var score in slate)
+        foreach (var (score, game, _) in checks)
         {
-            var g = games.Single(x => x.Id == score.Id);
-            if (!IsConfirmedFinal(edition.AddDays(-1), score, g))
-                return Wait($"Check final score, teams or regular-season date for {g.Id}.");
-
-            var rows = g.PlayerGameStats;
-            if (rows.Select(p => p.PlayerId).Distinct().Count() != rows.Count ||
-                !rows.Select(p => (p.TeamId, p.PlayerId)).Order()
-                    .SequenceEqual(g.PlayerGameAdvanced.Select(p => (p.TeamId, p.PlayerId)).Order()) ||
-                rows.Any(p => p.Points < 0 || (p.TeamId != score.HomeId && p.TeamId != score.AwayId)) ||
-                !Matches(score.HomeId, score.Home) || !Matches(score.AwayId, score.Away))
-                return Wait($"Check player coverage and points for {g.Id}.");
-
-            bool Matches(int team, int total) =>
-                rows.Count(p => p.TeamId == team && p.Minutes > 0) >= 5 &&
-                rows.Where(p => p.TeamId == team).Sum(p => p.Points) == total;
-
-            var result = $"{g.VisitorTeam.Abbreviation} {score.Away} · {g.HomeTeam.Abbreviation} {score.Home}";
-            foreach (var p in rows.Where(p => p.Points >= 30 && p.Minutes > 0))
+            var g = game!;
+            var result = Line(g);
+            foreach (var p in g.PlayerGameStats.Where(p => p.Points >= 30 && p.Minutes > 0))
             {
-                var name = $"{p.Player.FirstName} {p.Player.LastName}".Trim();
+                var name = StoryArticle.Name(p);
                 if (name.Length == 0) continue;
                 var others = (p.TeamId == score.HomeId ? score.Home : score.Away) - p.Points;
                 if (p.Points > others)
                     candidates.Add(new(g.Id, "share", $"{name} outscored his teammates {p.Points}–{others}",
-                        result, 200 + p.Points - others, p.PlayerId, p.Points, others, p.TeamId, name));
+                        result, 200 + p.Points - others, p.PlayerId, p.Points, others, p.TeamId, name,
+                        Article: StoryArticle.FromBox(g, p)));
                 else if (p.Points >= 50)
                     candidates.Add(new(g.Id, "scoring", $"{name} scored {p.Points}", result,
-                        100 + p.Points, p.PlayerId, p.Points, others, p.TeamId, name));
+                        100 + p.Points, p.PlayerId, p.Points, others, p.TeamId, name, Article: StoryArticle.FromBox(g, p)));
             }
             if (Math.Abs(score.Home - score.Away) == 1)
             {
-                var winner = score.Home > score.Away ? g.HomeTeam : g.VisitorTeam;
-                candidates.Add(new(g.Id, "finish", $"{winner.Abbreviation} won by a single point", result, 100, TeamId: score.Home > score.Away ? score.HomeId : score.AwayId));
+                var (id, winner) = score.Home > score.Away ? (score.HomeId, g.HomeTeam) : (score.AwayId, g.VisitorTeam);
+                candidates.Add(new(g.Id, "finish", $"{winner.Abbreviation} won by a single point", result, 100,
+                    TeamId: id, Article: StoryArticle.FromBox(g, null)));
             }
         }
 
@@ -75,7 +81,47 @@ public static class MorningPaper
             if (!picks.Any(p => p.GameId == story.GameId || p.Angle == story.Angle))
                 picks.Add(story);
         if (season != null) picks = AddSeason(picks, season, games);
-        return picks.Count == 0 ? Wait("Complete slate, no qualifying story.") : new(edition, null, picks.Take(3).ToArray());
+        // Nothing wrong with the slate, so a reader sees a complete edition without a lead.
+        return picks.Count == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals)
+            : new(edition, null, picks.Take(3).ToArray(), Finals: finals);
+    }
+
+    // The scoreboard listed more games than it marked final by the last call.
+    public static Shortlist WithoutEveryFinal(DateOnly edition, int listed, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games)
+    {
+        var (open, finals) = (listed - slate.Count, Finals(edition, slate, games));
+        return new(edition, "A game was postponed or is not final. Check the scoreboard.", [], Finals: finals, Reason:
+            (listed == 1 ? "The night’s only game" : open == 1 ? $"One of {listed} games" : $"{open} of {listed} games") +
+            " had no final score by the morning cutoff, " + Carries(finals));
+    }
+
+    // A final is printed when the scoreboard and the stored game agree on it.
+    private static string[] Finals(DateOnly edition, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games) =>
+        slate.Select(s => games.FirstOrDefault(g => g.Id == s.Id && IsConfirmedFinal(edition.AddDays(-1), s, g)))
+            .OfType<Game>().Select(Line).ToArray();
+
+    private static string Carries(string[] finals) => finals.Length > 0
+        ? "so this edition carries verified finals only." : "so this edition has no verified finals.";
+
+    private static string Line(Game g) =>
+        $"{g.VisitorTeam.Abbreviation} {g.VisitorScore} · {g.HomeTeam.Abbreviation} {g.HomeScore}";
+
+    // Null when the box score covers both teams and adds up to the scoreboard.
+    private static string? Problem(DateOnly edition, FinalScore score, Game g)
+    {
+        if (!IsConfirmedFinal(edition.AddDays(-1), score, g))
+            return $"Check final score, teams or regular-season date for {g.Id}.";
+        var rows = g.PlayerGameStats;
+        return rows.Select(p => p.PlayerId).Distinct().Count() == rows.Count &&
+            rows.Select(p => (p.TeamId, p.PlayerId)).Order()
+                .SequenceEqual(g.PlayerGameAdvanced.Select(p => (p.TeamId, p.PlayerId)).Order()) &&
+            rows.All(p => p.Points >= 0 && (p.TeamId == score.HomeId || p.TeamId == score.AwayId)) &&
+            Matches(score.HomeId, score.Home) && Matches(score.AwayId, score.Away)
+            ? null : $"Check player coverage and points for {g.Id}.";
+
+        bool Matches(int team, int total) =>
+            rows.Count(p => p.TeamId == team && p.Minutes > 0) >= 5 &&
+            rows.Where(p => p.TeamId == team).Sum(p => p.Points) == total;
     }
 
     // On a morning with no other lead, the best ranked story leads from this score. Set it to
@@ -86,7 +132,7 @@ public static class MorningPaper
     // then the best quieter story. Ranked briefs follow, and single-game picks fill what is left.
     private static List<Story> AddSeason(List<Story> picks, ScoringSelection season, IReadOnlyList<Game> games)
     {
-        var briefs = season.Briefs.Select(s => Describe(s, games)).OfType<Story>().ToArray();
+        var briefs = season.Briefs.Select((s, i) => Describe(s, games, i + 1)).OfType<Story>().ToArray();
         var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault()
             ?? (season.Briefs.FirstOrDefault() is { } best && best.Score.Total >= QuietLead ? Describe(best, games) : null);
         if (lead is null) return picks;
@@ -100,12 +146,12 @@ public static class MorningPaper
         return merged;
     }
 
-    private static Story? Describe(RankedScoringStory ranked, IReadOnlyList<Game> games)
+    private static Story? Describe(RankedScoringStory ranked, IReadOnlyList<Game> games, int position = 0)
     {
         if (ranked.Evidence is not SeasonClaim claim) return null;
         var game = games.Single(g => g.Id == claim.Featured.GameId);
-        var player = game.PlayerGameStats.Single(p => p.PlayerId == claim.Featured.PlayerId).Player;
-        var name = $"{player.FirstName} {player.LastName}".Trim();
+        var player = game.PlayerGameStats.Single(p => p.PlayerId == claim.Featured.PlayerId);
+        var name = StoryArticle.Name(player);
         if (name.Length == 0) return null;
         var points = claim.Featured.Points!.Value;
         var window = claim.Window;
@@ -121,12 +167,9 @@ public static class MorningPaper
                 $"{name} scored at least {floor} in {window.Baseline.Append(window.Featured).Reverse().TakeWhile(r => r.Points >= floor).Count()} straight games played"),
             _ => throw new ArgumentOutOfRangeException(nameof(ranked))
         };
-        var result = $"{game.VisitorTeam.Abbreviation} {Total(game, game.VisitorTeamId)} · {game.HomeTeam.Abbreviation} {Total(game, game.HomeTeamId)}";
-        return new(game.Id, angle, headline, result, (int)ranked.Score.Total, claim.Featured.PlayerId, points,
-            Total(game, claim.Featured.TeamId) - points, claim.Featured.TeamId, name,
-            claim.Angle == SeasonAngle.Volume ? null : window.Baseline.Append(window.Featured).Select(r => r.Points!.Value).ToArray());
+        return new(game.Id, angle, headline, Line(game), (int)ranked.Score.Total, claim.Featured.PlayerId, points,
+            StoryArticle.Points(game, claim.Featured.TeamId) - points, claim.Featured.TeamId, name,
+            claim.Angle == SeasonAngle.Volume ? null : window.Baseline.Append(window.Featured).Select(r => r.Points!.Value).ToArray(),
+            StoryArticle.FromSeason(game, player, claim, position));
     }
-
-    private static int Total(Game game, int team) =>
-        game.PlayerGameStats.Where(p => p.TeamId == team).Sum(p => p.Points);
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using NbaDashboard.Core.Editorial;
@@ -14,27 +15,68 @@ public record Edition(Shortlist List, string Version, string Decision, string St
         List.Stories[Decision == "auto" ? 0 : Decision[0] - 'A'];
 }
 
-// One Linux host. Only the public subdirectory is mounted into the frontend.
-public class EditionStore(string root)
+// One Linux host. Only the public subdirectory is mounted into the frontend. Source is printed in
+// every published file, and the public page refuses anything that is not EditionSource.Nba.
+public class EditionStore(string root, string source)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private string Draft(DateOnly date) => Path.Combine(root, $"{date:yyyy-MM-dd}.json");
     private string Published(DateOnly date) => Path.Combine(root, "public", $"{date:yyyy-MM-dd}.json");
 
-    // Everything a reader may see. The other listed stories run as briefs, in their order.
-    public static object Public(Edition edition, Story lead, bool reconstructed = false) => new
-    {
-        edition = edition.List.Edition, gameDate = edition.List.Edition.AddDays(-1), edition.Version,
-        reconstructed, lead, briefs = edition.List.Stories.Where(s => s != lead), edition.Tagline
-    };
+    // From here an edition without a lead is published too, because no later run will do much better.
+    public static readonly TimeSpan LastCall = new(8, 30, 0);
 
+    // Everything a reader may see. The lead comes first and the other picks keep their order.
+    public static PublishedEdition Public(Edition edition, string source, bool reconstructed = false)
+    {
+        var list = edition.List;
+        var stories = edition.Lead is { } lead
+            ? list.Stories.Where(s => !ReferenceEquals(s, lead)).Prepend(lead).ToArray() : [];
+        string Id(Story s) => FormattableString.Invariant($"{list.Edition:yyyy-MM-dd}-{s.GameId}-{s.Angle}-{s.PlayerId ?? s.TeamId}");
+        PublishedStory Print(Story story, int place)
+        {
+            var article = story.Article;
+            // An editor's tagline takes the summary's place, and the summary opens the article.
+            var tagline = place == 0 ? edition.Tagline : null;
+            string[] summary = article == null ? [] : [article.Summary];
+            var graphic = story.Angle switch { "season-high" => "breakout", "slump" => "drop", "streak" => "run", _ => null };
+            return new(Id(story), article?.Place ?? "", story.Headline, tagline ?? article?.Summary ?? "",
+                [.. tagline == null ? [] : summary, .. article?.Body ?? []], article?.Game, story.Result, story.GameId,
+                story.TeamId, story.PlayerId, story.Player,
+                story.Points is { } points ? new(points.ToString(CultureInfo.InvariantCulture), "Points")
+                    : story.Angle == "finish" ? new("1", "Point margin") : null,
+                story is { Points: { } own, Teammates: { } rest } ? [new(story.Player ?? "Featured player", own), new("Teammates", rest)] : null,
+                graphic != null && story.Scores is { } scores ? new(graphic, scores) : null, article?.Evidence,
+                stories.Where(s => !ReferenceEquals(s, story) && (s.GameId == story.GameId || s.TeamId == story.TeamId)).Select(Id).ToArray(),
+                source == EditionSource.Fictional ? ["Fictional sample data."] : article == null ? []
+                    : article.SeasonChecked || reconstructed ? ["NBA box scores, checked against the NBA’s season player log."]
+                    : ["NBA box score, checked against the final score."]);
+        }
+        var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
+        return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,
+            limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, null,
+            stories.Select(Print).ToArray(), list.Finals ?? []);
+    }
+
+    // Names what an editor chose from. It covers the claims and not the file's layout, so adding a
+    // field to a story cannot look like new evidence.
     public static string VersionOf(Shortlist list) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(list, Json)))[..16];
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            list.Edition, list.Blocker, list.Schedule,
+            stories = list.Stories.Select(Claim)
+        }, Json)))[..16];
+
+    private sealed record Claimed(string GameId, string Angle, int? PlayerId, int? Points, int? Teammates, string Headline, string Result);
+    private static Claimed Claim(Story s) => new(s.GameId, s.Angle, s.PlayerId, s.Points, s.Teammates, s.Headline, s.Result);
+
+    // Compares the lists themselves. A draft saved by an earlier release has an older kind of version.
+    private static bool Same(Edition draft, Shortlist list) => VersionOf(draft.List) == VersionOf(list);
 
     // Season stories can arrive after an editor has chosen from the plain list. That is not new
     // evidence against the choice, so keep the list the editor saw instead of holding the paper.
     public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, Shortlist plain) =>
-        draft is { Decision: not "auto" } && VersionOf(plain) == draft.Version ? plain : ranked;
+        draft is { Decision: not "auto" } && Same(draft, plain) && !Same(draft, ranked) ? plain : ranked;
 
     private FileStream Lock()
     {
@@ -97,18 +139,21 @@ public class EditionStore(string root)
         if (date != list.Edition) throw new InvalidOperationException("Wrong edition date.");
         var old = Read(date);
         if (old?.Status == "published") return old;
-        var version = VersionOf(list);
+        var changed = old != null && !Same(old, list);
         // A changed shortlist can never silently redirect an editor's selection.
-        var decision = old == null || old.Version == version || old.Decision == "auto"
-            ? old?.Decision ?? "auto" : "hold";
-        var changed = old != null && old.Version != version;
-        var next = new Edition(list, version, decision, Edition.DraftStatus(list, decision),
-            changed ? null : old?.Tagline, (old?.Revision ?? 0) + (changed ? 1 : 0));
+        var decision = old == null || !changed || old.Decision == "auto" ? old?.Decision ?? "auto" : "hold";
+        var next = new Edition(list, old != null && !changed ? old.Version : VersionOf(list), decision,
+            Edition.DraftStatus(list, decision), null, (old?.Revision ?? 0) + (changed ? 1 : 0));
+        // A tagline belongs to one lead and lasts while that lead's claim does, even if the briefs change.
+        if (old?.Lead is { } was && next.Lead is { } lead && Claim(was) == Claim(lead)) next = next with { Tagline = old.Tagline };
         Save(Draft(date), next, true);
-        if (local.Hour is >= 7 and < 9 && next.Lead is { } lead && list.Blocker == null)
+        // A lead or a confirmed quiet day runs at 7. Anything less waits for the last call, in case
+        // the missing facts arrive. A hold always wins, and a published file never changes.
+        var settled = list.Blocker == null && (next.Lead != null || list.Schedule == EditionSchedule.ConfirmedEmpty);
+        if (local.Hour is >= 7 and < 9 && decision != "hold" && (settled || local.TimeOfDay >= LastCall))
         {
             Directory.CreateDirectory(Path.Combine(root, "public"));
-            Save(Published(date), Public(next, lead), false);
+            Save(Published(date), Public(next, source), false);
             return next with { Status = "published" };
         }
         return next;

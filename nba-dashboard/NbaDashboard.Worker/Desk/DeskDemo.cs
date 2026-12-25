@@ -58,7 +58,7 @@ public static class DeskDemo
         {
             // Keep temporary filenames and sample copy independent of the host calendar.
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-            var desk = new EditionStore(folder.FullName);
+            var desk = new EditionStore(folder.FullName, EditionSource.Fictional);
             var morning = date.ToDateTime(new TimeOnly(6, 30));
             var (scores, games) = Fixture(date, incomplete);
             var list = MorningPaper.Select(date, scores, games);
@@ -72,7 +72,9 @@ public static class DeskDemo
             }
             var published = desk.Tick(morning.AddMinutes(30), list);
             return new { synthetic = true, edition = date, gameDate = date.AddDays(-1), draft,
-                published.Status, published.Lead, published.Tagline };
+                published.Status, published.Lead, published.Tagline,
+                // The same file the page reads, labeled fictional. Null while the slate is incomplete.
+                paper = published.Status == "published" ? EditionStore.Public(published, EditionSource.Fictional) : null };
         }
         finally
         {

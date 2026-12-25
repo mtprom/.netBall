@@ -9,7 +9,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { StaticRouter } from "react-router-dom/server.js"
 import { createServer } from "vite"
-import { readDaily } from "../src/api/daily.ts"
+import { readDaily, readPublished } from "../src/api/daily.ts"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 
@@ -33,7 +33,7 @@ test("SQLite replays render the verified lead or the limited score list", async 
 
   function render(scenario) {
     const raw = JSON.parse(readFileSync(join(dir, scenario + ".json"), "utf8"))
-    const paper = readDaily(raw, true, "2024-03-01")
+    const paper = readDaily(raw, true)
     const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/daily?demo" },
       createElement(DailyView, { demo: true, paper, message: "" })))
     assert.match(html, /Fictional demo · Reconstructed/)
@@ -55,4 +55,21 @@ test("SQLite replays render the verified lead or the limited score list", async 
   assert.deepEqual([...limited.matchAll(/<li[^>]*>([^<]+)<\/li>/g)].map(m => m[1]),
     ["OAK 98 · FOX 102", "BAY 107 · ELM 116", "SEA 109 · ASH 108"])
   assert.doesNotMatch(limited, /<details|Sam Rivers|Alex Lake|won by a single point/)
+})
+
+test("a season edition written by the worker reads with its charts and tables", t => {
+  const dir = mkdtempSync(join(tmpdir(), "season-replay-"))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, "edition.json")
+  execFileSync("dotnet", [
+    "test", "tests/NbaDashboard.Api.Tests", "--no-restore", "-m:1",
+    "--filter", "FullyQualifiedName~ReplayPrintsALabeledPaper",
+  ], { cwd: join(root, ".."), stdio: "ignore", env: { ...process.env, SEASON_REPLAY_OUTPUT: file } })
+  const raw = JSON.parse(readFileSync(file, "utf8"))
+  const paper = readPublished(raw, "fictional", "2023-12-10")
+  assert.deepEqual(paper.stories.map(s => s.art.graphic).sort(), ["breakout", "drop", "run"])
+  assert.ok(paper.stories.every(s => s.game && s.body.length && s.evidence.columns.length === 4))
+  // This is the file that once opened on the public page as "Reconstructed" and nothing else.
+  assert.equal(raw.reconstructed, true)
+  assert.throws(() => readPublished(raw, "nba", "2023-12-10"))
 })

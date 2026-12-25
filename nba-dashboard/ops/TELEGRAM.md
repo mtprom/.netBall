@@ -20,9 +20,9 @@ At about 6:30 AM Chicago time the bot sends a card when a draft becomes availabl
 
 - Use **Previous** and **Next** to browse up to three stories. The lead stays unchanged until you tap **Choose**.
 - On the selected story, tap **Add tagline** and reply directly to the prompt. For example, “A night the home crowd will remember.” Your exact words appear below the headline. One line, up to 120 UTF-16 units. Check spelling and factual claims yourself. The bot does no rewriting.
-- **Edit tagline** and **Remove tagline** let you revise it. Switching leads, resetting, holding or a change to the underlying shortlist clears the tagline. Opening a new card or navigating cancels a pending reply.
+- **Edit tagline** and **Remove tagline** let you revise it. Switching leads, resetting, holding or a change to the lead’s facts clears the tagline. Opening a new card or navigating cancels a pending reply.
 - **Hold** blocks publication. **Reset to auto** restores the automatic pick. Send /desk for a fresh card. Only the newest card accepts actions.
-- Do nothing and the verified lead publishes at 7 AM Chicago time. Edits close then, including on a delayed publication. A changed shortlist places a manual pick on hold. An automatic pick can change after revalidation. No qualifying story or incomplete data means no release. A Telegram outage leaves the last saved decision in force.
+- Do nothing and the verified lead publishes at 7 AM Chicago time. Edits close then, including on a delayed publication. A changed shortlist places a manual pick on hold. An automatic pick can change after revalidation. With no qualifying story, or with facts still missing at 8:30 AM, an edition without a lead runs instead. A confirmed day without games runs at 7 AM. To stop either one, tap **Hold** before 7 AM. A Telegram outage leaves the last saved decision in force.
 
 ## One-time Linux setup
 
