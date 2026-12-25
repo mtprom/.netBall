@@ -35,6 +35,27 @@ public static class StoredGames
         db.PlayerGameStats.Where(s => s.Minutes > 0 && s.Game.Status == "Final"
             && s.Game.HomeScore > 0 && s.Game.VisitorScore > 0 && s.Game.HomeScore != s.Game.VisitorScore);
 
+    /// <summary>
+    /// One season row per player. The provider lists a player under the latest team only, so the row for a
+    /// team the player left stays behind and stops updating.
+    /// </summary>
+    public static IEnumerable<PlayerSeasonStats> LatestPerPlayer(IEnumerable<PlayerSeasonStats> season) =>
+        season.GroupBy(s => s.PlayerId)
+            .Select(g => g.OrderByDescending(s => s.UpdatedAt).ThenByDescending(s => s.GamesPlayed).ThenByDescending(s => s.Id).First());
+
+    /// <summary>
+    /// Points over twice the shooting possessions, from totals. Averaging each game's rate would let a game
+    /// with one shot count as much as a game with twenty. Null without an attempt.
+    /// </summary>
+    public static decimal? TrueShooting(int points, int fieldGoalsAttempted, int freeThrowsAttempted) =>
+        Rate(points, 2 * (fieldGoalsAttempted + 0.44m * freeThrowsAttempted));
+
+    /// <summary>Null without an attempt.</summary>
+    public static decimal? EffectiveFieldGoalPct(int fieldGoalsMade, int threePointersMade, int fieldGoalsAttempted) =>
+        Rate(fieldGoalsMade + 0.5m * threePointersMade, fieldGoalsAttempted);
+
+    private static decimal? Rate(decimal made, decimal attempts) => attempts == 0 ? null : made / attempts;
+
     public static int CurrentSeasonYear() => NbaCalendar.CurrentSeason();
     public static DateOnly TodayEastern() => NbaCalendar.Today();
 

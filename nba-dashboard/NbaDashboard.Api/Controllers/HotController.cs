@@ -334,14 +334,16 @@ public class HotController : ControllerBase
         if (prevSeason == null)
             return new HotPlayersResponseDto();
 
-        var currentStats = await _db.PlayerSeasonStats
-            .Where(s => s.SeasonId == currentSeasonId && s.GamesPlayed >= 10)
-            .Include(s => s.Player).ThenInclude(p => p.Team)
-            .ToDictionaryAsync(s => s.PlayerId, ct);
+        var currentStats = StoredGames.LatestPerPlayer(await _db.PlayerSeasonStats
+                .Where(s => s.SeasonId == currentSeasonId)
+                .Include(s => s.Player).ThenInclude(p => p.Team)
+                .ToListAsync(ct))
+            .Where(s => s.GamesPlayed >= 10).ToDictionary(s => s.PlayerId);
 
-        var prevStats = await _db.PlayerSeasonStats
-            .Where(s => s.SeasonId == prevSeason.Id && s.GamesPlayed >= 10)
-            .ToDictionaryAsync(s => s.PlayerId, ct);
+        var prevStats = StoredGames.LatestPerPlayer(await _db.PlayerSeasonStats
+                .Where(s => s.SeasonId == prevSeason.Id)
+                .ToListAsync(ct))
+            .Where(s => s.GamesPlayed >= 10).ToDictionary(s => s.PlayerId);
 
         var result = new List<HotPlayerDto>();
 

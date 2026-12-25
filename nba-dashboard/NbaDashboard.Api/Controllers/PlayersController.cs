@@ -50,7 +50,7 @@ public class PlayersController : ControllerBase
                 .Include(s => s.Player)
                 .ToListAsync(ct);
 
-            var league = stats.Select(s => (s.TeamId, Average: _mapper.Map<PlayerSeasonAvgDto>(s))).ToList();
+            var league = StoredGames.LatestPerPlayer(stats).Select(s => (s.TeamId, Average: _mapper.Map<PlayerSeasonAvgDto>(s))).ToList();
 
             _cache.Set(cacheKey, league, new MemoryCacheEntryOptions
             {
@@ -438,8 +438,8 @@ public class PlayersController : ControllerBase
         FieldGoalPct = Ratio(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.FieldGoalsAttempted)),
         ThreePointPct = Ratio(rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.ThreePointersAttempted)),
         FreeThrowPct = Ratio(rows.Sum(r => r.FreeThrowsMade), rows.Sum(r => r.FreeThrowsAttempted)),
-        EfgPct = RoundAverageNullable(rows, r => r.EfgPct, 3),
-        TsPct = RoundAverageNullable(rows, r => r.TsPct, 3),
+        EfgPct = RoundNullable(StoredGames.EffectiveFieldGoalPct(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.FieldGoalsAttempted)), 3),
+        TsPct = RoundNullable(StoredGames.TrueShooting(rows.Sum(r => r.Points), rows.Sum(r => r.FieldGoalsAttempted), rows.Sum(r => r.FreeThrowsAttempted)), 3),
         NetRating = RoundAverageNullable(rows, r => r.NetRating, 1),
         UsgPct = RoundAverageNullable(rows, r => r.UsgPct, 3),
         AstPct = RoundAverageNullable(rows, r => r.AstPct, 3),
@@ -463,8 +463,8 @@ public class PlayersController : ControllerBase
         FieldGoalPct = Ratio(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.FieldGoalsAttempted)),
         ThreePointPct = Ratio(rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.ThreePointersAttempted)),
         FreeThrowPct = Ratio(rows.Sum(r => r.FreeThrowsMade), rows.Sum(r => r.FreeThrowsAttempted)),
-        EfgPct = RoundAverageNullable(rows, r => r.EfgPct, 3),
-        TsPct = RoundAverageNullable(rows, r => r.TsPct, 3),
+        EfgPct = RoundNullable(StoredGames.EffectiveFieldGoalPct(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.FieldGoalsAttempted)), 3),
+        TsPct = RoundNullable(StoredGames.TrueShooting(rows.Sum(r => r.Points), rows.Sum(r => r.FieldGoalsAttempted), rows.Sum(r => r.FreeThrowsAttempted)), 3),
         NetRating = RoundAverageNullable(rows, r => r.NetRating, 1),
         UsgPct = RoundAverageNullable(rows, r => r.UsgPct, 3),
         AstPct = RoundAverageNullable(rows, r => r.AstPct, 3),

@@ -99,6 +99,37 @@ public class WorkerIngestionTests
     }
 
     [Fact]
+    public async Task SyncBoxScores_OlderGameDoesNotUndoATrade()
+    {
+        using var db = CreateDbContext();
+        const int tatum = 1628369, celtics = 1610612738, lakers = 1610612747;
+        var traded = CreateTraditionalResponse("0022400050");
+        var moved = traded.BoxScoreTraditional.HomeTeam.Players.Single(p => p.PersonId == tatum);
+        moved.Position = "C";
+        moved.JerseyNum = "77";
+        traded.BoxScoreTraditional.HomeTeam.Players.Remove(moved);
+        traded.BoxScoreTraditional.AwayTeam.Players.Add(moved);
+        var dates = new Dictionary<string, string> { ["2024-10-24"] = "0022400010", ["2024-11-20"] = "0022400050", ["2024-11-22"] = "0022400060" };
+        var client = new ScriptedNbaStatsClient((endpoint, parameters) => endpoint switch
+        {
+            "leaguegamefinder" => CreateGameFinderResponse(dates[parameters!["DateFrom"]], parameters["DateFrom"]),
+            "boxscoretraditionalv3" => parameters!["GameID"] == "0022400050" ? traded : CreateTraditionalResponse(parameters["GameID"]),
+            "boxscoreadvancedv3" => CreateAdvancedResponse(parameters!["GameID"]),
+            _ => null,
+        });
+        var job = new SyncBoxScoresJob(client, db, NullLogger<SyncBoxScoresJob>.Instance);
+
+        // The backfill order: newest first.
+        await job.RunAsync(new DateOnly(2024, 11, 20));
+        await job.RunAsync(new DateOnly(2024, 10, 24));
+        var player = await db.Players.SingleAsync(p => p.Id == tatum);
+        Assert.Equal((lakers, "C", "77"), (player.TeamId, player.Position, player.JerseyNumber));
+
+        await job.RunAsync(new DateOnly(2024, 11, 22));
+        Assert.Equal((celtics, "F", "0"), (player.TeamId, player.Position, player.JerseyNumber));
+    }
+
+    [Fact]
     public async Task HistoricalBackfill_DoesNotMarkSeasonCompleteWhenCoverageIsIncomplete()
     {
         using var db = CreateDbContext();

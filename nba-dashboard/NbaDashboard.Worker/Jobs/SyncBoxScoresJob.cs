@@ -140,7 +140,7 @@ public class SyncBoxScoresJob
     }
 
     private async Task UpsertPlayerAsync(int id, string firstName, string familyName,
-        string position, string jerseyNum, int teamId, CancellationToken ct)
+        string position, string jerseyNum, int teamId, DateOnly gameDate, CancellationToken ct)
     {
         firstName ??= "";
         familyName ??= "";
@@ -164,9 +164,19 @@ public class SyncBoxScoresJob
         }
         else
         {
-            player.TeamId       = teamId;
-            if (!string.IsNullOrEmpty(position)) player.Position = position;
-            if (!string.IsNullOrEmpty(jerseyNum)) player.JerseyNumber = jerseyNum;
+            // A backfill starts with the newest game, so an older box score must not undo a trade.
+            var played = gameDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            if (!await _db.PlayerGameStats.AnyAsync(s => s.PlayerId == id && s.Game.Date > played, ct))
+            {
+                player.TeamId = teamId;
+                if (!string.IsNullOrEmpty(position)) player.Position = position;
+                if (!string.IsNullOrEmpty(jerseyNum)) player.JerseyNumber = jerseyNum;
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(player.Position)) player.Position = position;
+                if (string.IsNullOrEmpty(player.JerseyNumber)) player.JerseyNumber = jerseyNum;
+            }
             player.UpdatedAt    = DateTime.UtcNow;
         }
         await _db.SaveChangesAsync(ct);
@@ -328,10 +338,10 @@ public class SyncBoxScoresJob
 
         foreach (var p in trad.HomeTeam.Players)
             await UpsertPlayerAsync(p.PersonId, p.FirstName, p.FamilyName,
-                p.Position, p.JerseyNum, trad.HomeTeam.TeamId, ct);
+                p.Position, p.JerseyNum, trad.HomeTeam.TeamId, date, ct);
         foreach (var p in trad.AwayTeam.Players)
             await UpsertPlayerAsync(p.PersonId, p.FirstName, p.FamilyName,
-                p.Position, p.JerseyNum, trad.AwayTeam.TeamId, ct);
+                p.Position, p.JerseyNum, trad.AwayTeam.TeamId, date, ct);
 
         var homeScore = trad.HomeTeam.Players.Sum(p => p.Statistics.Points);
         var awayScore = trad.AwayTeam.Players.Sum(p => p.Statistics.Points);

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Tests.Fixtures;
 using NbaDashboard.Api.Tests.Helpers;
+using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Tests;
@@ -55,6 +56,33 @@ public class PlayersControllerTests : IClassFixture<TestWebApplicationFactory>
         Assert.Equal(4, result.Count);
         Assert.True(result.ContainsKey(2544)); // LeBron
         Assert.True(result.ContainsKey(203076)); // AD
+    }
+
+    [Fact]
+    public async Task GetSeasonAverages_TradedPlayer_AppearsOnceUnderTheNewTeam()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var client = factory.CreateClient();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            TestDataSeeder.UseCurrentSeason(db);
+            var seasonId = db.PlayerSeasonStats.First(s => s.PlayerId == 1628369).SeasonId;
+            db.PlayerSeasonStats.Add(new PlayerSeasonStats
+            {
+                PlayerId = 1628369, SeasonId = seasonId, TeamId = TestDataSeeder.LakersId, GamesPlayed = 20, PtsAvg = 12m,
+                UpdatedAt = DateTime.UtcNow.AddDays(-40),
+            });
+            db.SaveChanges();
+        }
+
+        var both = await client.GetFromJsonAsync<Dictionary<int, PlayerSeasonAvgDto>>(
+            $"/api/players/season-averages?teamIds={TestDataSeeder.CelticsId},{TestDataSeeder.LakersId}");
+        var old = await client.GetFromJsonAsync<Dictionary<int, PlayerSeasonAvgDto>>(
+            $"/api/players/season-averages?teamIds={TestDataSeeder.LakersId}");
+
+        Assert.Equal(27.1m, both![1628369].PtsAvg);
+        Assert.DoesNotContain(1628369, old!.Keys);
     }
 
     [Fact]
