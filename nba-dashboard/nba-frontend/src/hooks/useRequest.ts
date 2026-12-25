@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Unavailable } from "../api/pending"
 
-export type RequestState = "loading" | "ready" | "error" | "unavailable"
+export type RequestState = "loading" | "ready" | "error"
 export type Loaded<T> = { data: T | null; state: RequestState; refreshing: boolean; loadedAt: Date | null; retry: () => void }
 
 type Snapshot<T> = { key: string | null; data: T | null; state: RequestState; refreshing: boolean; loadedAt: Date | null }
@@ -26,8 +25,8 @@ export function useRequest<T>(key: string | null, load: () => Promise<T>, every?
     try {
       const data = await loader.current()
       if (turn.current === mine) setSnapshot({ key: forKey, data, state: "ready", refreshing: false, loadedAt: new Date() })
-    } catch (error) {
-      if (turn.current === mine) setSnapshot(old => ({ ...old, state: error instanceof Unavailable ? "unavailable" : "error", refreshing: false }))
+    } catch {
+      if (turn.current === mine) setSnapshot(old => ({ ...old, state: "error", refreshing: false }))
     }
   }, [])
 

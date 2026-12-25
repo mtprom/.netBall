@@ -11,17 +11,15 @@ const story = {
   playerId: 1, playerName: "Sam Rivers", figure: { value: "39", label: "Points" }, split: null, evidence: null, related: [], sources: [],
 }
 
-test("front page keeps quiet days, outages, charts and corrections distinct", async t => {
+test("front page keeps quiet days, outages, and charts distinct", async t => {
   const vite = await createServer({
     configFile: false, envFile: false, esbuild: { jsx: "automatic" },
     server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true },
   })
   t.after(() => vite.close())
   const { default: FrontPage } = await vite.ssrLoadModule("/src/components/daily/FrontPage.tsx")
-  const { default: Correction } = await vite.ssrLoadModule("/src/components/daily/Correction.tsx")
   const html = element => renderToStaticMarkup(createElement(StaticRouter, { location: "/" }, element))
   const front = paper => html(createElement(FrontPage, { demo: false, paper: { ...base, ...paper } }))
-  const note = revision => html(createElement(Correction, { paper: { ...base, revision }, onRevision() {} }))
 
   const quiet = front({ schedule: "confirmedEmpty" })
   assert.match(quiet, /Quiet day.*No NBA games were scheduled for February 29, 2024/)
@@ -43,12 +41,6 @@ test("front page keeps quiet days, outages, charts and corrections distinct", as
   const short = front({ stories: [{ ...story, art: { graphic: "breakout", scores: scores.slice(-4) } }] })
   assert.match(short, /class="poster"/)
   assert.doesNotMatch(short, /scoring-art/)
-
-  const correction = { at: "2024-03-01T15:15:00Z", reason: "The scorer took back an assist.", facts: "Rivers had 2." }
-  assert.match(note({ number: 2, latest: 2, correction }), /took back an assist.*Rivers had 2.*9:15\sAM CT.*View original issue/)
-  const original = note({ number: 1, latest: 2, correction: null })
-  assert.match(original, /Original issue.*View corrected issue/)
-  assert.equal(note(undefined), "")
 })
 
 test("only confirmed nonempty results open Game Center from Ready", async t => {

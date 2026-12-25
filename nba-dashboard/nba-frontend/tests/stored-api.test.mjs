@@ -14,7 +14,6 @@ const { apiClient } = await vite.ssrLoadModule("/src/api/client.ts")
 const { loadGame } = await vite.ssrLoadModule("/src/api/game-center.ts")
 const { getResults, getRecentGames, getTeamAverages } = await vite.ssrLoadModule("/src/api/games.ts")
 const { loadScoring } = await vite.ssrLoadModule("/src/api/hot.ts")
-const { getEditions, getEdition, Unavailable } = await vite.ssrLoadModule("/src/api/pending.ts")
 const { finalLabel } = await vite.ssrLoadModule("/src/components/results/results.ts")
 await vite.close()
 
@@ -22,7 +21,7 @@ const address = { id: "0000000123", homeTeamId: 1, visitorTeamId: 2 }
 const date = "2026-11-01"
 const final = { ...address, gameDate: date, status: "Final", homeScore: 97, visitorScore: 90, overtimes: null }
 
-test("stored routes work with Daily disabled", async () => {
+test("stored routes ask for what the API serves", async () => {
   const calls = []
   const results = { gameDate: date, games: [final], coverage: "unknown", updatedAt: "2026-11-02T04:00:00Z", expected: null }
   apiClient.get = async (url, options) => {
@@ -35,8 +34,6 @@ test("stored routes work with Daily disabled", async () => {
   assert.deepEqual(await getRecentGames(1), [final])
   await getTeamAverages([2, 1])
   await loadScoring(10)
-  await assert.rejects(getEdition(date), Unavailable)
-  await assert.rejects(getEditions(), Unavailable)
   assert.deepEqual(calls, [
     ["/api/games/results", { date }],
     ["/api/teams/1/recent", { limit: 9 }],

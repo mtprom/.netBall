@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { getTeamTone, TEAM_INFO } from "../../data/teams"
 import { formatDay, prose } from "../../lib/format"
-import type { Paper, Story } from "../../types/daily"
+import type { Paper } from "../../types/daily"
 import { canDraw, ScoringArt } from "../ScoringArt"
 import Icon from "../paper/Icon"
 import Poster from "../paper/Poster"
@@ -18,15 +18,13 @@ function Headline({ text }: { text: string }) {
   return <>{text.slice(0, at + 2)}<em>{text.slice(at + 2)}</em></>
 }
 
-const caption = (story: Story) => [story.playerName, story.figure?.line].filter(Boolean).join("  ·  ")
-
 export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean }) {
   const [open, setOpen] = useState(false)
   const [lead, ...rest] = paper.stories
   const briefs = rest.slice(0, 2)
   // The demo has no edition bar, so its label carries the date.
   const label = demo ? `${["Fictional demo", paper.reconstructed && "Reconstructed"].filter(Boolean).join(" · ")} / ${paper.edition}` : ""
-  const path = (id: string) => readerPath(paper.edition, id, paper.revision?.number)
+  const path = (id: string) => readerPath(paper.edition, id)
 
   if (!lead && (paper.schedule === "confirmedEmpty" || paper.schedule === "unconfirmed")) {
     const quiet = paper.schedule === "confirmedEmpty"
@@ -82,7 +80,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
         </div>
         {lead.figure && (
           <div className="lead-art">
-            <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={caption(lead)} split={lead.split} />
+            <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={lead.playerName ?? ""} split={lead.split} />
             {chart && <ScoringArt graphic={chart.graphic} evidence={{ player: lead.playerName!, team: TEAM_INFO[lead.teamId!]?.abbreviation ?? "", date: formatDay(paper.gameDate, { month: "short", day: "numeric", year: "numeric" }), color: getTeamTone(lead.teamId!).ground, scores: chart.scores }} />}
           </div>
         )}

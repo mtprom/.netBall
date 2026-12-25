@@ -3,7 +3,6 @@ import { loadEdition } from "../api/editions"
 import { getResults, getUpcomingGames } from "../api/games"
 import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "../api/standings"
-import Correction from "../components/daily/Correction"
 import EditionBar from "../components/daily/EditionBar"
 import FrontPage from "../components/daily/FrontPage"
 import TeamPanel from "../components/daily/TeamPanel"
@@ -12,7 +11,7 @@ import { Bones, Message, Notice } from "../components/paper/States"
 import ScoreStrip, { ResultsStatus } from "../components/results/ScoreStrip"
 import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
-import { chicagoDate, formatDay } from "../lib/format"
+import { chicagoDate, editionDate, formatDay } from "../lib/format"
 import { parseTeam, readerPath } from "../lib/links"
 import { TEAM_INFO } from "../data/teams"
 
@@ -28,14 +27,10 @@ export default function DailyPage() {
   const [params, setParams] = useSearchParams()
   const demo = params.has("demo")
   const today = chicagoDate()
-  const asked = params.get("date")
-  const date = asked && /^\d{4}-\d\d-\d\d$/.test(asked) && Number.isFinite(Date.parse(asked)) && asked <= today ? asked : today
+  const date = editionDate(params.get("date"), today)
   const dayBefore = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10)
 
-  const version = params.get("revision")
-  const revision = version && /^[1-9]\d{0,3}$/.test(version) ? Number(version) : null
-
-  const edition = useRequest(demo ? "edition-demo" : `edition-${date}-${revision ?? "latest"}`, () => loadEdition(date, demo, revision), MINUTE)
+  const edition = useRequest(demo ? "edition-demo" : `edition-${date}`, () => loadEdition(date, demo), MINUTE)
   const paper = edition.data
   const settled = edition.state !== "loading"
   const gameDate = paper?.gameDate ?? dayBefore
@@ -49,7 +44,6 @@ export default function DailyPage() {
     const next = new URLSearchParams(params)
     if (value === null) next.delete(name)
     else next.set(name, value)
-    if (name === "date") next.delete("revision")
     setParams(next, { replace: name === "team", preventScrollReset: true })
   }
   function chooseTeam(id: number) {
@@ -66,12 +60,12 @@ export default function DailyPage() {
   return (
     <>
       <EditionBar date={date} today={today} paper={paper} onChange={day => change("date", day === today ? null : day)} />
-      <Link className="link mt-3" to={readerPath(date, undefined, revision ?? undefined)}>Reading Room</Link>
+      <Link className="link mt-3" to={readerPath(date)}>Reading Room</Link>
       {edition.state === "error" && paper && <Notice onRetry={edition.retry} busy={edition.refreshing}>The latest check failed. This is the edition loaded earlier.</Notice>}
       {!settled ? <div className="py-7"><Bones rows={1} height={430} label="Loading the edition" /></div>
-        : paper ? <><Correction paper={paper} onRevision={number => change("revision", number === null ? null : String(number))} /><FrontPage key={`${paper.edition}-${paper.revision?.number ?? 1}`} paper={paper} demo={false} /></>
+        : paper ? <FrontPage key={paper.edition} paper={paper} demo={false} />
         : edition.state === "error" ? <div className="py-7"><Message level={1} title="The edition didn’t load" onRetry={edition.retry} busy={edition.refreshing}>Scores and team pages still work.</Message></div>
-        : <NoEdition date={date} today={today} revision={revision} onLatest={() => change("revision", null)} />}
+        : <NoEdition date={date} today={today} />}
       {results && !(paper?.schedule === "unconfirmed" && results.games.length === 0) && <ScoreStrip slate={results} title={lastNight ? "Last night" : formatDay(gameDate, { month: "short", day: "numeric" })} />}
       {settled && <ResultsStatus request={slate} />}
       <StandingsNotice request={standings} />
@@ -82,17 +76,7 @@ export default function DailyPage() {
   )
 }
 
-function NoEdition({ date, today, revision, onLatest }: { date: string; today: string; revision: number | null; onLatest: () => void }) {
-  if (revision !== null) {
-    return (
-      <div className="no-edition">
-        <p className="kicker">Morning paper</p>
-        <h1>That version isn’t available.</h1>
-        <p className="copy" role="status">No revision {revision} was found for this date.</p>
-        <button type="button" className="link mt-4" onClick={onLatest}>View the latest issue</button>
-      </div>
-    )
-  }
+function NoEdition({ date, today }: { date: string; today: string }) {
   return (
     <div className="no-edition">
       <p className="kicker">Morning paper</p>

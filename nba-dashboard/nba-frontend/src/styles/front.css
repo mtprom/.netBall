@@ -30,8 +30,6 @@
      The first row holds the minimum instead. */
   .lead-art { display: grid; grid-template: minmax(440px, 1fr) / minmax(0, 1fr); gap: 16px; }
   .lead-art > .poster { min-height: 0; }
-  .correction { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 24px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
-  .correction p { max-width: 78ch; }
 
   .poster { position: relative; container-type: size; min-height: 440px; overflow: hidden; }
   .poster svg { position: absolute; inset: 0; width: 100%; height: 100%; }

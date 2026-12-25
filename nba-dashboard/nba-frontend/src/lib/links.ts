@@ -31,9 +31,8 @@ export function parseGame(value: string | undefined): { id: string; visitorTeamI
   return match ? { id: match[3], visitorTeamId: parseTeam(match[1] ?? null), homeTeamId: parseTeam(match[2] ?? null) } : null
 }
 
-export function readerPath(date: string, story?: string, revision?: number) {
+export function readerPath(date: string, story?: string) {
   const params = new URLSearchParams({ date })
-  if (revision) params.set("revision", String(revision))
   if (story !== undefined) params.set("story", story)
   return `/reading-room?${params}`
 }
