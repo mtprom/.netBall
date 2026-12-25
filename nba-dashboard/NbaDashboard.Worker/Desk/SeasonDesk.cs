@@ -55,22 +55,30 @@ public static class SeasonDesk
     {
         try
         {
-            var midnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            if (await db.Games.AnyAsync(g => g.Date == midnight)) return false;
+            if (await AnyStored(db, day)) return false;
             var season = SeasonName(day);
             var schedule = (await nba.GetAsync<ScheduleLeagueV2Response>("scheduleleaguev2", new()
                 { ["LeagueID"] = "00", ["Season"] = season }))?.LeagueSchedule;
             if (schedule?.SeasonYear != season) return false;
             var dates = schedule.GameDates.Where(d => d.Games.Count > 0)
-                .Select(d => DateOnly.ParseExact(d.GameDate.Split(' ')[0], "MM/dd/yyyy", CultureInfo.InvariantCulture)).ToArray();
-            // A list that starts after this date says nothing about it.
-            return dates.Any(d => d < day) && !dates.Contains(day);
+                .Select(d => (Day: DateOnly.ParseExact(d.GameDate.Split(' ')[0], "MM/dd/yyyy", CultureInfo.InvariantCulture), d.Games))
+                .OrderBy(d => d.Day).ToArray();
+            // The list must reach past this date on both sides. After the season it can only end early,
+            // so its last game must be from the Finals: "004", two season digits, "00", then round 4.
+            return dates.Length > 0 && dates[0].Day < day && dates.All(d => d.Day != day) &&
+                (dates[^1].Day > day || dates[^1].Games.All(g => g.GameId.Length == 10 && g.GameId.StartsWith("004", StringComparison.Ordinal) && g.GameId[7] == '4'));
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Quiet day not confirmed ({ex.GetType().Name}).");
             return false;
         }
+    }
+
+    public static Task<bool> AnyStored(AppDbContext db, DateOnly day)
+    {
+        var midnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+        return db.Games.AnyAsync(g => g.Date == midnight);
     }
 
     private static string SeasonName(DateOnly day) => $"{SeasonOf(day)}-{(SeasonOf(day) + 1) % 100:D2}";
