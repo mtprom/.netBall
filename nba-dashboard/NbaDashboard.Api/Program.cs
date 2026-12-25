@@ -11,7 +11,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
-builder.Services.AddAutoMapper(typeof(MappingProfile));
+builder.Services.AddSingleton<IMapper, DtoMapper>();
 builder.Services.AddMemoryCache();
 
 builder.Services.AddHttpClient<NbaStatsClient>(client =>
