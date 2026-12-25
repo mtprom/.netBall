@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { getPlayerHistory } from "@/api/player-history"
 import { SectionHead } from "@/components/paper/controls"
 import RecentPlayers from "@/components/paper/RecentPlayers"
@@ -48,7 +48,7 @@ export default function PlayerHistoryPage() {
     metric: metric && metric in PLAYER_HISTORY_METRICS ? metric : "points",
   }
   useRememberPlayer(profile?.player)
-  usePageTitle(profile ? profile.player.playerName : "Player history")
+  usePageTitle(profile ? profile.player.playerName : "Players")
 
   function put(changes: Record<string, string | null>) {
     const query = new URLSearchParams(params)
@@ -70,7 +70,8 @@ export default function PlayerHistoryPage() {
 
   return (
     <>
-      <SectionHead title="Player history" level={playerId === null || !profile ? 1 : 2}>
+      <SectionHead title="Players" level={playerId === null || !profile ? 1 : 2}>
+        {!profile && <Link className="secondary" to="/compare">Compare players</Link>}
         <PlayerPicker selectedName={profile?.player.playerName ?? ""} onSelect={selectPlayer} />
       </SectionHead>
 

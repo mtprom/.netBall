@@ -13,7 +13,7 @@ export function StoryDialog({ story, onClose, onEvidence }: { story: Story; onCl
       {[story.deck, ...story.body].filter(Boolean).map(paragraph => <p key={paragraph} className="copy">{prose(paragraph)}</p>)}
       <div className="flex flex-wrap gap-2.5 pt-2">
         {story.evidence && <button type="button" className="primary" onClick={onEvidence}>See the evidence <Icon name="right" /></button>}
-        {story.playerId !== null && story.playerName && <Link className="secondary" to={playerPath(story.playerId, story.playerName)} onClick={onClose}>Player history</Link>}
+        {story.playerId !== null && story.playerName && <Link className="secondary" to={playerPath(story.playerId, story.playerName)} onClick={onClose}>Player profile</Link>}
         {story.game && <Link className="secondary" to={gamePath(story.game)} onClick={onClose}>The game</Link>}
       </div>
     </Dialog>
@@ -24,7 +24,7 @@ export function EvidenceDialog({ story, onClose }: { story: Story; onClose: () =
   return (
     <Dialog title="The evidence" wide onClose={onClose}>
       <EvidenceTable story={story} />
-      {story.playerId !== null && story.playerName && <Link className="primary mt-5" to={playerPath(story.playerId, story.playerName)} onClick={onClose}>Player history <Icon name="right" /></Link>}
+      {story.playerId !== null && story.playerName && <Link className="primary mt-5" to={playerPath(story.playerId, story.playerName)} onClick={onClose}>Player profile <Icon name="right" /></Link>}
     </Dialog>
   )
 }

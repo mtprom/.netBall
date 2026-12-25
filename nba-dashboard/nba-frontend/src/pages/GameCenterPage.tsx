@@ -50,7 +50,7 @@ export default function GameCenterPage() {
     const teams = address ? [address.visitorTeamId, address.homeTeamId].filter((id): id is number => id !== null) : []
     return (
       <div className="pt-10">
-        <Message level={1} title="No page for this game" action={<p className="flex flex-wrap justify-center gap-2.5"><Link className="primary" to="/games">Today’s games <Icon name="right" /></Link>{teams.map(id => <Link key={id} className="secondary" to={teamPath(id)}>{nick(id)} history</Link>)}</p>}>
+        <Message level={1} title="No page for this game" action={<p className="flex flex-wrap justify-center gap-2.5"><Link className="primary" to="/games">Games <Icon name="right" /></Link>{teams.map(id => <Link key={id} className="secondary" to={teamPath(id)}>{nick(id)} history</Link>)}</p>}>
           {address && !PROPOSED ? "Only today’s games and the last five meetings between two teams have pages so far." : "The link may be wrong, or the game may not be in the archive."}
         </Message>
       </div>
@@ -84,7 +84,7 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
   return (
     <>
       <PageHead kicker={`Game Center / ${formatDay(game.gameDate, LONG_DAY)}`} title={<>{nick(visitorTeamId)} {join} <em>{nick(homeTeamId)}</em></>}>
-        <Link className="link" to={game.gameDate === easternToday() ? `/games?game=${game.id}` : "/games"}>Today’s games <Icon name="right" /></Link>
+        <Link className="link" to={game.gameDate === easternToday() ? `/games?game=${game.id}` : "/games"}>Games <Icon name="right" /></Link>
       </PageHead>
       {failed && <Notice onRetry={retry} busy={refreshing}>The latest check failed. This page may be out of date.</Notice>}
 

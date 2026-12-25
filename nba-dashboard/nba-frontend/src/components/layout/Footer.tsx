@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
+import { SECTIONS } from "../../data/sections"
 import Dialog from "../paper/Dialog"
 import Icon from "../paper/Icon"
 
@@ -6,6 +8,9 @@ export default function Footer() {
   const [credits, setCredits] = useState(false)
   return (
     <footer className="wrap foot">
+      <nav aria-label="Footer" className="flex w-full flex-wrap gap-x-5">
+        {SECTIONS.map(({ path, label }) => <Link className="link py-2" key={path} to={path}>{label}</Link>)}
+      </nav>
       <span className="wordmark">.netBall</span>
       <small>{import.meta.env.VITE_FIXTURES ? "Sample edition. Players and results are fictional." : "Daily basketball, with the numbers behind it."}</small>
       <button type="button" className="link" onClick={() => setCredits(true)}>Sources &amp; credits</button>

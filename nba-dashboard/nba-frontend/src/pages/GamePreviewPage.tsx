@@ -24,7 +24,7 @@ import type { StandingsEntry, UpcomingGame } from "@/types"
 import type { Result } from "@/types/daily"
 
 export default function GamePreviewPage() {
-  usePageTitle("Today’s games")
+  usePageTitle("Games")
   const [params, setParams] = useSearchParams()
   const feature = useRef<HTMLDivElement>(null)
 
@@ -53,7 +53,7 @@ export default function GamePreviewPage() {
 
   return (
     <>
-      <SectionHead title="Today’s games" level={1}>
+      <SectionHead title="Games" level={1}>
         <small className="slate-note">
           <span>{formatDay(day, { weekday: "long", month: "short", day: "numeric" })}</span>
           {upcoming.data && <span>{plural(games.length, "game")}</span>}
@@ -68,7 +68,7 @@ export default function GamePreviewPage() {
       {upcoming.state === "loading" || (games.length > 0 && !selected) ? (
         <div className="matchday"><Bones rows={1} height={430} label="Loading today’s games" /><Bones rows={7} height={46} label="Loading the slate" /></div>
       ) : !upcoming.data ? (
-        <Message title="Today’s games didn’t load" onRetry={upcoming.retry} busy={upcoming.refreshing}>Standings and history still work.</Message>
+        <Message title="Today’s games didn’t load" onRetry={upcoming.retry} busy={upcoming.refreshing}>You can still browse Standings and Teams.</Message>
       ) : !selected ? (
         <Message title="No games listed today" action={<Link className="secondary" to="/standings">See the standings <Icon name="right" /></Link>}>It may be an off day, or the schedule may not have arrived yet.</Message>
       ) : (

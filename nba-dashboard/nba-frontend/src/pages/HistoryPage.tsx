@@ -34,7 +34,7 @@ export default function HistoryPage() {
   const key = `history-${teamId ?? "all"}-${fromSeason}-${toSeason}`
   const { data, state, retry, refreshing } = useRequest(key, () => getHistory(teamId, fromSeason, toSeason))
   const heading = teamId === null ? null : headingFor(teamId, fromSeason, toSeason)
-  usePageTitle(heading ? `${heading.name} history` : "History")
+  usePageTitle(heading ? `${heading.name} · Teams` : "Teams")
 
   const update = (query: URLSearchParams) => setParams(query, { replace: true, preventScrollReset: true })
   // A new team or range starts again from its own best month.
@@ -58,7 +58,7 @@ export default function HistoryPage() {
   return (
     <>
       <PageHead
-        kicker="Season archive"
+        kicker="Teams · Season archive"
         title={heading ? <>{words.slice(0, -nickname).join(" ")} <em>{words.slice(-nickname).join(" ")}</em></> : <>The long <em>view.</em></>}
         note={heading ? heading.note : "Every regular season in the archive. Choose a team for its record month by month."}
       >

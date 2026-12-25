@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { SECTIONS, type Section } from "../../data/sections"
+import { SECTIONS, sectionPath } from "../../data/sections"
 import { chicagoDate, formatDay } from "../../lib/format"
 import { useSavedStories } from "../../lib/saved-stories"
 import Icon, { Ball } from "../paper/Icon"
@@ -57,50 +57,14 @@ export default function Masthead() {
 
 function Navigation() {
   const { pathname } = useLocation()
-  const [more, setMore] = useState(false)
-  const nav = useRef<HTMLElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  const extras = SECTIONS.filter(section => section.extra)
-  const isCurrent = (section: Section) => section.path === (pathname === "/daily" ? "/" : pathname.startsWith("/games/") ? "/games" : pathname)
-
-  useEffect(() => setMore(false), [pathname])
-  useEffect(() => {
-    if (!more) return
-    const outside = (event: PointerEvent) => { if (!nav.current?.contains(event.target as Node)) setMore(false) }
-    document.addEventListener("pointerdown", outside)
-    return () => document.removeEventListener("pointerdown", outside)
-  }, [more])
-
-  const place = ({ extra }: Section) => (extra === "narrow" ? "narrow" : extra ? "extra" : undefined)
-  const current = extras.find(isCurrent)
-  const link = (section: Section) => (
-    <Link to={section.path} aria-current={isCurrent(section) ? "page" : undefined}>
-      <span className="full-label">{section.label}</span><span className="brief-label">{section.brief}</span>
-    </Link>
-  )
-
+  const current = sectionPath(pathname)
   return (
-    <nav
-      ref={nav}
-      className="nav"
-      aria-label="Sections"
-      onKeyDown={event => { if (event.key === "Escape" && more) { setMore(false); button.current?.focus() } }}
-    >
+    <nav className="nav" aria-label="Sections">
       <ul>
-        {SECTIONS.map(section => <li key={section.path} className={place(section)}>{link(section)}</li>)}
-        {extras.length > 0 && (
-          <li>
-            <button ref={button} type="button" className={current ? `nav-more current ${place(current)}` : "nav-more"} aria-expanded={more} aria-controls="more-sections" onClick={() => setMore(!more)}>
-              More <Icon name="down" />
-            </button>
-          </li>
-        )}
+        {SECTIONS.map(({ path, label }) => (
+          <li key={path}><Link to={path} aria-current={current === path ? "page" : undefined}>{label}</Link></li>
+        ))}
       </ul>
-      {extras.length > 0 && (
-        <div className="nav-sheet" id="more-sections" data-open={more}>
-          <ul>{extras.map(section => <li key={section.path} className={place(section)}>{link(section)}</li>)}</ul>
-        </div>
-      )}
     </nav>
   )
 }

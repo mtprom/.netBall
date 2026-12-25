@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Link } from "react-router-dom"
 import { findPlayers, findTeams } from "../../api/search"
+import { SECTIONS } from "../../data/sections"
 import { playerPath, teamPath } from "../../lib/links"
 import type { PlayerHistorySearchResult } from "../../types/player-history"
 import Dialog from "./Dialog"
@@ -70,6 +71,14 @@ export default function SearchDialog({ onClose }: { onClose: () => void }) {
           {typed && <button type="button" className="link" onClick={() => { setQuery(""); input.current?.focus() }}>Clear</button>}
         </div>
         {!typed && <p className="mt-4"><small>Accents are optional. Try a last name, a city or an abbreviation such as SAS.</small></p>}
+
+        {!typed && (
+          <nav aria-label="Browse sections" className="mt-4 flex flex-wrap gap-x-5">
+            {SECTIONS.map(({ path, label }) => (
+              <Link key={path} data-result className="link py-2" to={path} onClick={onClose}>{label}</Link>
+            ))}
+          </nav>
+        )}
 
         {teams.length > 0 && (
           <section className="search-group" aria-label="Teams">

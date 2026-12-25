@@ -96,7 +96,7 @@ function TopJump({ player, window }: { player: ScoringJump; window: number }) {
         <p className="kicker">Scoring surge / {longName(team)}</p>
         <h2 id="surge-title">{surname(playerName)} is up <em>{change} points a game.</em></h2>
         <p className="copy">{playerName} averaged {ptsAvg.toFixed(1)} points over the last {window} appearances, up from {baselinePtsAvg.toFixed(1)} {baselineGamesPlayed ? `in ${baselineGamesPlayed} earlier ones this season` : "earlier this season"}.</p>
-        <Link className="primary" to={playerPath(player.playerId, playerName)}>Player history <Icon name="right" /></Link>
+        <Link className="primary" to={playerPath(player.playerId, playerName)}>Player profile <Icon name="right" /></Link>
       </div>
       <Poster teamId={team.id} value={signed(ptsDelta)} label="Points per game" caption={longName(team)} />
     </section>
