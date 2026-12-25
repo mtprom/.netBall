@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
@@ -415,11 +416,7 @@ public class SyncStandingsJob
         existing.UpdatedAt = DateTime.UtcNow;
     }
 
-    private static int GetCurrentSeasonYear()
-    {
-        var now = DateTime.UtcNow;
-        return now.Month >= 10 ? now.Year : now.Year - 1;
-    }
+    private static int GetCurrentSeasonYear() => NbaCalendar.CurrentSeason();
 
     private async Task<Team> UpsertTeamFromStandingsAsync(
         int teamId,

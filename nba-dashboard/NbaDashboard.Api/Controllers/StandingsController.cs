@@ -32,8 +32,7 @@ public class StandingsController : ControllerBase
     {
         try
         {
-            var now = DateTime.UtcNow;
-            int seasonYear = season ?? (now.Month >= 10 ? now.Year : now.Year - 1);
+            int seasonYear = season ?? StoredGames.CurrentSeasonYear();
 
             var seasonEntity = await _db.Seasons
                 .FirstOrDefaultAsync(s => s.Year == seasonYear, ct);

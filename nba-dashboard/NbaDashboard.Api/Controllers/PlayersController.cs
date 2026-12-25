@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Controllers;
@@ -28,21 +29,10 @@ public class PlayersController : ControllerBase
     public async Task<ActionResult<Dictionary<int, PlayerSeasonAvgDto>>> GetSeasonAverages(
         [FromQuery] string? teamIds, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(teamIds))
-            return BadRequest("teamIds parameter is required");
+        if (PublicInput.TeamIds(teamIds, out var error) is not { } ids)
+            return BadRequest(new { error });
 
-        var ids = teamIds.Split(',')
-            .Select(s => int.TryParse(s.Trim(), out var id) ? id : (int?)null)
-            .Where(id => id.HasValue)
-            .Select(id => id!.Value)
-            .OrderBy(id => id)
-            .ToList();
-
-        if (ids.Count == 0)
-            return BadRequest("No valid team IDs provided");
-
-        var now = DateTime.UtcNow;
-        int seasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
+        int seasonYear = StoredGames.CurrentSeasonYear();
         var cacheKey = $"season_avg_{seasonYear}_{string.Join("_", ids)}";
 
         if (_cache.TryGetValue(cacheKey, out Dictionary<int, PlayerSeasonAvgDto>? cached))
@@ -85,6 +75,8 @@ public class PlayersController : ControllerBase
         var normalized = query?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(normalized))
             return Ok(new List<PlayerSearchResultDto>());
+        if (normalized.Length > PublicInput.MaxSearchLength)
+            return BadRequest(new { error = $"query must be at most {PublicInput.MaxSearchLength} characters" });
 
         var cacheKey = $"player_search_{normalized}";
         if (_cache.TryGetValue(cacheKey, out List<PlayerSearchResultDto>? cached))
@@ -129,10 +121,9 @@ public class PlayersController : ControllerBase
                 .AsNoTracking()
                 .ToListAsync(ct);
 
-            _cache.Set(cacheKey, results, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
-            });
+            // Misses are not kept. Only parts of real names can fill the cache.
+            if (results.Count > 0)
+                _cache.Set(cacheKey, results, TimeSpan.FromMinutes(15));
 
             return Ok(results);
         }
@@ -147,14 +138,15 @@ public class PlayersController : ControllerBase
     public async Task<ActionResult<PlayerHistoryResponseDto>> GetHistory(
         [FromQuery] int playerId,
         [FromQuery] int fromSeason = 1996,
-        [FromQuery] int toSeason = 2025,
+        [FromQuery(Name = "toSeason")] int? lastSeason = null,
         CancellationToken ct = default)
     {
+        var toSeason = lastSeason ?? StoredGames.CurrentSeasonYear();
         if (playerId <= 0)
             return BadRequest(new { error = "playerId is required" });
 
-        if (fromSeason > toSeason)
-            return BadRequest(new { error = "fromSeason must be <= toSeason" });
+        if (PublicInput.SeasonRangeError(fromSeason, toSeason) is { } error)
+            return BadRequest(new { error });
 
         var cacheKey = $"player_history_{playerId}_{fromSeason}_{toSeason}";
         if (_cache.TryGetValue(cacheKey, out PlayerHistoryResponseDto? cached))
@@ -355,12 +347,7 @@ public class PlayersController : ControllerBase
     }
 
     private IQueryable<NbaDashboard.Core.Entities.PlayerGameStats> ValidPlayerGames(DateTime todayUtc) =>
-        _db.PlayerGameStats
-            .Where(s => s.Game.Status == "Final"
-                     && !s.Game.Postseason
-                     && s.Game.HomeScore > 0
-                     && s.Game.VisitorScore > 0
-                     && s.Game.Date.Date <= todayUtc);
+        StoredGames.Appearances(_db).Where(s => !s.Game.Postseason && s.Game.Date.Date <= todayUtc);
 
     private static PlayerHistoryGameDto ToGameDto(PlayerHistoryRow row) => new()
     {

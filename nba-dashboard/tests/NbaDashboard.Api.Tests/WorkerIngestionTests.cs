@@ -229,6 +229,11 @@ public class WorkerIngestionTests
 
         var audit = await job.InspectSeasonAsync(2024);
         Assert.Equal(1, audit.CompleteGames);
+        // Both feeds agree on that game, but one player a side cannot fill 240 minutes.
+        Assert.Equal(1, audit.MinutesShortGames);
+        foreach (var line in db.PlayerGameStats.Where(p => p.GameId == "0022400001")) line.Minutes = 240m;
+        await db.SaveChangesAsync();
+        Assert.Equal(0, (await job.InspectSeasonAsync(2024)).MinutesShortGames);
         Assert.Equal(2, audit.IncompleteGames);
         Assert.Equal(2, audit.OrphanedSyncStates);
     }

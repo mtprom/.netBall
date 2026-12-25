@@ -73,15 +73,8 @@ public class TeamsController : ControllerBase
     [HttpGet("season-averages")]
     public async Task<ActionResult<List<TeamSeasonAveragesDto>>> GetSeasonAverages([FromQuery] string? teamIds, CancellationToken ct)
     {
-        var ids = new SortedSet<int>();
-        foreach (var part in (teamIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!int.TryParse(part, out var id))
-                return BadRequest(new { error = "teamIds must be comma-separated numbers" });
-            ids.Add(id);
-        }
-        if (ids.Count is 0 or > 30)
-            return BadRequest(new { error = "teamIds must name 1 to 30 teams" });
+        if (PublicInput.TeamIds(teamIds, out var error) is not { } ids)
+            return BadRequest(new { error });
 
         var seasonYear = StoredGames.CurrentSeasonYear();
         var cacheKey = $"team_averages_{seasonYear}_{string.Join('_', ids)}";
@@ -137,11 +130,10 @@ public class TeamsController : ControllerBase
             if (team == null || opponent == null)
                 return NotFound();
 
-            var games = await _db.Games
-                .Where(g => g.Status == "Final"
-                    && ((g.HomeTeamId == teamId && g.VisitorTeamId == opponentId)
-                        || (g.HomeTeamId == opponentId && g.VisitorTeamId == teamId)))
-                .OrderByDescending(g => g.Date)
+            var games = await StoredGames.Finals(_db)
+                .Where(g => (g.HomeTeamId == teamId && g.VisitorTeamId == opponentId)
+                    || (g.HomeTeamId == opponentId && g.VisitorTeamId == teamId))
+                .OrderByDescending(g => g.Date).ThenByDescending(g => g.Id)
                 .Take(5)
                 .Include(g => g.HomeTeam)
                 .Include(g => g.VisitorTeam)

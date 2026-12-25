@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 
@@ -27,8 +28,7 @@ public class HistoricalBackfillJob
 
     public async Task RunAsync(CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
-        int currentSeasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
+        int currentSeasonYear = NbaCalendar.CurrentSeason();
 
         _logger.LogInformation("Starting historical backfill: seasons {Start}-{End}",
             $"{_startSeasonYear}-{(_startSeasonYear + 1) % 100:D2}",

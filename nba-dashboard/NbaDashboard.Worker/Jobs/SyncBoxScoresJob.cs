@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
@@ -29,11 +30,9 @@ public class SyncBoxScoresJob
             return;
         }
 
-        var dates = Enumerable.Range(1, RollingRecentDays)
-            .Select(offset => DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-offset)))
-            .Distinct()
-            .OrderByDescending(d => d)
-            .ToList();
+        // Eastern days. In the evening "yesterday" in UTC is a day whose games are still being played.
+        var today = NbaCalendar.Today();
+        var dates = Enumerable.Range(1, RollingRecentDays).Select(offset => today.AddDays(-offset)).ToList();
 
         _logger.LogInformation("SyncBoxScoresJob starting rolling sweep for {Count} completed dates", dates.Count);
 
@@ -90,8 +89,8 @@ public class SyncBoxScoresJob
 
         var audit = await AuditSeasonCoverageAsync(seasonStr, games.Select(g => g.GameId).ToList(), ct);
         _logger.LogInformation(
-            "Season {Season} coverage audit: complete={Complete} incomplete={Incomplete} missing={Missing} orphanedSync={OrphanedSync}/{Expected}",
-            seasonStr, audit.CompleteGames, audit.IncompleteGames, audit.MissingGames, audit.OrphanedSyncStates, audit.ExpectedGames);
+            "Season {Season} coverage audit: complete={Complete} incomplete={Incomplete} missing={Missing} orphanedSync={OrphanedSync} minutesShort={MinutesShort}/{Expected}",
+            seasonStr, audit.CompleteGames, audit.IncompleteGames, audit.MissingGames, audit.OrphanedSyncStates, audit.MinutesShortGames, audit.ExpectedGames);
         return audit;
     }
 
@@ -222,7 +221,7 @@ public class SyncBoxScoresJob
     }
 
     private static int SeasonStartYearForDate(DateOnly date)
-        => date.Month >= 10 ? date.Year : date.Year - 1;
+        => NbaCalendar.SeasonOf(date);
 
     private async Task<List<(string GameId, DateOnly Date)>> GetGamesForDateAsync(DateOnly date, CancellationToken ct)
     {
@@ -476,7 +475,8 @@ public class SyncBoxScoresJob
         return coverage?.IsComplete == true;
     }
 
-    // Both feeds must cover the same nonempty set of players within each game.
+    // Both feeds must cover the same nonempty set of players within each game. That cannot show a player
+    // missing from both, which MinutesShortAsync looks for.
     private static IQueryable<GameCoverage> ProjectCoverage(IQueryable<Game> games) =>
         games.Select(g => new GameCoverage(g.Id,
             g.PlayerGameStats.Any()
@@ -518,7 +518,23 @@ public class SyncBoxScoresJob
                 orphanedSync++;
         }
 
-        return new SeasonCoverageAudit(seasonLabel, gameIds.Count, complete, incomplete, missing, orphanedSync);
+        var matched = coverage.Where(g => g.Value).Select(g => g.Key).ToList();
+        return new SeasonCoverageAudit(seasonLabel, gameIds.Count, complete, incomplete, missing, orphanedSync,
+            await MinutesShortAsync(matched, ct));
+    }
+
+    /// <summary>
+    /// Games whose stored minutes do not add up to a full game for both teams, so a player who appeared is
+    /// probably missing. Reported only. Treating them as incomplete would download the same box score every night.
+    /// </summary>
+    private async Task<int> MinutesShortAsync(List<string> gameIds, CancellationToken ct)
+    {
+        var rows = await _db.PlayerGameStats.AsNoTracking()
+            .Where(s => gameIds.Contains(s.GameId))
+            .Select(s => new { s.GameId, Home = s.TeamId == s.Game.HomeTeamId, s.Minutes })
+            .ToListAsync(ct);
+        return rows.GroupBy(s => s.GameId).Count(game =>
+            TeamMinutes.Overtimes(game.Where(s => s.Home).Sum(s => s.Minutes), game.Where(s => !s.Home).Sum(s => s.Minutes)) == null);
     }
 
     private async Task MarkGameCompleteAsync(string gameId, CancellationToken ct)
@@ -573,8 +589,10 @@ public class SyncBoxScoresJob
         int CompleteGames,
         int IncompleteGames,
         int MissingGames,
-        int OrphanedSyncStates)
+        int OrphanedSyncStates,
+        int MinutesShortGames = 0)
     {
+        /// <summary>The two feeds list the same players in every game. It does not prove either list is whole.</summary>
         public bool IsComplete => ExpectedGames > 0 && ExpectedGames == CompleteGames;
     }
 

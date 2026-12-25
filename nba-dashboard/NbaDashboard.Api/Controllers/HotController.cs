@@ -35,8 +35,7 @@ public class HotController : ControllerBase
 
         try
         {
-            var now = DateTime.UtcNow;
-            int currentSeasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
+            int currentSeasonYear = StoredGames.CurrentSeasonYear();
             var currentSeason = await _db.Seasons.FirstOrDefaultAsync(s => s.Year == currentSeasonYear, ct);
             if (currentSeason == null)
                 return Ok(new HotPlayersResponseDto());
@@ -76,8 +75,7 @@ public class HotController : ControllerBase
 
         try
         {
-            var now = DateTime.UtcNow;
-            int currentSeasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
+            int currentSeasonYear = StoredGames.CurrentSeasonYear();
             var currentSeason = await _db.Seasons.FirstOrDefaultAsync(s => s.Year == currentSeasonYear, ct);
             if (currentSeason == null)
                 return Ok(new HotTeamsResponseDto());
@@ -125,9 +123,8 @@ public class HotController : ControllerBase
 
         try
         {
-            // Zero minutes means the player was listed and did not play.
-            var lines = await _db.PlayerGameStats
-                .Where(s => s.Minutes > 0 && s.Game.Status == "Final" && !s.Game.Postseason && s.Game.Season.Year == seasonYear)
+            var lines = await StoredGames.Appearances(_db)
+                .Where(s => !s.Game.Postseason && s.Game.Season.Year == seasonYear)
                 .OrderByDescending(s => s.Game.Date).ThenByDescending(s => s.GameId)
                 .Select(s => new { s.PlayerId, s.TeamId, s.Points, s.Game.Date })
                 .ToListAsync(ct);
@@ -186,8 +183,8 @@ public class HotController : ControllerBase
 
     private async Task<HotPlayersResponseDto> ComputeLastNGames(int seasonId, int n, CancellationToken ct)
     {
-        var seasonGameIds = await _db.Games
-            .Where(g => g.SeasonId == seasonId && g.Status == "Final")
+        var seasonGameIds = await StoredGames.Finals(_db)
+            .Where(g => g.SeasonId == seasonId)
             .OrderByDescending(g => g.Date)
             .Select(g => g.Id)
             .ToListAsync(ct);
@@ -278,8 +275,10 @@ public class HotController : ControllerBase
             var rebDelta = rebAvg - baselineRebAvg;
             var astDelta = astAvg - baselineAstAvg;
             var fgPctDelta = fgPct - baselineFgPct;
-            var tsPctDelta = tsPct - baselineTsPct;
-            var netRatingDelta = netRating - baselineNetRating;
+            // Without advanced rows on both sides there is no change to measure, so neither moves the score.
+            var advancedKnown = recentAdvCount > 0 && baselineAdvCount > 0;
+            var tsPctDelta = advancedKnown ? tsPct - baselineTsPct : 0m;
+            var netRatingDelta = advancedKnown ? netRating - baselineNetRating : 0m;
 
             var heatScore =
                 ptsDelta * 0.30m +
@@ -407,8 +406,8 @@ public class HotController : ControllerBase
 
     private async Task<HotTeamsResponseDto> ComputeTeamLastNGames(int seasonId, int n, CancellationToken ct)
     {
-        var allGames = await _db.Games
-            .Where(g => g.SeasonId == seasonId && g.Status == "Final")
+        var allGames = await StoredGames.Finals(_db)
+            .Where(g => g.SeasonId == seasonId)
             .OrderByDescending(g => g.Date)
             .ToListAsync(ct);
 

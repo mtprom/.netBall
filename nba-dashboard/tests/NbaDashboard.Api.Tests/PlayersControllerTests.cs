@@ -62,7 +62,30 @@ public class PlayersControllerTests : IClassFixture<TestWebApplicationFactory>
     [Fact]
     public async Task GetSeasonAverages_InvalidTeamIds_ReturnsBadRequest()
     {
-        var resp = await _client.GetAsync("/api/players/season-averages?teamIds=abc");
-        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        var tooMany = string.Join(',', Enumerable.Range(1, 31));
+        foreach (var ids in new[] { "abc", "1610612738,abc", ",", tooMany })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync($"/api/players/season-averages?teamIds={ids}")).StatusCode);
     }
+
+    [Fact]
+    public async Task GetSeasonAverages_RepeatedTeamIdsCountOnce()
+    {
+        var repeated = string.Join(',', Enumerable.Repeat(TestDataSeeder.CelticsId, 40));
+        var resp = await _client.GetAsync($"/api/players/season-averages?teamIds={repeated}");
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(60, HttpStatusCode.OK)]
+    [InlineData(61, HttpStatusCode.BadRequest)]
+    public async Task Search_LimitsLength(int length, HttpStatusCode expected) =>
+        Assert.Equal(expected, (await _client.GetAsync($"/api/players/search?query={new string('a', length)}")).StatusCode);
+
+    [Theory]
+    [InlineData("/api/players/history?playerId=1628369&fromSeason=1")]
+    [InlineData("/api/players/history?playerId=1628369&toSeason=9999")]
+    [InlineData("/api/history?fromSeason=-2000000000&toSeason=2025")]
+    [InlineData("/api/history?toSeason=2000000000")]
+    public async Task SeasonRanges_OutsideTheNba_AreRejected(string url) =>
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync(url)).StatusCode);
 }

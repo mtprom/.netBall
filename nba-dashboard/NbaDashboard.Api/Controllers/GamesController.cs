@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Queries;
+using NbaDashboard.Core;
+using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
 using NbaDashboard.Infrastructure.NbaStats.Models;
@@ -17,13 +19,12 @@ namespace NbaDashboard.Api.Controllers;
 [Route("api/[controller]")]
 public class GamesController : ControllerBase
 {
-    private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+    private static readonly TimeSpan ScoreboardLife = TimeSpan.FromMinutes(30);
     private readonly NbaStatsClient _nba;
     private readonly AppDbContext _db;
     private readonly IMapper _mapper;
     private readonly IMemoryCache _cache;
     private readonly ILogger<GamesController> _logger;
-    private const string CacheKey = "scoreboard_today";
 
     public GamesController(NbaStatsClient nba, AppDbContext db, IMapper mapper, IMemoryCache cache, ILogger<GamesController> logger)
     {
@@ -34,68 +35,66 @@ public class GamesController : ControllerBase
         _logger = logger;
     }
 
+    /// <summary>
+    /// GET /api/games/upcoming
+    /// Today's games by the Eastern calendar. An empty list means the NBA lists none. 503 means the list
+    /// could not be loaded.
+    /// </summary>
     [HttpGet("upcoming")]
     public async Task<ActionResult<List<UpcomingGameDto>>> GetUpcoming(CancellationToken ct)
     {
-        if (_cache.TryGetValue(CacheKey, out List<UpcomingGameDto>? cached))
+        var now = DateTime.UtcNow;
+        var today = NbaCalendar.DayOf(now);
+        var cacheKey = ScoreboardKey(today);
+        if (_cache.TryGetValue(cacheKey, out List<UpcomingGameDto>? cached))
             return Ok(cached);
-
-        var todayEt = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Eastern);
-        var today = DateOnly.FromDateTime(todayEt);
-        var dateStr = todayEt.ToString("MM/dd/yyyy");
-
-        // Try DB pre-warm cache before hitting the external API
-        var dbCached = await _db.CachedScoreboards
-            .FirstOrDefaultAsync(c => c.Date == today
-                && c.FetchedAt >= DateTime.UtcNow.AddMinutes(-20), ct);
-
-        if (dbCached != null)
-        {
-            try
-            {
-                var dbResp = System.Text.Json.JsonSerializer.Deserialize<ScoreboardV2Response>(dbCached.PayloadJson);
-                if (dbResp != null)
-                {
-                    var dbResult = await ParseScoreboard(dbResp, ct);
-                    _cache.Set(CacheKey, dbResult, new MemoryCacheEntryOptions
-                    {
-                        SlidingExpiration = TimeSpan.FromMinutes(30),
-                    });
-                    return Ok(dbResult);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to deserialize cached scoreboard, falling back to NBA API");
-            }
-        }
 
         try
         {
-            var resp = await _nba.GetAsync<ScoreboardV2Response>("scoreboardv2",
+            // The worker's saved copy avoids a call to the NBA.
+            var saved = await _db.CachedScoreboards.AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Date == today && c.FetchedAt >= now.AddMinutes(-20), ct);
+            if (saved != null && await ReadSaved(saved, ct) is { } fromWorker)
+                return Keep(fromWorker, StoredGames.Utc(saved.FetchedAt));
+
+            var response = await _nba.GetAsync<ScoreboardV2Response>("scoreboardv2",
                 new Dictionary<string, string>
                 {
-                    ["GameDate"] = dateStr,
+                    ["GameDate"] = today.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
                     ["LeagueID"] = "00",
                     ["DayOffset"] = "0",
                 }, ct);
-
-            if (resp == null)
-                return Ok(new List<UpcomingGameDto>());
-
-            var result = await ParseScoreboard(resp, ct);
-
-            _cache.Set(CacheKey, result, new MemoryCacheEntryOptions
-            {
-                SlidingExpiration = TimeSpan.FromMinutes(30),
-            });
-
-            return Ok(result);
+            if (response != null && await ParseScoreboard(response, ct) is { } games)
+                return Keep(games, now);
+            _logger.LogWarning("The NBA returned no readable scoreboard for {Date}", today);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to fetch scoreboard from NBA API");
-            return Ok(new List<UpcomingGameDto>());
+            _logger.LogError(ex, "Failed to load the scoreboard for {Date}", today);
+        }
+        return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Today's games are unavailable" });
+
+        // Counted from the fetch, not the last visit. A busy page must not keep old scores alive.
+        ActionResult<List<UpcomingGameDto>> Keep(List<UpcomingGameDto> games, DateTime fetchedUtc)
+        {
+            _cache.Set(cacheKey, games, new DateTimeOffset(fetchedUtc).Add(ScoreboardLife));
+            return Ok(games);
+        }
+    }
+
+    public static string ScoreboardKey(DateOnly day) => $"scoreboard_{day:yyyyMMdd}";
+
+    private async Task<List<UpcomingGameDto>?> ReadSaved(CachedScoreboard saved, CancellationToken ct)
+    {
+        try
+        {
+            var response = JsonSerializer.Deserialize<ScoreboardV2Response>(saved.PayloadJson);
+            return response == null ? null : await ParseScoreboard(response, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Failed to read the saved scoreboard, falling back to the NBA API");
+            return null;
         }
     }
 
@@ -204,13 +203,14 @@ public class GamesController : ControllerBase
         }
     }
 
-    private async Task<List<UpcomingGameDto>> ParseScoreboard(ScoreboardV2Response resp, CancellationToken ct)
+    /// <summary>Null when the response has no game list, which is not the same as a day without games.</summary>
+    private async Task<List<UpcomingGameDto>?> ParseScoreboard(ScoreboardV2Response resp, CancellationToken ct)
     {
         var gameHeader = resp.ResultSets.FirstOrDefault(rs => rs.Name == "GameHeader");
         var lineScore = resp.ResultSets.FirstOrDefault(rs => rs.Name == "LineScore");
 
         if (gameHeader == null)
-            return [];
+            return null;
 
         var gh = gameHeader.Headers;
         int gameIdIdx = gh.IndexOf("GAME_ID");
@@ -404,7 +404,7 @@ public class GamesController : ControllerBase
 
         var utc = TimeZoneInfo.ConvertTimeToUtc(
             easternDateTime,
-            Eastern
+            NbaCalendar.Eastern
         );
 
         return utc.ToString("O");

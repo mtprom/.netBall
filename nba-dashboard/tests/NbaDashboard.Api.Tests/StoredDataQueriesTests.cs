@@ -258,6 +258,7 @@ public sealed class StoredDataQueriesTests : IDisposable
         Assert.Equal(106.0m, row.GetProperty("allowed").GetDecimal());
         Assert.Equal(40.5m, row.GetProperty("rebounds").GetDecimal());
         Assert.Equal(25.5m, row.GetProperty("assists").GetDecimal());
+        Assert.Equal(2, row.GetProperty("boxScoreGames").GetInt32());
         Assert.Equal($"{_today.AddDays(-1):yyyy-MM-dd}", row.GetProperty("lastPlayed").GetString());
     }
 
@@ -286,9 +287,99 @@ public sealed class StoredDataQueriesTests : IDisposable
     {
         var row = Assert.Single((await Get($"/api/teams/season-averages?teamIds={Thunder}")).EnumerateArray());
         Assert.Equal(0, row.GetProperty("gamesPlayed").GetInt32());
-        Assert.Equal(JsonValueKind.Null, row.GetProperty("lastPlayed").ValueKind);
+        foreach (var unknown in new[] { "points", "allowed", "rebounds", "assists", "lastPlayed" })
+            Assert.Equal(JsonValueKind.Null, row.GetProperty(unknown).ValueKind);
         Assert.Equal(HttpStatusCode.BadRequest, await Status("/api/teams/season-averages"));
         Assert.Equal(HttpStatusCode.BadRequest, await Status("/api/teams/season-averages?teamIds=1,x"));
+    }
+
+    [Fact]
+    public async Task Averages_WithoutBoxScores_AreUnknownNotZero()
+    {
+        Final(_today.AddDays(-1), Celtics, Lakers, 110, 100);
+
+        var row = Assert.Single((await Get($"/api/teams/season-averages?teamIds={Celtics}")).EnumerateArray());
+
+        Assert.Equal(110m, row.GetProperty("points").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("rebounds").ValueKind);
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("assists").ValueKind);
+        Assert.Equal(0, row.GetProperty("boxScoreGames").GetInt32());
+    }
+
+    // ─── Player history ───
+
+    [Fact]
+    public async Task History_CountsScorelessGamesButNotGamesSatOut()
+    {
+        Line(Final(_today.AddDays(-5), Celtics, Lakers, 110, 100), Tatum, Celtics, 30m, 20);
+        Line(Final(_today.AddDays(-4), Celtics, Lakers, 90, 100), Tatum, Celtics, 30m, 30);
+        Line(Final(_today.AddDays(-3), Celtics, Lakers, 110, 100), Tatum, Celtics, 0m);
+        var path = $"/api/players/history?playerId={Tatum}&fromSeason={_season.Year}";
+
+        var satOut = await Get(path);
+        Assert.Equal(2, satOut.GetProperty("metrics").GetProperty("totalGames").GetInt32());
+        Assert.Equal(25.0, satOut.GetProperty("metrics").GetProperty("avgPoints").GetDouble());
+        Assert.Equal(25.0, satOut.GetProperty("seasonStats")[0].GetProperty("points").GetDouble());
+        Assert.Equal(2, satOut.GetProperty("gameLog").GetArrayLength());
+        Assert.Equal([1, 1], satOut.GetProperty("winLossSplits").EnumerateArray().Select(s => s.GetProperty("gamesPlayed").GetInt32()));
+
+        // Four seconds without a point is still a game played.
+        Line(Final(_today.AddDays(-2), Celtics, Lakers, 110, 100), Tatum, Celtics, 4m / 60m);
+        var brief = await Get($"{path}&toSeason={_season.Year + 1}");
+        Assert.Equal(3, brief.GetProperty("metrics").GetProperty("totalGames").GetInt32());
+        Assert.Equal(16.7, brief.GetProperty("metrics").GetProperty("avgPoints").GetDouble());
+
+        var found = Assert.Single((await Get("/api/players/search?query=tatum")).EnumerateArray());
+        Assert.Equal(3, found.GetProperty("gamesPlayed").GetInt32());
+    }
+
+    // ─── Finals without a real score ───
+
+    [Fact]
+    public async Task Matchup_PlaceholderScoresAreNotWins()
+    {
+        Final(_today.AddDays(-3), Celtics, Lakers, 110, 100);
+        Final(_today.AddDays(-2), Celtics, Lakers, 0, 0);
+        Final(_today.AddDays(-1), Celtics, Lakers, 0, 88);
+
+        var matchup = await Get($"/api/teams/{Celtics}/matchup/{Lakers}");
+
+        Assert.Single(matchup.GetProperty("games").EnumerateArray());
+        Assert.Equal(1, matchup.GetProperty("teamWins").GetInt32());
+        Assert.Equal(0, matchup.GetProperty("opponentWins").GetInt32());
+    }
+
+    [Fact]
+    public async Task HotTeams_PlaceholderScoresAreNotLosses()
+    {
+        for (var i = 0; i < 10; i++)
+            Final(_today.AddDays(i - 12), Celtics, Lakers, i >= 5 ? 120 : 100, i >= 5 ? 110 : 105);
+        Final(_today.AddDays(-1), Celtics, Lakers, 0, 0);
+
+        var result = await Get("/api/hot/teams?window=5");
+
+        var celtics = result.GetProperty("hot").EnumerateArray().Concat(result.GetProperty("cold").EnumerateArray())
+            .Single(t => t.GetProperty("team").GetProperty("id").GetInt32() == Celtics);
+        Assert.Equal(5, celtics.GetProperty("windowWins").GetInt32());
+        Assert.Equal(0, celtics.GetProperty("windowLosses").GetInt32());
+        Assert.Equal(120m, celtics.GetProperty("windowPtsScored").GetDecimal());
+    }
+
+    [Fact]
+    public async Task HotPlayers_MissingAdvancedRowsDoNotMakeAPlayerCold()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            var game = Final(_today.AddDays(i - 12), Celtics, Lakers, 110, 100);
+            Line(game, Tatum, Celtics, 30m, i >= 5 ? 21 : 20);
+            if (i < 5)
+                _db.PlayerGameAdvanced.Add(new PlayerGameAdvanced { GameId = game.Id, PlayerId = Tatum, TeamId = Celtics, Minutes = 30m, TsPct = 0.6m, NetRating = 10m });
+        }
+
+        var result = await Get("/api/hot/players?window=5");
+
+        Assert.Empty(result.GetProperty("cold").EnumerateArray());
+        Assert.Equal(0.3m, Assert.Single(result.GetProperty("hot").EnumerateArray()).GetProperty("heatScore").GetDecimal());
     }
 
     // ─── Standings ───

@@ -7,10 +7,17 @@ public class TeamSeasonAveragesDto
     public int GamesPlayed { get; set; }
     public int Wins { get; set; }
     public int Losses { get; set; }
-    public decimal Points { get; set; }
-    public decimal Allowed { get; set; }
-    public decimal Rebounds { get; set; }
-    public decimal Assists { get; set; }
+
+    /// <summary>Null when the team has no finals to average.</summary>
+    public decimal? Points { get; set; }
+    public decimal? Allowed { get; set; }
+
+    /// <summary>Averaged over BoxScoreGames, not GamesPlayed. Null when no player rows are stored.</summary>
+    public decimal? Rebounds { get; set; }
+    public decimal? Assists { get; set; }
+
+    /// <summary>How many of GamesPlayed have player rows. Lower than GamesPlayed when box scores are missing.</summary>
+    public int BoxScoreGames { get; set; }
 
     /// <summary>Date of the latest final counted (yyyy-MM-dd). Earlier than LastPlayed when a played game is not stored yet.</summary>
     public string? Through { get; set; }

@@ -20,29 +20,23 @@ public class ErrorHandlingTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
-    public async Task GetUpcoming_NbaApiThrows_Returns200WithEmptyArray()
+    public async Task GetUpcoming_NbaApiThrows_Returns503()
     {
         _fakeNba.SetupThrow(new HttpRequestException("NBA API unreachable"));
 
         var resp = await _client.GetAsync("/api/games/upcoming");
 
-        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var result = await resp.Content.ReadFromJsonAsync<List<UpcomingGameDto>>();
-        Assert.NotNull(result);
-        Assert.Empty(result);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
     }
 
     [Fact]
-    public async Task GetUpcoming_NbaApiReturnsNull_Returns200WithEmptyArray()
+    public async Task GetUpcoming_NbaApiReturnsNull_Returns503()
     {
         _fakeNba.Setup<ScoreboardV2Response?>(() => null);
 
         var resp = await _client.GetAsync("/api/games/upcoming");
 
-        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var result = await resp.Content.ReadFromJsonAsync<List<UpcomingGameDto>>();
-        Assert.NotNull(result);
-        Assert.Empty(result);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
     }
 
     [Fact]
