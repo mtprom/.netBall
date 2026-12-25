@@ -1,5 +1,6 @@
-import { useRef, useState } from "react"
-import { flushSync } from "react-dom"
+import { useEffect, useState, type ReactNode } from "react"
+import ClearSaved from "./components/paper/ClearSaved"
+import { importStories, legacyStories, sameStory, useSavedStories, writeSaved } from "./lib/saved-stories"
 
 type Scoring = { player: string, team: string, points: number, total: number }
 
@@ -33,7 +34,9 @@ export type Issue = {
   articles: {
     id: string
     headline: string
-    body: string
+    body: ReactNode
+    place?: string
+    related?: string[]
     game?: { id: string, result: string }
     evidence?: { label: string, figures: string[], source: string, scoring?: Scoring }
     decision: "qualified" | "below-threshold"
@@ -46,7 +49,13 @@ const textSizes = [["Standard", "1em"], ["Large", "1.2em"], ["Larger", "1.4em"]]
 type TextSize = typeof textSizes[number][0]
 const textKey = "netball:reading-room-text"
 
-export function ReadingRoom({ issue }: { issue: Issue }) {
+type RoomProps = {
+  issue: Issue
+  selected?: string | null
+  select?: (id: string | null) => void
+}
+
+export function ReadingRoom({ issue, ...routing }: RoomProps) {
   const [text, setText] = useState<TextSize>(() => {
     try {
       const stored = localStorage.getItem(textKey)
@@ -65,94 +74,36 @@ export function ReadingRoom({ issue }: { issue: Issue }) {
     }
   }
 
-  return <DatedRoom key={issue.date} issue={issue} text={text} resize={resize} />
+  return <DatedRoom key={issue.date} issue={issue} {...routing} text={text} resize={resize} />
 }
 
-function DatedRoom({ issue, text, resize }: { issue: Issue, text: TextSize, resize: (name: TextSize) => void }) {
+function DatedRoom({ issue, text, resize, selected, select }: RoomProps & { text: TextSize, resize: (name: TextSize) => void }) {
   const stories = issue.articles.filter(article => article.decision === "qualified")
-  const keyFor = (id: string) => `netball:reading-room:${issue.date}:${id}`
-  function stored() {
-    try {
-      return stories.map(story => story.id).filter(id => localStorage.getItem(keyFor(id)) === "1")
-    } catch {
-      return null
-    }
-  }
-  const [saved, setSaved] = useState(() => stored() ?? [])
+  const items = stories.map(({ id, headline, place }) => ({ edition: issue.date, id, title: headline, place: place ?? "" }))
+  const saved = useSavedStories()
+  const [pending, setPending] = useState(() => legacyStories(items))
   const [error, setError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(false)
-  const [cleared, setCleared] = useState<string[]>([])
-  const [notice, setNotice] = useState("")
-  const [listError, setListError] = useState(false)
-  const clearButton = useRef<HTMLButtonElement>(null)
-  const undoButton = useRef<HTMLButtonElement>(null)
-  const bookmarks = stories.filter(story => saved.includes(story.id))
+  const bookmarks = stories.filter(story => [...saved, ...pending].some(item => item.edition === issue.date && item.id === story.id))
+
+  useEffect(() => {
+    if (pending.length && importStories(pending)) setPending([])
+  }, [pending])
+
+  useEffect(() => {
+    if (!selected) return
+    const summary = document.getElementById("story-" + selected)?.querySelector("summary")
+    summary?.focus()
+    summary?.scrollIntoView({ block: "nearest" })
+  }, [selected])
 
   function toggle(id: string) {
-    try {
-      if (saved.includes(id)) {
-        localStorage.removeItem(keyFor(id))
-        setSaved(saved.filter(item => item !== id))
-      } else {
-        localStorage.setItem(keyFor(id), "1")
-        setSaved([...saved, id])
-      }
-      setError(null)
-      setListError(false)
-      setConfirming(false)
-      // A newer choice about this article outranks undoing the clear.
-      const undoable = cleared.filter(item => item !== id)
-      setCleared(undoable)
-      if (undoable.length === 0) setNotice("")
-    } catch {
-      setError(id)
-    }
-  }
-
-  // Storage can fail partway, so show what it holds instead of what was asked for.
-  function change(ids: string[], write: (key: string) => void) {
-    let failed = false
-    try {
-      ids.forEach(id => write(keyFor(id)))
-    } catch {
-      failed = true
-    }
-    const now = stored() ?? saved
-    setSaved(now)
-    setListError(failed)
-    return now
-  }
-
-  function askToClear(open: boolean) {
-    flushSync(() => setConfirming(open))
-    if (!open) clearButton.current?.focus()
-  }
-
-  function clearSaved() {
-    flushSync(() => {
-      const ids = bookmarks.map(story => story.id)
-      const now = change(ids, key => localStorage.removeItem(key))
-      const gone = ids.filter(id => !now.includes(id))
-      setConfirming(false)
-      if (gone.length === 0) return
-      setCleared(gone)
-      setNotice(`Cleared ${count(gone.length)} from this issue.`)
-    })
-    const next = undoButton.current ?? clearButton.current
-    next?.focus()
-  }
-
-  function undoClear() {
-    flushSync(() => {
-      const now = change(cleared, key => localStorage.setItem(key, "1"))
-      const back = cleared.filter(id => now.includes(id))
-      setCleared(cleared.filter(id => !now.includes(id)))
-      if (back.length > 0) setNotice(`Restored ${count(back.length)}.`)
-    })
-    clearButton.current?.focus()
+    const item = items.find(entry => entry.id === id)!
+    const rest = saved.filter(entry => !sameStory(entry, item))
+    setError(writeSaved(rest.length === saved.length ? [item, ...saved] : rest) ? null : id)
   }
 
   function reopen(id: string) {
+    if (select) return select(id)
     const article = document.getElementById("story-" + id)
     if (article instanceof HTMLDetailsElement) {
       article.open = true
@@ -161,7 +112,7 @@ function DatedRoom({ issue, text, resize }: { issue: Issue, text: TextSize, resi
     }
   }
 
-  return <main>
+  return <section className="room">
     <header>
       <time dateTime={issue.date}>{issue.date}</time>
       <h1 tabIndex={-1} id="issue">Reading Room</h1>
@@ -174,18 +125,8 @@ function DatedRoom({ issue, text, resize }: { issue: Issue, text: TextSize, resi
           {story.headline}
         </button>)}
       </nav>}
-      {bookmarks.length > 0 && !confirming &&
-        <button ref={clearButton} onClick={() => askToClear(true)}>Clear saved list</button>}
-      {bookmarks.length > 0 && confirming &&
-        <div role="group" aria-labelledby="clear-question"
-          onKeyDown={event => { if (event.key === "Escape") askToClear(false) }}>
-          <p id="clear-question">Clear {count(bookmarks.length)} saved in this issue?</p>
-          <button autoFocus aria-describedby="clear-question" onClick={() => askToClear(false)}>Keep them</button>
-          <button onClick={clearSaved}>Clear</button>
-        </div>}
-      <p role="status">{notice}</p>
-      {cleared.length > 0 && <button ref={undoButton} onClick={undoClear}>Undo</button>}
-      {listError && <p role="alert">Couldn’t update the whole saved list. Check browser storage.</p>}
+      {pending.length > 0 && typeof window !== "undefined" && <p role="alert">Couldn’t import older saves. Check browser storage and reload.</p>}
+      <ClearSaved date={issue.date} legacyCount={pending.length} />
       {stories.length > 0 && <fieldset>
         <legend>Article text</legend>
         {textSizes.map(([name]) => <label key={name}>
@@ -196,10 +137,13 @@ function DatedRoom({ issue, text, resize }: { issue: Issue, text: TextSize, resi
     </header>
     <div style={{ fontSize: textSizes.find(([name]) => name === text)?.[1] }}>
       {stories.map(story => {
-        const related = stories.filter(other => other !== story && story.game && other.game?.id === story.game.id)
-        return <details key={story.id} id={"story-" + story.id}>
-          <summary>{story.headline}</summary>
-          <p>{story.body}</p>
+        const related = stories.filter(other => other !== story && (story.related?.includes(other.id) || (story.game && other.game?.id === story.game.id)))
+        return <details key={story.id} id={"story-" + story.id} open={select ? selected === story.id : undefined}>
+          <summary onClick={select ? event => {
+            event.preventDefault()
+            select(selected === story.id ? null : story.id)
+          } : undefined}>{story.headline}</summary>
+          {typeof story.body === "string" ? <p>{story.body}</p> : story.body}
           {story.evidence?.label.trim() && story.evidence.source.trim() &&
             story.evidence.figures.length > 0 && story.evidence.figures.every(line => line.trim()) &&
             <details>
@@ -208,18 +152,22 @@ function DatedRoom({ issue, text, resize }: { issue: Issue, text: TextSize, resi
               {story.evidence.scoring && <ScoringComparison {...story.evidence.scoring} />}
               <p>Source · {story.evidence.source}</p>
             </details>}
-          {story.game && related.length > 0 && <nav aria-label={"More from " + story.game.result}>
-            <strong>More from {story.game.result}</strong>
+          {related.length > 0 && <nav aria-label="Related stories">
+            <strong>{story.game && related.every(other => other.game?.id === story.game?.id) ? "More from " + story.game.result : "Related stories"}</strong>
             {related.map(other => <button key={other.id} onClick={() => reopen(other.id)}>{other.headline}</button>)}
           </nav>}
-          <button onClick={() => toggle(story.id)}>
-            {saved.includes(story.id) ? "Remove from saved" : "Save article"}
+          <button className="secondary" disabled={pending.length > 0} onClick={() => toggle(story.id)}>
+            {bookmarks.includes(story) ? "Remove from saved" : "Save article"}
           </button>
           {error === story.id && <p role="alert">Couldn’t update saved articles. Check browser storage.</p>}
-          <a href="#issue">Back to {issue.date} issue</a>
+          <a href="#issue" onClick={select ? event => {
+            event.preventDefault()
+            select(null)
+            document.getElementById("issue")?.focus()
+          } : undefined}>Back to {issue.date} issue</a>
         </details>
       })}
     </div>
-    {stories.length > 0 && <a href="#top">Back to top</a>}
-  </main>
+    {!select && stories.length > 0 && <a href="#top">Back to top</a>}
+  </section>
 }

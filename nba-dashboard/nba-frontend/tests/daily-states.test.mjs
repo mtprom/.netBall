@@ -33,6 +33,11 @@ test("front page keeps quiet days, outages, charts and corrections distinct", as
   const scores = [17, 0, 4, 5, 4, 6, 6, 39]
   const chart = front({ stories: [{ ...story, art: { graphic: "breakout", scores } }] })
   assert.match(chart, /class="poster"/)
+  const withBrief = { ...base, stories: [story, { ...story, id: "b" }] }
+  assert.match(front(withBrief), /reading-room\?date=2024-03-01&amp;story=b/)
+  const demo = html(createElement(FrontPage, { demo: true, paper: withBrief }))
+  assert.match(demo, /class="brief"/)
+  assert.doesNotMatch(demo, /reading-room/)
   assert.match(chart, /Previous 7 games · 6.0 average · High of 17/)
   // Too few games: the poster stands alone.
   const short = front({ stories: [{ ...story, art: { graphic: "breakout", scores: scores.slice(-4) } }] })

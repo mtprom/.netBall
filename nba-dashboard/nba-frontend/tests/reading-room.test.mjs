@@ -112,3 +112,59 @@ test("browse only the requested fictional issue and skip gaps between editions",
     assert.doesNotMatch(missing, /<details|No qualifying articles/)
   }
 })
+
+test("legacy saves survive a failed import and merge by date and id", async t => {
+  const vite = await fixtureServer(t)
+  const { importStories, readSaved, restoreStories, writeSaved } = await vite.ssrLoadModule("/src/lib/saved-stories.ts")
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original)
+    else delete globalThis.localStorage
+  })
+  const first = { edition: "2024-03-01", id: "vale", title: "Vale scores 30", place: "Dune" }
+  const second = { ...first, edition: "2024-03-02" }
+  const key = "netball:reading-room:2024-03-01:vale"
+  const store = new Map([[key, "1"], ["netball.saved-stories.v1", JSON.stringify([second])]])
+  let denied = true
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: key => store.get(key),
+    removeItem: key => store.delete(key),
+    setItem(key, value) {
+      if (denied) throw Error("quota")
+      store.set(key, value)
+    },
+  } })
+  assert.equal(importStories([first]), false)
+  assert.equal(store.get(key), "1")
+  assert.deepEqual(readSaved(), [second])
+  denied = false
+  assert.equal(importStories([first]), true)
+  assert.equal(store.has(key), false)
+  assert.deepEqual(readSaved(), [second, first])
+  assert.deepEqual(restoreStories([second], [first, second]), [second, first])
+  denied = true
+  assert.equal(writeSaved([]), false)
+  assert.deepEqual(readSaved(), [second, first])
+})
+
+test("a dated published headline uses the historical name and carries no invented body or evidence", async t => {
+  const vite = await fixtureServer(t)
+  const { StaticRouter } = await import("react-router-dom/server.js")
+  const { publishedIssue } = await vite.ssrLoadModule("/src/pages/ReadingRoomPage.tsx")
+  const { ReadingRoom } = await vite.ssrLoadModule("/src/ReadingRoom.tsx")
+  const { toPaper } = await vite.ssrLoadModule("/src/api/editions.ts")
+  const { readerPath } = await vite.ssrLoadModule("/src/lib/links.ts")
+  const paper = toPaper({ edition: "2007-03-02", gameDate: "2007-03-01", lead: {
+    gameId: "a", headline: "Vale scores 30", result: "Lake 100 · Dune 96", player: "Theo Vale",
+    playerId: 9, teamId: 1610612760, points: 30, teammates: 70,
+  } })
+  const issue = publishedIssue(paper)
+  const selected = issue.articles[0].id
+  const html = renderToStaticMarkup(createElement(StaticRouter, { location: readerPath(issue.date, selected) },
+    createElement(ReadingRoom, { issue, selected, select() {} })))
+  assert.match(html, /id="story-2007-03-02-lead" open=""/)
+  assert.match(html, /Seattle SuperSonics/)
+  assert.match(html, /compare\?a=theo-vale-9/)
+  assert.doesNotMatch(html, /Thunder|See the evidence|Source ·/)
+  assert.equal(readerPath(issue.date, "a & b", 1), "/reading-room?date=2007-03-02&revision=1&story=a+%26+b")
+})

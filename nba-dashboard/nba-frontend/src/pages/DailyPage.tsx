@@ -1,5 +1,5 @@
 // The replay test loads this module without the app's Vite config, so imports stay relative.
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import type { Edition } from "../api/daily"
 import { loadEdition, toPaper } from "../api/editions"
 import { getUpcomingGames } from "../api/games"
@@ -15,7 +15,7 @@ import ScoreStrip from "../components/results/ScoreStrip"
 import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
 import { chicagoDate, formatDay } from "../lib/format"
-import { parseTeam } from "../lib/links"
+import { parseTeam, readerPath } from "../lib/links"
 import { TEAM_INFO } from "../data/teams"
 
 const MINUTE = 60_000
@@ -67,6 +67,7 @@ export default function DailyPage() {
   return (
     <>
       <EditionBar date={date} today={today} paper={paper} onChange={day => change("date", day === today ? null : day)} />
+      <Link className="link mt-3" to={readerPath(date, undefined, revision ?? undefined)}>Reading Room</Link>
       {edition.state === "error" && paper && <Notice onRetry={edition.retry} busy={edition.refreshing}>The latest check failed. This is the edition loaded earlier.</Notice>}
       {!settled ? <div className="py-7"><Bones rows={1} height={430} label="Loading the edition" /></div>
         : paper ? <><Correction paper={paper} onRevision={number => change("revision", number === null ? null : String(number))} /><FrontPage key={`${paper.edition}-${paper.revision?.number ?? 1}`} paper={paper} demo={false} /></>

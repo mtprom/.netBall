@@ -8,7 +8,8 @@ import Icon from "../paper/Icon"
 import Poster from "../paper/Poster"
 import TeamMark from "../paper/TeamMark"
 import { abbr, finalLabel } from "../results/results"
-import { EvidenceDialog, StoryDialog } from "./StoryDialogs"
+import { readerPath } from "../../lib/links"
+import { EvidenceDialog } from "./StoryDialogs"
 
 /** Sets the last sentence of a two-part headline in the accent italic. */
 function Headline({ text }: { text: string }) {
@@ -20,12 +21,12 @@ function Headline({ text }: { text: string }) {
 const caption = (story: Story) => [story.playerName, story.figure?.line].filter(Boolean).join("  ·  ")
 
 export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean }) {
-  const [open, setOpen] = useState<{ story: Story; view: "story" | "evidence" } | null>(null)
+  const [open, setOpen] = useState(false)
   const [lead, ...rest] = paper.stories
   const briefs = rest.slice(0, 2)
   // The demo has no edition bar, so its label carries the date.
   const label = demo ? `${["Fictional demo", paper.reconstructed && "Reconstructed"].filter(Boolean).join(" · ")} / ${paper.edition}` : ""
-  const close = () => setOpen(null)
+  const path = (id: string) => readerPath(paper.edition, id, paper.revision?.number)
 
   if (!lead && (paper.schedule === "confirmedEmpty" || paper.schedule === "unconfirmed")) {
     const quiet = paper.schedule === "confirmedEmpty"
@@ -70,10 +71,10 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               <small className="kicker quiet">{finalLabel(game)}</small>
             </p>
           ) : lead.resultText && <p className="lead-result"><b>{lead.resultText}</b></p>}
-          {(lead.body.length > 0 || lead.evidence) && (
+          {!demo && (
             <div className="lead-actions">
-              <button type="button" className="primary" onClick={() => setOpen({ story: lead, view: "story" })}>Read the story <Icon name="right" /></button>
-              {lead.evidence && <button type="button" className="secondary" onClick={() => setOpen({ story: lead, view: "evidence" })}>See the evidence</button>}
+              <Link className="primary" to={path(lead.id)}>{lead.body.length ? "Read the story" : "Reading Room"} <Icon name="right" /></Link>
+              {lead.evidence && <button type="button" className="secondary" onClick={() => setOpen(true)}>See the evidence</button>}
             </div>
           )}
           {!lead.evidence && lead.split && (
@@ -93,8 +94,8 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
       </article>
       {briefs.length > 0 && (
         <aside className="briefs" aria-label="Also in this edition">
-          {briefs.map(story => (
-            <button key={story.id} type="button" className="brief" onClick={() => setOpen({ story, view: "story" })}>
+          {briefs.map(story => {
+            const content = <>
               {story.figure
                 ? <Poster small teamId={story.teamId} value={story.figure.value} label={story.figure.label} />
                 : <span className="brief-block" style={{ background: getTeamTone(story.teamId ?? 0).ground }} />}
@@ -105,12 +106,13 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
                   ? <small>{abbr(story.game.visitorTeamId)} {story.game.visitorScore}, {abbr(story.game.homeTeamId)} {story.game.homeScore}</small>
                   : story.resultText && <small>{story.resultText}</small>}
               </span>
-            </button>
-          ))}
+            </>
+            return demo ? <div key={story.id} className="brief">{content}</div>
+              : <Link key={story.id} className="brief" to={path(story.id)}>{content}</Link>
+          })}
         </aside>
       )}
-      {open?.view === "story" && <StoryDialog story={open.story} onClose={close} onEvidence={() => setOpen({ story: open.story, view: "evidence" })} />}
-      {open?.view === "evidence" && <EvidenceDialog key="evidence" story={open.story} onClose={close} />}
+      {open && <EvidenceDialog story={lead} onClose={() => setOpen(false)} />}
     </section>
   )
 }

@@ -9,7 +9,7 @@ export const SECTIONS = [
 
 export function sectionPath(pathname: string) {
   const path = pathname.replace(/\/+$/, "").toLowerCase()
-  if (!path || path === "/daily") return "/"
+  if (!path || path === "/daily" || path === "/reading-room") return "/"
   if (path === "/compare") return "/player-history"
   if (path.startsWith("/games/")) return "/games"
   return path

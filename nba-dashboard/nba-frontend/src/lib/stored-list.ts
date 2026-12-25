@@ -18,15 +18,17 @@ export function storedList<T>(key: string, valid: (value: unknown) => value is T
   }
 
   /** Returns false when the browser refuses storage, so callers never claim a save that will not survive a reload. */
-  function write(items: T[]): boolean {
-    cache = items
-    listeners.forEach(notify => notify())
+  function write(items: T[], requireStorage = false): boolean {
+    let persisted = true
     try {
       localStorage.setItem(key, JSON.stringify(items))
-      return true
     } catch {
-      return false
+      if (requireStorage) return false
+      persisted = false
     }
+    cache = items
+    listeners.forEach(notify => notify())
+    return persisted
   }
 
   function subscribe(notify: () => void) {

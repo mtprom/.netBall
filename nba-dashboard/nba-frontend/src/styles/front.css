@@ -151,3 +151,20 @@
     .final { font-size: 13px; }
   }
 }
+
+.library { max-width: 850px; margin: auto; overflow-wrap: anywhere; }
+.library > nav { padding-bottom: 16px; border-bottom: 2px solid; margin-bottom: 20px; }
+.room header { margin: 24px 0; }
+.room time, .room legend { font: 700 14px var(--sans); color: var(--rust); }
+.room h1 { font: 800 clamp(40px, 7vw, 76px)/1 var(--serif); letter-spacing: -.05em; margin: 10px 0; }
+.room fieldset { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
+.room label { padding-block: 8px; cursor: pointer; }
+.room input { accent-color: var(--rust); margin-right: 5px; }
+.room nav { display: grid; gap: 8px; margin: 16px 0; }
+.room nav button, .room a { text-align: left; text-decoration: underline; text-underline-offset: 4px; }
+.room > div > details { padding: 20px 0; border-top: 1px solid var(--rule); font: 500 1.3em/1.5 var(--serif); }
+.room > div > details > summary { cursor: pointer; font: 800 1.4em/1.15 var(--serif); letter-spacing: -.03em; scroll-margin: 24px; }
+.room summary:hover, .room summary::marker, .room details[open] > summary { color: var(--rust); }
+.room details > p { margin: 16px 0; }
+.room details > a { display: inline-block; font: 700 15px var(--sans); margin: 14px 0; }
+.room details > button { margin: 14px 16px 0 0; }
