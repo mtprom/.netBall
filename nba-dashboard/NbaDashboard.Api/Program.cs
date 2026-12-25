@@ -47,7 +47,6 @@ if (!app.Environment.IsEnvironment("Testing"))
 }
 
 app.MapGet("/healthz", () => Results.Ok());
-app.MapPrivateTrainer();
 app.MapControllers();
 
 app.Run();

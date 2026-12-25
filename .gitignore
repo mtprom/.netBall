@@ -26,7 +26,6 @@ obj/
 # Frontend
 nba-dashboard/nba-frontend/node_modules/
 nba-dashboard/nba-frontend/dist/
-nba-dashboard/nba-frontend/dist-trainer/
 nba-dashboard/nba-frontend/.vite/
 
 # macOS
