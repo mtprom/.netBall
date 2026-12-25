@@ -1,95 +1,35 @@
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import { BestWorstGames, HistoryGame } from "@/types/history"
-import GameLink from "@/components/results/GameLink"
-import { TEAM_INFO } from "@/data/teams"
-import { formatDate } from "./GameLogPanel"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { formatDay } from "@/lib/format"
+import type { BestWorstGames, HistoryGame } from "@/types/history"
+import { abbrIn, ArchiveScore, marginOf } from "./GameLogPanel"
 
-interface BestWorstGamesPanelProps {
-  data: BestWorstGames
-  teamColor: string
-}
+const total = (game: HistoryGame) => `${game.homeScore + game.awayScore} in all`
+const margin = (game: HistoryGame) => `By ${marginOf(game)}`
 
-interface GameCardProps {
-  label: string
-  game: HistoryGame | null
-  statLabel: string
-  statValue: (g: HistoryGame) => string
-  teamColor: string
-}
-
-function GameCard({ label, game, statLabel, statValue, teamColor }: GameCardProps) {
-  const empty = !game
-
-  return (
-    <div className="rounded-lg border border-border bg-card p-4 flex flex-col gap-2">
-      <div
-        className="text-[11px] font-semibold uppercase tracking-wider"
-        style={{ color: teamColor }}
-      >
-        {label}
-      </div>
-      {empty ? (
-        <div className="text-sm text-muted-foreground">—</div>
-      ) : (
-        <>
-          <div className="text-xs text-muted-foreground">{formatDate(game.date)}</div>
-          <div className="flex items-center gap-1.5 text-sm font-medium">
-            <span>{TEAM_INFO[game.homeTeamId]?.abbreviation ?? "???"}</span>
-            <span className="text-foreground">
-              <GameLink game={{ id: game.id, visitorTeamId: game.awayTeamId, homeTeamId: game.homeTeamId }}>{game.homeScore}–{game.awayScore}</GameLink>
-            </span>
-            <span>{TEAM_INFO[game.awayTeamId]?.abbreviation ?? "???"}</span>
-          </div>
-          <div className="text-xs text-muted-foreground">
-            {statLabel}:{" "}
-            <span className="font-semibold text-foreground">{statValue(game)}</span>
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
-
-export default function BestWorstGamesPanel({ data, teamColor }: BestWorstGamesPanelProps) {
-  const margin = (g: HistoryGame) => `${Math.abs(g.homeScore - g.awayScore)} pts`
-  const total = (g: HistoryGame) => `${g.homeScore + g.awayScore} pts combined`
-
+export default function BestWorstGamesPanel({ data }: { data: BestWorstGames }) {
+  const rows: [string, HistoryGame | null, (game: HistoryGame) => string][] = [
+    ["Largest win", data.largestWin, margin],
+    ["Largest loss", data.largestLoss, margin],
+    ["Highest scoring", data.highestScoringGame, total],
+    ["Lowest scoring", data.lowestScoringGame, total],
+  ]
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle>Best &amp; Worst Games</CardTitle>
+      <CardHeader>
+        <CardTitle>Extremes</CardTitle>
+        <small>The widest margins and the most and fewest combined points</small>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-2 gap-3">
-          <GameCard
-            label="Largest Win"
-            game={data.largestWin}
-            statLabel="Margin"
-            statValue={margin}
-            teamColor={teamColor}
-          />
-          <GameCard
-            label="Largest Loss"
-            game={data.largestLoss}
-            statLabel="Margin"
-            statValue={margin}
-            teamColor={teamColor}
-          />
-          <GameCard
-            label="Highest Scoring"
-            game={data.highestScoringGame}
-            statLabel="Total"
-            statValue={total}
-            teamColor={teamColor}
-          />
-          <GameCard
-            label="Lowest Scoring"
-            game={data.lowestScoringGame}
-            statLabel="Total"
-            statValue={total}
-            teamColor={teamColor}
-          />
-        </div>
+        <table className="ledger extremes">
+          <thead className="sr-only"><tr><th scope="col">Record</th><th scope="col">Game</th><th scope="col">Points</th></tr></thead>
+          <tbody>{rows.map(([label, game, points]) => (
+            <tr key={label}>
+              <th scope="row">{label}{game && <small>{formatDay(game.date)}</small>}</th>
+              <td className="nowrap">{game ? <>{abbrIn(game.awayTeamId, game.seasonYear)} <b><ArchiveScore game={game} /></b> {abbrIn(game.homeTeamId, game.seasonYear)}</> : "None"}</td>
+              <td className="strong nowrap">{game && points(game)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
       </CardContent>
     </Card>
   )

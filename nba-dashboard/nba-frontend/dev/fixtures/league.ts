@@ -2,6 +2,7 @@
 // Everything downstream (standings, averages, streaks, line scores) is derived from the
 // same simulated games so totals always reconcile. Never imported by the application.
 import { TEAM_INFO } from "../../src/data/teams"
+import { identityIn } from "../../src/lib/franchise"
 
 export type Line = {
   playerId: number; min: number; pts: number; reb: number; oreb: number; ast: number; stl: number; blk: number
@@ -100,6 +101,8 @@ export function buildLeague(now = new Date()) {
         const ot = Math.abs(hs - as) <= 7 && r() < 0.3
         const extra = ot ? 7 + Math.floor(r() * 5) : 0, low = Math.min(hs, as) - extra
         const hp = ot ? [...split(low, 4), hs - low] : split(hs, 4), ap = ot ? [...split(low, 4), as - low] : split(as, 4)
+        // Charlotte and New Orleans sat out some seasons. The draws above still run, so nothing else changes.
+        if (!identityIn(home, year) || !identityIn(away, year)) continue
         games.push({ id: `002${String(year % 100).padStart(2, "0")}${String(seq++).padStart(5, "0")}`, season: year, date: day, home, away, hs, as, hp, ap, box })
       }
     }

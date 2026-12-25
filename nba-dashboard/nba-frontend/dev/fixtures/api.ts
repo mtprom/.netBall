@@ -89,14 +89,16 @@ export function createApi(now = new Date()) {
     return { teamId: id, gamesPlayed: list.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: round(mean(list.map(g => side(g, "reb")))), assists: round(mean(list.map(g => side(g, "ast")))), lastPlayed: list[0]?.date ?? null }
   }
 
-  function history(q: URLSearchParams) {
+  function history(q: URLSearchParams, state: Scenario) {
     const id = Number(q.get("teamId")) || null, from = +(q.get("fromSeason") ?? 1996), to = +(q.get("toSeason") ?? 2025)
-    const list = games.filter(g => g.season >= from && g.season <= to && (!id || has(g, id)))
+    // `partial` leaves one whole season out of the archive.
+    const list = games.filter(g => g.season >= from && g.season <= to && (!id || has(g, id)) && !(state === "partial" && g.season === current - 2))
     const years = [...new Set(list.map(g => g.season))]
     const margin = (g: SimGame) => Math.abs(g.hs - g.as)
     const dto = (g: SimGame) => ({ id: g.id, date: g.date, seasonYear: g.season, month: +g.date.slice(5, 7), homeTeamId: g.home, awayTeamId: g.away, homeScore: g.hs, awayScore: g.as })
     const wins = (l: SimGame[]) => l.filter(g => (id ? won(g, id) : g.hs > g.as)).length
-    const months = [10, 11, 12, 1, 2, 3, 4], placement = id && from === to
+    // Proposed: months outside October to April that hold games. `current` leaves them out, as the API does.
+    const months = [10, 11, 12, 1, 2, 3, 4, ...(state === "current" ? [] : [5, 6, 7, 8, 9].filter(m => list.some(g => +g.date.slice(5, 7) === m)))], placement = id && from === to
     const ranked = placement ? teamIds.map(t => ({ t, ...record(games.filter(g => g.season === from && has(g, t)), t) })).filter(x => x.wins + x.losses).sort((a, b) => b.wins / (b.wins + b.losses) - a.wins / (a.wins + a.losses)) : []
     const conf: Record<string, number> = {}
     const teams = ranked.map((x, i) => { const c = TEAM_INFO[x.t].conference; conf[c] = (conf[c] ?? 0) + 1; return { teamId: x.t, teamName: TEAM_INFO[x.t].fullName, abbreviation: TEAM_INFO[x.t].abbreviation, conference: c, wins: x.wins, losses: x.losses, gameCount: x.wins + x.losses, winPct: round(x.wins / (x.wins + x.losses), 3), leagueRank: i + 1, conferenceRank: conf[c] } })
@@ -210,7 +212,7 @@ export function createApi(now = new Date()) {
     if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] }
       // Short records: the last digit of an odd player id is the number of appearances.
       : h && state === "partial" && h.player.playerId % 2 ? { ...h, gameLog: h.gameLog.slice(0, h.player.playerId % 10) } : h }
-    if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q)
+    if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q, state)
     if (p === "/api/standings") return state === "empty" ? [] : state === "current" ? table.map(({ lastSeven, through, updatedAt, ...row }) => row)
       : state === "partial" ? table.filter((_, i) => i !== 11 && i !== 20)
       : state === "stale" ? table.map(row => ({ ...row, updatedAt: new Date(now.getTime() - 3 * 864e5).toISOString() })) : table
