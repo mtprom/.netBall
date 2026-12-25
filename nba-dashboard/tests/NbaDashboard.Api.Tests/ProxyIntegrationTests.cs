@@ -57,7 +57,7 @@ public class ProxyIntegrationTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
-    public async Task GetMatchup_CrossOriginRequest_IncludesCorsHeaders()
+    public async Task GetMatchup_WithBrowserOrigin_Succeeds()
     {
         var request = new HttpRequestMessage(HttpMethod.Get,
             $"/api/teams/{TestDataSeeder.CelticsId}/matchup/{TestDataSeeder.LakersId}");
@@ -66,8 +66,6 @@ public class ProxyIntegrationTests : IClassFixture<TestWebApplicationFactory>
         var resp = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        Assert.True(resp.Headers.Contains("Access-Control-Allow-Origin"),
-            "Response should include CORS Access-Control-Allow-Origin header");
     }
 
     [Theory]
@@ -81,19 +79,6 @@ public class ProxyIntegrationTests : IClassFixture<TestWebApplicationFactory>
         var resp = await _client.GetAsync(url);
 
         // Endpoints should return 200, 400, or 404 — never an unhandled 500
-        Assert.NotEqual(HttpStatusCode.InternalServerError, resp.StatusCode);
-    }
-
-    [Fact]
-    public async Task CorsPreflight_ReturnsAllowHeaders()
-    {
-        var request = new HttpRequestMessage(HttpMethod.Options, "/api/games/upcoming");
-        request.Headers.Add("Origin", "http://localhost:5173");
-        request.Headers.Add("Access-Control-Request-Method", "GET");
-
-        var resp = await _client.SendAsync(request);
-
-        // Preflight should not return 500
         Assert.NotEqual(HttpStatusCode.InternalServerError, resp.StatusCode);
     }
 

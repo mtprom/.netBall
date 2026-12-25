@@ -5,14 +5,6 @@ using NbaDashboard.Infrastructure.NbaStats;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("Frontend", policy =>
-        policy.AllowAnyOrigin()
-              .AllowAnyHeader()
-              .AllowAnyMethod());
-});
-
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 
@@ -37,7 +29,8 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
     app.UseDeveloperExceptionPage();
 
-// Auto-run migrations on startup (skipped in test environment which uses SQLite)
+// Migrate before listening (skipped in the test environment, which uses SQLite). A failure stops the
+// process, so the API never serves a database that doesn't match its code.
 if (!app.Environment.IsEnvironment("Testing"))
 {
     try
@@ -48,13 +41,13 @@ if (!app.Environment.IsEnvironment("Testing"))
     }
     catch (Exception ex)
     {
-        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
-        logger.LogError(ex, "Database migration failed on startup — app will continue without migrations");
+        app.Logger.LogCritical(ex, "Database migration failed. The API will not start.");
+        throw;
     }
 }
 
+app.MapGet("/healthz", () => Results.Ok());
 app.MapPrivateTrainer();
-app.UseCors("Frontend");
 app.MapControllers();
 
 app.Run();
