@@ -93,6 +93,7 @@ public static class DeskCommand
         var yesterday = today.AddDays(-1);
         ScoreboardV2Response? board = null;
         FinalScore[] finals;
+        string? note;
         try
         {
             board = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
@@ -101,6 +102,8 @@ public static class DeskCommand
                 ["LeagueID"] = "00", ["DayOffset"] = "0"
             });
             finals = ParseBoard(board, yesterday);
+            note = await CalledOff(db, board!);
+            if (finals.Length == 0 && note != null) return MorningPaper.AllCalledOff(today) with { Note = note };
             if (finals.Length == 0)
                 return await SeasonDesk.NoGames(nba, db, yesterday) ? Shortlist.Quiet(today)
                     : throw new InvalidDataException("The scoreboard is empty and nothing confirms a day off. Retry later.");
@@ -116,20 +119,53 @@ public static class DeskCommand
         }
         var games = await SeasonDesk.Slate(db, yesterday);
         var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root);
+        // The finished games carry the paper, and the note names any that were called off. If a game
+        // is called off on the scoreboard but stored as played, the lists differ and Select waits.
         return EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
-            MorningPaper.Select(today, finals, games));
+            MorningPaper.Select(today, finals, games)) with { Note = note };
     }
 
-    // The scoreboard lists the night, but a game was postponed or never marked final.
+    // A sentence for the reader, or null when every listed game went ahead.
+    private static async Task<string?> CalledOff(AppDbContext db, ScoreboardV2Response board)
+    {
+        var games = board.ResultSets.Single(s => s.Name == "GameHeader");
+        var off = games.RowSet.Where(row => OffStatus(games, row)).ToArray();
+        if (off.Length == 0) return null;
+        var names = await db.Teams.Where(t => t.Name != "").ToDictionaryAsync(t => t.Id, t => t.Name);
+        string? Name(List<JsonElement> row, string column) =>
+            names.GetValueOrDefault(int.Parse(Cell(games, row, column), CultureInfo.InvariantCulture));
+        var pairs = off.Select(row => (Away: Name(row, "VISITOR_TEAM_ID"), Home: Name(row, "HOME_TEAM_ID"))).ToArray();
+        var subject = pairs.Any(p => p.Away == null || p.Home == null)
+            ? off.Length == 1 ? "One game" : $"{off.Length} games"
+            : string.Join(pairs.Length == 2 ? " and " : ", ", pairs.Select(p => $"{p.Away} at {p.Home}"));
+        var (verb, isnt) = off.Length == 1 ? ("was", "isn’t") : ("were", "aren’t");
+        var how = off.All(row => !Cell(games, row, "GAME_STATUS_TEXT").Trim().StartsWith("Cancel", StringComparison.OrdinalIgnoreCase))
+            ? "postponed" : "called off";
+        return $"{subject} {verb} {how} and {isnt} part of this edition.";
+    }
+
+    // The status text is optional here. Without it, a game that is not final blocks the paper.
+    private static bool OffStatus(ScoreboardResultSet games, List<JsonElement> row) =>
+        games.Headers.Contains("GAME_STATUS_TEXT") && ScoreboardStatus.CalledOff(Cell(games, row, "GAME_STATUS_TEXT"));
+
+    private static string Cell(ScoreboardResultSet set, List<JsonElement> row, string column)
+    {
+        var i = set.Headers.IndexOf(column);
+        if (i < 0 || i >= row.Count) throw new InvalidDataException($"Missing {column}.");
+        return row[i].ToString();
+    }
+
+    // The scoreboard lists the night, but a game was never marked final.
     private static async Task<Shortlist?> Unfinished(AppDbContext db, ScoreboardV2Response? board, DateOnly today)
     {
         try
         {
             var finals = ParseBoard(board, today.AddDays(-1), finishedOnly: true);
-            var listed = board!.ResultSets.Single(s => s.Name == "GameHeader").RowSet.Count;
+            var header = board!.ResultSets.Single(s => s.Name == "GameHeader");
+            var listed = header.RowSet.Count(row => !OffStatus(header, row));
             if (listed == finals.Length) return null;
             var games = (await SeasonDesk.Slate(db, today.AddDays(-1))).Where(g => finals.Any(f => f.Id == g.Id)).ToArray();
-            return MorningPaper.WithoutEveryFinal(today, listed, finals, games);
+            return MorningPaper.WithoutEveryFinal(today, listed, finals, games) with { Note = await CalledOff(db, board) };
         }
         catch (Exception ex)
         {
@@ -158,25 +194,19 @@ public static class DeskCommand
         return new { seasons, cursors, retries, note = "Local inventory only. Compare with worker season audits for missing games." };
     }
 
+    // Every final on the date. A game called off that night is left out. Any other game that is not
+    // final stops the parse unless finishedOnly is set.
     public static FinalScore[] ParseBoard(ScoreboardV2Response? board, DateOnly date, bool finishedOnly = false)
     {
         ScoreboardResultSet Set(string name) => board?.ResultSets.SingleOrDefault(s => s.Name == name)
             ?? throw new InvalidDataException($"Missing scoreboard {name}.");
-        static string Cell(ScoreboardResultSet set, List<JsonElement> row, string column)
-        {
-            var i = set.Headers.IndexOf(column);
-            if (i < 0 || i >= row.Count) throw new InvalidDataException($"Missing {column}.");
-            return row[i].ToString();
-        }
-
         var games = Set("GameHeader");
         var scores = Set("LineScore");
-        return games.RowSet.Where(row => !finishedOnly || Cell(games, row, "GAME_STATUS_ID") == "3").Select(row =>
+        return games.RowSet.Where(row => OnDate(row) && !OffStatus(games, row) &&
+            (!finishedOnly || Cell(games, row, "GAME_STATUS_ID") == "3")).Select(row =>
         {
             string Field(string name) => Cell(games, row, name);
-            if (Field("GAME_STATUS_ID") != "3" ||
-                Field("GAME_DATE_EST").Split('T')[0] != date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
-                throw new InvalidDataException("Scoreboard has unfinished or wrong-date games. Retry later.");
+            if (Field("GAME_STATUS_ID") != "3") throw new InvalidDataException("Scoreboard has unfinished games. Retry later.");
             var id = Field("GAME_ID");
             int Points(int team)
             {
@@ -188,5 +218,9 @@ public static class DeskCommand
             var away = int.Parse(Field("VISITOR_TEAM_ID"), CultureInfo.InvariantCulture);
             return new FinalScore(id, home, Points(home), away, Points(away));
         }).ToArray();
+
+        bool OnDate(List<JsonElement> row) =>
+            Cell(games, row, "GAME_DATE_EST").Split('T')[0] == date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                ? true : throw new InvalidDataException("Scoreboard has wrong-date games. Retry later.");
     }
 }

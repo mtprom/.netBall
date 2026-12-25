@@ -57,9 +57,7 @@ public static class StoredGames
             return header.RowSet.Select(row =>
             {
                 var text = row[status].GetString()?.Trim() ?? "";
-                var postponed = text.StartsWith("PPD", StringComparison.OrdinalIgnoreCase)
-                    || text.StartsWith("Postponed", StringComparison.OrdinalIgnoreCase)
-                    || text.StartsWith("Cancel", StringComparison.OrdinalIgnoreCase);
+                var postponed = ScoreboardStatus.CalledOff(text);
                 // Until a game starts, the status is its tip time ("7:30 pm ET") or "TBD".
                 var began = !postponed && text.Length > 0
                     && !text.EndsWith("ET", StringComparison.OrdinalIgnoreCase)

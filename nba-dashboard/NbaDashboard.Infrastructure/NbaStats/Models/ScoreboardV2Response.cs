@@ -9,6 +9,13 @@ public class ScoreboardV2Response
     public List<ScoreboardResultSet> ResultSets { get; set; } = [];
 }
 
+public static class ScoreboardStatus
+{
+    /// <summary>True when GAME_STATUS_TEXT says the game was postponed or canceled that night.</summary>
+    public static bool CalledOff(string text) => new[] { "PPD", "Postponed", "Cancel" }
+        .Any(word => text.Trim().StartsWith(word, StringComparison.OrdinalIgnoreCase));
+}
+
 public class ScoreboardResultSet
 {
     public string Name { get; set; } = string.Empty;

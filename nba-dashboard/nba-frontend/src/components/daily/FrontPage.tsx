@@ -47,6 +47,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
         {label && <p className="kicker">{label}</p>}
         <h1>{paper.status === "limited" ? "Limited edition" : "No lead story"}</h1>
         <p className="copy" role="status">{paper.reason ?? "No result met the bar for a lead in this edition."}</p>
+        {paper.note && <p><small>{paper.note}</small></p>}
         {paper.finals.length > 0 && <>
           <h2>Final scores · {paper.gameDate}</h2>
           <ul>{paper.finals.map((line, i) => <li key={i}>{line}</li>)}</ul>
@@ -71,6 +72,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               <small className="kicker quiet">{finalLabel(game)}</small>
             </p>
           ) : lead.resultText && <p className="lead-result"><b>{lead.resultText}</b></p>}
+          {paper.note && <p className="mt-3"><small>{paper.note}</small></p>}
           {!demo && (
             <div className="lead-actions">
               <Link className="primary" to={path(lead.id)}>{lead.body.length ? "Read the story" : "Reading Room"} <Icon name="right" /></Link>

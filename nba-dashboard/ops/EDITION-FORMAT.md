@@ -12,7 +12,7 @@ One file per morning at `/editions/YYYY-MM-DD.json`, written once by the desk an
 | `version` | Names the shortlist an editor chose from |
 | `status`, `schedule`, `reason` | See the states below |
 | `reconstructed` | True when rebuilt later from stored games |
-| `note` | Always null for now |
+| `note` | A sentence naming any game postponed or canceled that night, or null. Print it with any edition. |
 | `stories` | The lead first, then up to two more |
 | `finals` | Score lines the scoreboard and the stored game agree on, such as `MIN 123 · SAS 126`, visitor first |
 
@@ -23,8 +23,10 @@ One file per morning at `/editions/YYYY-MM-DD.json`, written once by the desk an
 | Stories | complete | played | 1 to 3 | null | 7:00 |
 | No games | complete | confirmedEmpty | none | null | 7:00 |
 | Nothing qualified | complete | played | none | null | 8:30 |
-| Box scores missing or wrong, or a game not final | limited | played | none | why, in plain words | 8:30 |
+| Box scores missing or wrong, a game not final, or every game called off | limited | played | none | why, in plain words | 8:30 |
 | Schedule not verified | limited | unconfirmed | none | null | 8:30 |
+
+`complete` means every game that was played passed the checks. A postponed or canceled game is left out and named in `note`, and the finished games can still carry a lead. The desk goes by the scoreboard’s status text (`PPD`, `Postponed` or `Canceled`). A game that is unfinished for any other reason still limits the edition.
 
 A published file never changes, so an edition without stories waits for the last call in case the facts arrive. An editor's hold stops every state. A quiet day needs three things: an empty scoreboard, a league schedule (`scheduleleaguev2`) that lists games but none that day, and no stored game for the date. The schedule request has only been tested with made-up responses. If it doesn’t answer as expected, the edition is `unconfirmed`, never a quiet day. If the scoreboard fails or comes back empty, the desk keeps the current draft and tries again. The last call then uses that draft if an earlier run confirmed it.
 

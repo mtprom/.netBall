@@ -54,7 +54,7 @@ public class EditionStore(string root, string source)
         }
         var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
         return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,
-            limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, null,
+            limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, list.Note,
             stories.Select(Print).ToArray(), list.Finals ?? []);
     }
 

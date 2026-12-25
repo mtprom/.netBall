@@ -144,16 +144,60 @@ public class SeasonDeskTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task APostponedGameRunsTheFinalsAndSaysWhy()
+    public async Task APostponedGameDoesNotCostTheNightItsStories()
     {
         using var http = new HttpClient();
         var store = new EditionStore(dir.FullName, EditionSource.Nba);
-        var nba = new ListClient(http, log) { Board = Scores, Postponed = true };
+        var today = Night.AddDays(1);
+        var full = await Run(new(http, log) { Board = Scores }, store, today);
+        var list = await Run(new(http, log) { Board = Scores, Extra = ["PPD"] }, store, today);
+        Assert.Null(full.Note);
+        Assert.Equal("Team 2 at Team 1 was postponed and isn’t part of this edition.", list.Note);
+        Assert.Equal(JsonSerializer.Serialize(full.Stories), JsonSerializer.Serialize(list.Stories));
+        Assert.Equal("published", store.Tick(today.ToDateTime(new(7, 0)), list).Status);
+        var page = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir.FullName, "public", "2023-12-10.json"))).RootElement;
+        Assert.Equal(("complete", list.Note, 2), (page.GetProperty("status").GetString(), page.GetProperty("note").GetString(),
+            page.GetProperty("finals").GetArrayLength()));
+        Assert.Equal("Team 2 at Team 1 and Team 2 at Team 1 were called off and aren’t part of this edition.",
+            (await Run(new(http, log) { Board = Scores, Extra = ["Postponed", "Canceled"] }, store, today)).Note);
+    }
+
+    [Theory]
+    [InlineData("Halftime")]
+    [InlineData("7:30 pm ET")]
+    [InlineData("")]
+    public async Task AGameUnfinishedForAnyOtherReasonLimitsTheEdition(string status)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var nba = new ListClient(http, log) { Board = Scores, Extra = ["PPD", status] };
         await Assert.ThrowsAsync<InvalidDataException>(() => Run(nba, store, Night.AddDays(1)));
         var list = await Run(nba, store, Night.AddDays(1), 8);
+        // The postponed game is explained by the note and is not one of the three.
         Assert.Equal(("played", "One of 3 games had no final score by the morning cutoff, so this edition carries verified finals only.", 2),
             (list.Schedule, list.Reason, list.Finals!.Length));
+        Assert.NotNull(list.Note);
         Assert.Empty(list.Stories);
+    }
+
+    [Fact]
+    public async Task ANightCalledOffEntirelyIsNotAQuietDay()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var list = await Run(new(http, log) { Extra = ["PPD"], Schedule = [Night, Night.AddDays(3)] }, store, Night.AddDays(2));
+        Assert.Equal(("played", "Every game on the schedule was called off, so there are no results."), (list.Schedule, list.Reason));
+        Assert.Equal("limited", EditionStore.Public(new(list, "A", "auto", "waiting"), EditionSource.Nba).Status);
+    }
+
+    [Fact]
+    public async Task AGameBothPostponedAndStoredBlocksTheStories()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var list = await Run(new(http, log) { Board = Scores[1..], Extra = ["PPD"], ExtraId = Scores[0].Id }, store, Night.AddDays(1));
+        Assert.Empty(list.Stories);
+        Assert.Contains("didn’t pass our checks", list.Reason);
     }
 
     [Fact]
@@ -287,21 +331,23 @@ public class SeasonDeskTests : IAsyncLifetime
     {
         public bool Down { get; set; }
         public FinalScore[] Board { get; init; } = [];
-        public bool Postponed { get; init; }
+        public string[] Extra { get; init; } = [];
+        public string ExtraId { get; init; } = "0022300098";
+        public DateOnly Date { get; set; }
         public DateOnly[]? Schedule { get; init; }
         public string SeasonYear { get; init; } = "2023-24";
 
         private ScoreboardV2Response Scoreboard()
         {
             static List<JsonElement> Row(params object[] cells) => cells.Select(c => JsonSerializer.SerializeToElement(c)).ToList();
-            var date = $"{Night:yyyy-MM-dd}T00:00:00";
-            var games = Board.Select(s => Row(date, s.Id, s.HomeId, s.AwayId, 3)).ToList();
-            if (Postponed) games.Add(Row(date, "0022300098", 5, 6, 1));
+            var date = $"{Date:yyyy-MM-dd}T00:00:00";
+            var games = Board.Select(s => Row(date, s.Id, s.HomeId, s.AwayId, 3, "Final")).ToList();
+            games.AddRange(Extra.Select(text => Row(date, ExtraId, 1, 2, 1, text)));
             return new()
             {
                 ResultSets =
                 [
-                    new() { Name = "GameHeader", Headers = ["GAME_DATE_EST", "GAME_ID", "HOME_TEAM_ID", "VISITOR_TEAM_ID", "GAME_STATUS_ID"], RowSet = games },
+                    new() { Name = "GameHeader", Headers = ["GAME_DATE_EST", "GAME_ID", "HOME_TEAM_ID", "VISITOR_TEAM_ID", "GAME_STATUS_ID", "GAME_STATUS_TEXT"], RowSet = games },
                     new() { Name = "LineScore", Headers = ["TEAM_ID", "GAME_ID", "PTS"],
                         RowSet = Board.SelectMany(s => new[] { Row(s.HomeId, s.Id, s.Home), Row(s.AwayId, s.Id, s.Away) }).ToList() }
                 ]
@@ -323,7 +369,11 @@ public class SeasonDeskTests : IAsyncLifetime
             CancellationToken ct = default) where T : default
         {
             if (Down) throw new HttpRequestException("Timed out.");
-            if (endpoint == "scoreboardv2") return Task.FromResult((T?)(object)Scoreboard());
+            if (endpoint == "scoreboardv2")
+            {
+                Date = DateOnly.ParseExact(parameters!["GameDate"], "MM/dd/yyyy", CultureInfo.InvariantCulture);
+                return Task.FromResult((T?)(object)Scoreboard());
+            }
             if (endpoint == "scheduleleaguev2")
             {
                 if (Schedule == null) throw new HttpRequestException("Timed out.");
