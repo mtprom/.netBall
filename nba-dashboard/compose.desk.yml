@@ -5,7 +5,7 @@ services:
       - /var/lib/netball/desk:/desk
   frontend:
     volumes:
-      - /var/lib/netball/desk/public:/app/public/editions:ro
+      - /var/lib/netball/desk/public:/usr/share/nginx/html/editions:ro
 
   telegram:
     profiles: ["telegram"]

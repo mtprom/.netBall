@@ -4,17 +4,15 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   plugins: [react()],
-  build: { rollupOptions: { input: ["index.html", "trainer.html"] } },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
   },
   server: {
-    allowedHosts: ["nba.mtprom.dev"],
     proxy: {
       "/api": {
-        target: "http://api:8080",
+        target: process.env.API_URL ?? "http://localhost:5000",
         changeOrigin: true,
       },
     },

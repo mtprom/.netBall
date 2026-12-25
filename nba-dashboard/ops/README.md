@@ -49,42 +49,21 @@ The result is marked `reconstructed`, and the page labels it. Seasons before 201
 
 ## Bring the server back
 
-Run these steps on the Linux host only when ready to restore service. Use the original Compose directory and project name throughout. If it was started with -p, export that value as COMPOSE_PROJECT_NAME for both the operator and cron. Paths below assume /srv/netball/nba-dashboard. Adjust them to the existing checkout.
+Follow [RESTORE.md](RESTORE.md). It covers backups, the new version, missed games and nightly jobs in order. If the project was started with `-p`, export that value as COMPOSE_PROJECT_NAME for both the operator and cron.
 
-1. Check disk space, Docker, Compose and the old project with `df -h`, `docker compose ls -a`, `docker volume ls` and `docker compose ps -a`. Verify the old postgres_data volume belongs to this project before starting anything. If it is missing, locate the original or restore a tested backup first. Keep the original .env private. Compare keys with .env.example. Rotate previously exposed credentials. Keep this development stack on a private network.
-2. Stop any running worker before maintenance and disable any old auto-start or ingestion cron entries. Verify a restorable database backup before migrations. Start only the existing database first. If it was offline, take a volume snapshot before startup and a fresh dump once healthy. Run the following from nba-dashboard in Bash.
+The site listens on 127.0.0.1:5173 and the API on 127.0.0.1:5000. The database has no host port. The API stops if a migration fails, and the worker waits for a healthy API. Starting the worker only schedules nightly jobs. The box score job looks back three days, so run `worker backfill` after a longer outage.
+
+### Audit and repair stored seasons
+
+These one-shot commands bypass Hangfire. Coverage is local inventory. Audit contacts the NBA game finder for one regular season, including seasons already marked done. It returns code 2 for empty or incomplete coverage. Replace 2025 with each relevant season start year.
 
 ```bash
 dc() { docker compose -f docker-compose.yml -f compose.desk.yml "$@"; }
-dc config --quiet
-dc up -d --wait db
-umask 077
-backup="$HOME/netball-$(date -u +%Y%m%dT%H%M%SZ).dump"
-dc exec -T db sh -ec 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$backup" &&
-  dc exec -T db pg_restore --list < "$backup" >/dev/null
-```
-
-Stop on failure. A readable dump catalog alone does not prove a successful restore. Keep backups outside the build context. Verify a restore in isolation.
-
-3. Set NBA_BACKFILL_START_DATE in .env to the opening date of the earliest season to include. For example 2024-10-22 selects 2024–25 onward. Check the API migration logs before running the worker. API startup catches migration failures and can stay up after an error.
-
-```bash
-sudo install -d -m 0755 /var/lib/netball/desk/public
-dc build api worker frontend
-dc up -d --no-deps api
-dc logs --tail=80 api
-```
-
-4. Check the newly built image with a one-shot command before normal worker boot. These commands bypass Hangfire and startup writes. Coverage is local inventory. Audit contacts the NBA game finder for one regular season, including seasons already marked done. It returns code 2 for empty or incomplete coverage. Replace 2025 with each relevant season start year.
-
-```bash
 dc run --rm --no-deps worker desk coverage
 dc run --rm --no-deps worker desk audit 2025
 ```
 
-5. For a confirmed gap behind a completed cursor, while the normal worker is stopped, `dc run --rm --no-deps worker desk repair-season 2025` writes missing or incomplete box scores for just that season. Re-audit. This reuses the existing coverage rules, so it cannot repair every incorrect stat or overwrite an already complete game. Never clear cursors wholesale. Empty results can mean the provider is unavailable.
-
-6. Start one worker with `dc up -d --no-deps worker`, follow `dc logs -f worker` and wait for startup replay to finish. It runs standings, historical games newest first, then season averages, before recurring jobs start. This may take hours. Verify each season audit, retry counts, and recent games, averages and standings in the app. Count parity alone cannot prove complete source coverage. Leave scheduling off during backfill. Use `dc up -d --no-deps frontend` and check /daily on port 5173. Keep using both Compose files on future updates.
+For a confirmed gap behind a completed cursor, while the normal worker is stopped, `dc run --rm --no-deps worker desk repair-season 2025` writes missing or incomplete box scores for just that season. Re-audit. This reuses the existing coverage rules, so it cannot repair every incorrect stat or overwrite an already complete game. Never clear cursors wholesale. Empty results can mean the provider is unavailable. Count parity alone cannot prove complete source coverage.
 
 ## Enable automatic editions after recovery
 
