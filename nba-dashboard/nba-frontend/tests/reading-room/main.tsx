@@ -1,5 +1,4 @@
 import { createRoot } from "react-dom/client"
-import { ReadingRoom } from "../../src/ReadingRoom"
-import { issue } from "./issue"
+import { RoomReader } from "./RoomReader"
 
-createRoot(document.getElementById("root")!).render(<ReadingRoom issue={issue} />)
+createRoot(document.getElementById("root")!).render(<RoomReader search={window.location.search} />)

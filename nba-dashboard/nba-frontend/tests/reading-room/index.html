@@ -13,7 +13,14 @@
       button { cursor: pointer; min-height: 44px; background: #145b55; color: white; font: bold .9rem system-ui; border: 0; padding: .5rem 1rem; margin-right: 1rem }
       details nav { margin-bottom: 1rem; font: .9rem/1.6 system-ui }
       nav { margin-top: 1rem; border-top: 1px solid #bdbbb1; padding-top: .75rem; color: #172f32 }
-      nav button { display: block; color: #145b55; background: transparent; text-align: left; padding-inline: 0; text-decoration: underline }
+      #root > nav, form { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem }
+      #root > nav { font: bold .9rem system-ui; padding-bottom: .75rem }
+      #root > nav button { margin: 0 }
+      #root > nav button:disabled { color: #656660; background: transparent; padding: 0; cursor: default }
+      form { justify-content: center }
+      form input { min-height: 44px; font: inherit; color: inherit; background: transparent; border: 1px solid }
+      @media (max-width: 34rem) { form { order: -1; width: 100% } }
+      main nav button { display: block; color: #145b55; background: transparent; text-align: left; padding-inline: 0; text-decoration: underline }
       header > button, header [role="group"] { margin-top: .75rem }
       header [role="group"] p { margin-bottom: .5rem; color: #172f32 }
       fieldset { display: flex; flex-wrap: wrap; column-gap: 1.25rem; border: 0; margin: .75rem 0 0; padding: 0; color: #172f32 }
@@ -28,7 +35,7 @@
       details details p { font: .85em/1.5 system-ui }
       section { background: #efece0; padding: .8rem; margin-bottom: 1rem; font: .85em/1.5 system-ui }
       label { display: flex; align-items: center; gap: .5rem; cursor: pointer; min-height: 44px }
-      input { accent-color: #145b55; width: 1.2rem; height: 1.2rem; margin: 0 }
+      main input { accent-color: #145b55; width: 1.2rem; height: 1.2rem; margin: 0 }
       section div div { display: grid; grid-template-columns: 1fr auto; gap: .35rem; margin: .6rem 0 }
       section i { grid-column: 1 / -1; height: .5rem; background: #145b55 }
       section div + div i { background: #9b371c }

@@ -4,13 +4,18 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { createServer } from "vite"
 
-test("the dated library reaches past the editor's ten and stops at the publication boundary", async t => {
+async function fixtureServer(t) {
   const vite = await createServer({
     configFile: false, envFile: false, esbuild: { jsx: "automatic" },
     server: { middlewareMode: true, ws: false, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
   })
   t.after(() => vite.close())
+  return vite
+}
+
+test("the dated library reaches past the editor's ten and stops at the publication boundary", async t => {
+  const vite = await fixtureServer(t)
   const { ReadingRoom } = await vite.ssrLoadModule("/src/ReadingRoom.tsx")
   const { issue } = await vite.ssrLoadModule("/tests/reading-room/issue.ts")
   const render = articles => renderToStaticMarkup(createElement(ReadingRoom, { issue: { ...issue, articles } }))
@@ -77,4 +82,33 @@ test("the dated library reaches past the editor's ten and stops at the publicati
   const withheld = issue.articles[11]
   assert.ok(!html.includes(withheld.headline) && !html.includes(withheld.body))
   assert.match(render([withheld]), /No qualifying articles/)
+})
+
+test("browse only the requested fictional issue and skip gaps between editions", async t => {
+  const vite = await fixtureServer(t)
+  const { RoomReader } = await vite.ssrLoadModule("/tests/reading-room/RoomReader.tsx")
+  const render = search => renderToStaticMarkup(createElement(RoomReader, { search }))
+  const home = render("")
+  assert.match(home, /Rivers outscores/)
+  assert.match(home, /href="\?date=2024-02-28">Previous/)
+  assert.match(home, /href="\?date=2024-03-02">Next/)
+  assert.match(home, /type="date".*name="date".*value="2024-03-01"/)
+  const first = render("?date=2024-02-28")
+  assert.match(first, /disabled="">Previous/)
+  assert.match(first, /href="\?date=2024-03-01">Next/)
+  assert.match(first, /Lake wins in overtime/)
+  assert.doesNotMatch(first, /Rivers outscores/)
+  const last = render("?date=2024-03-02")
+  assert.match(last, /disabled="">Next/)
+  assert.match(last, /href="\?date=2024-03-01">Previous/)
+  assert.match(last, /Vale scores 30/)
+  const gap = render("?date=2024-02-29")
+  assert.match(gap, /href="\?date=2024-02-28">Previous/)
+  assert.match(gap, /href="\?date=2024-03-01">Next/)
+  for (const search of ["?date=2024-02-29", "?date=", "?date=bad", "?date=2024-03-01&date=2024-03-02"]) {
+    const missing = render(search)
+    assert.match(missing, /Edition navigation/)
+    assert.match(missing, /No fictional issue/)
+    assert.doesNotMatch(missing, /<details|No qualifying articles/)
+  }
 })
