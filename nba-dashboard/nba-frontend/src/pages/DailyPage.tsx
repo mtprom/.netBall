@@ -2,8 +2,7 @@
 import { Link, useSearchParams } from "react-router-dom"
 import type { Edition } from "../api/daily"
 import { loadEdition, toPaper } from "../api/editions"
-import { getUpcomingGames } from "../api/games"
-import { getResults } from "../api/pending"
+import { getResults, getUpcomingGames } from "../api/games"
 import { getStandings } from "../api/standings"
 import Correction from "../components/daily/Correction"
 import EditionBar from "../components/daily/EditionBar"
@@ -11,7 +10,7 @@ import FrontPage from "../components/daily/FrontPage"
 import TeamPanel from "../components/daily/TeamPanel"
 import Tonight from "../components/daily/Tonight"
 import { Bones, Message, Notice } from "../components/paper/States"
-import ScoreStrip from "../components/results/ScoreStrip"
+import ScoreStrip, { CoverageNotice } from "../components/results/ScoreStrip"
 import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
 import { chicagoDate, formatDay } from "../lib/format"
@@ -74,7 +73,7 @@ export default function DailyPage() {
         : edition.state === "error" ? <div className="py-7"><Message level={1} title="The edition didn’t load" onRetry={edition.retry} busy={edition.refreshing}>Scores and team pages still work.</Message></div>
         : <NoEdition date={date} today={today} revision={revision} onLatest={() => change("revision", null)} />}
       {results && !(paper?.schedule === "unconfirmed" && results.games.length === 0) && <ScoreStrip slate={results} title={lastNight ? "Last night" : formatDay(gameDate, { month: "short", day: "numeric" })} />}
-      {results?.coverage === "partial" && <Notice onRetry={slate.retry} busy={slate.refreshing}>{results.games.length} of {results.expected} finals are in. The rest are still being checked.</Notice>}
+      {results && <CoverageNotice slate={results} />}
       {slate.state === "error" && <Notice onRetry={slate.retry} busy={slate.refreshing}>{results ? "The latest score check failed. These finals may be out of date." : "Final scores didn’t load."}</Notice>}
       {date === today && upcoming.data && <Tonight games={upcoming.data} standings={standings.data ?? []} />}
       <TeamPanel teamId={teamId} onTeam={chooseTeam} standings={standings.data ?? []} />

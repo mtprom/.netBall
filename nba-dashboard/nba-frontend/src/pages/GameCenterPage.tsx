@@ -2,8 +2,7 @@ import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { loadEdition } from "@/api/editions"
 import { loadGame } from "@/api/game-center"
-import { getMatchupHistory } from "@/api/games"
-import { getTeamAverages, PROPOSED } from "@/api/pending"
+import { getMatchupHistory, getTeamAverages } from "@/api/games"
 import { getStandings } from "@/api/standings"
 import Averages from "@/components/game-center/Averages"
 import BoxScore from "@/components/game-center/BoxScore"
@@ -40,8 +39,8 @@ export default function GameCenterPage() {
   const stage = data && stageOf(data)
   usePageTitle(data ? `${nick(data.visitorTeamId)} at ${nick(data.homeTeamId)}` : "Game Center")
 
-  // Only the game endpoint is asked again. The slate that stands in for it must not be polled.
-  const moving = PROPOSED && (stage === "live" || stage === "delayed" || stage === "late")
+  // Only fixtures serve live detail. Never poll the production slate fallback.
+  const moving = import.meta.env.VITE_FIXTURES === "1" && (stage === "live" || stage === "delayed" || stage === "late")
   useEffect(() => setPoll(moving), [moving])
 
   if (address && state === "loading") return <div className="pt-10"><Bones rows={1} height={150} label="Loading the game" /><div className="mt-6"><Bones rows={1} height={330} label="Loading the details" /></div></div>
@@ -51,7 +50,7 @@ export default function GameCenterPage() {
     return (
       <div className="pt-10">
         <Message level={1} title="No page for this game" action={<p className="flex flex-wrap justify-center gap-2.5"><Link className="primary" to="/games">Games <Icon name="right" /></Link>{teams.map(id => <Link key={id} className="secondary" to={teamPath(id)}>{nick(id)} history</Link>)}</p>}>
-          {address && !PROPOSED ? "Only today’s games and the last five meetings between two teams have pages so far." : "The link may be wrong, or the game may not be in the archive."}
+          The link may be wrong, or the game may not be in the archive.
         </Message>
       </div>
     )
@@ -79,7 +78,7 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
   const place = [game.arena, game.neutralSite === false && TEAM_INFO[homeTeamId]?.city, game.neutralSite && "Neutral site"].filter(Boolean).join(" · ")
   const stories = edition.data?.stories.filter(story => (over ? story.gameId === game.id : story.teamId !== null && ids.includes(story.teamId))) ?? []
   const day = formatDay(game.gameDate, SHORT_DAY)
-  const extra = periods ? Math.max(0, periods.rows[0].length - 4) : 0
+  const extra = periods ? Math.max(0, periods.rows[0].length - 4) : game.overtimes ?? 0
 
   return (
     <>
@@ -108,7 +107,6 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
             {standings.state === "loading" || averages.state === "loading" ? <Bones rows={6} label="Loading season averages" /> : <>
               {(standings.state === "error" || averages.state === "error") && <Notice onRetry={retry} busy={standings.refreshing || averages.refreshing}>Some team numbers didn’t load.</Notice>}
               <Averages ids={ids} averages={averages.data ?? []} standings={standings.data ?? []} day={game.gameDate} caption={`${nick(visitorTeamId)} and ${nick(homeTeamId)} this season`} />
-              {averages.state === "unavailable" && <p className="mt-3"><small>Scoring, rebounding and assist averages aren’t available yet.</small></p>}
             </>}
             <Link className="link mt-2" to={teamPath(homeTeamId)}>{nick(homeTeamId)} team history <Icon name="right" /></Link>
           </> : <>

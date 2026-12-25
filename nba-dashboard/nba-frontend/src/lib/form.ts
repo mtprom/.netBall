@@ -6,11 +6,9 @@ export type Run = { row: StandingsEntry; length: number; form: Mark[] }
 
 const LIST = 5
 
-/** The largest gains in points per game. Decline and no change are left out. */
+/** The API ranks positive changes before rounding, so even a displayed zero is a gain. */
 export function topJumps(players: ScoringJump[]): ScoringJump[] {
-  return players.filter(player => player.ptsDelta > 0)
-    .sort((a, b) => b.ptsDelta - a.ptsDelta || b.ptsAvg - a.ptsAvg || a.playerName.localeCompare(b.playerName))
-    .slice(0, LIST)
+  return players.slice(0, LIST)
 }
 
 /**

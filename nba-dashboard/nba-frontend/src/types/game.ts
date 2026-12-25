@@ -1,6 +1,6 @@
 import type { Game, PlayerGameStats, TeamAverages } from "./index"
 
-/** One player's line. Makes and attempts are proposed; the current API sends rates only. */
+/** One player's line. Older boxes may lack makes and attempts. */
 export interface BoxLine extends PlayerGameStats {
   fieldGoalsMade?: number
   fieldGoalsAttempted?: number
@@ -10,10 +10,7 @@ export interface BoxLine extends PlayerGameStats {
   freeThrowsAttempted?: number
 }
 
-/**
- * Proposed: `GET /api/games/{id}`. The same shape is filled from the slate or from a team's
- * recent meetings while that endpoint is missing, with nulls and empty lists for what they lack.
- */
+/** Stored final or a preview assembled from the slate or a recent meeting. */
 export interface GameDetail {
   id: string
   /** Provider game date, not the tipoff instant. */
@@ -32,6 +29,7 @@ export interface GameDetail {
   /** The period being played, or the one just finished when the clock reads 0:00. */
   period: number | null
   clock: string | null
+  overtimes?: number | null
   /** Points by period, overtimes last, including the period under way. */
   homePeriods: number[]
   visitorPeriods: number[]

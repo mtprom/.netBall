@@ -2,7 +2,8 @@ import { slateDay, tipInstant } from "@/lib/slate"
 import type { MatchupGame, UpcomingGame } from "@/types"
 import type { GameDetail } from "@/types/game"
 import { getMatchupHistory, getUpcomingGames } from "./games"
-import { getGame, PROPOSED } from "./pending"
+import axios from "axios"
+import { apiClient } from "./client"
 
 type Address = { id: string; visitorTeamId: number | null; homeTeamId: number | null }
 
@@ -31,12 +32,15 @@ function fromMeeting({ game, homePlayerStats, visitorPlayerStats }: MatchupGame)
   }
 }
 
-/**
- * Null means no source has the game. Without the game endpoint, today's API still covers two
- * cases: tonight's slate, and the last five finished games between the teams in the address.
- */
+/** Only a missing final warrants checking the slate and recent meetings. */
 export async function loadGame({ id, visitorTeamId, homeTeamId }: Address): Promise<GameDetail | null> {
-  if (PROPOSED) return getGame(id)
+  try {
+    const { data } = await apiClient.get<GameDetail>(`/api/games/${id}`)
+    return data
+  } catch (error) {
+    if (!axios.isAxiosError(error) || error.response?.status !== 404) throw error
+  }
+
   const [slate, meetings] = await Promise.allSettled([
     getUpcomingGames(),
     visitorTeamId && homeTeamId ? getMatchupHistory(homeTeamId, visitorTeamId) : Promise.resolve(null),

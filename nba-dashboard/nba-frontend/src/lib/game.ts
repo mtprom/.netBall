@@ -141,7 +141,7 @@ export function scoreHeadline(game: GameDetail, stage: Stage): string | null {
   const gap = Math.abs(game.homeScore - game.visitorScore)
   const leader = nick(game.homeScore > game.visitorScore ? game.homeTeamId : game.visitorTeamId)
   if (stage === "final") {
-    const extra = Math.max(game.homePeriods.length, game.visitorPeriods.length) > 4 && periodsOf(game) !== "mismatch"
+    const extra = (game.overtimes ?? 0) > 0 || Math.max(game.homePeriods.length, game.visitorPeriods.length) > 4 && periodsOf(game) !== "mismatch"
     return gap ? `The ${leader} win by ${gap}${extra ? " in overtime" : ""}` : "The final score is still being checked"
   }
   const last = stage === "delayed" ? " at last check" : ""

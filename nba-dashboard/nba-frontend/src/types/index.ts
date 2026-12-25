@@ -29,7 +29,7 @@ export interface UpcomingGame {
   visitorTeam: Team
 }
 
-/** Proposed: one team's regular-season averages from its own games. */
+/** One team's regular-season averages from its own games. */
 export interface TeamAverages {
   teamId: number
   gamesPlayed: number
@@ -39,8 +39,10 @@ export interface TeamAverages {
   allowed: number
   rebounds: number
   assists: number
-  /** Provider game date of the latest finished game. */
+  /** Last day played for rest calculations, when confirmed. */
   lastPlayed: string | null
+  /** Latest stored final included in these averages. */
+  through: string | null
 }
 
 export interface PlayerGameStats {
@@ -123,8 +125,8 @@ export interface ScoringJump {
   team: Team
   /** Appearances in the recent window. */
   gamesPlayed: number
-  /** Proposed: earlier appearances this season. Absent on the current API. */
-  baselineGamesPlayed?: number
+  /** Earlier appearances this season. */
+  baselineGamesPlayed: number
   ptsAvg: number
   baselinePtsAvg: number
   ptsDelta: number

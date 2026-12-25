@@ -13,7 +13,7 @@ export default function ScoreStrip({ slate, title }: { slate: SlateResults; titl
   const [open, setOpen] = useState<"all" | Result | null>(null)
   const { games } = slate
   const day = formatDay(slate.gameDate, { weekday: "long", month: "long", day: "numeric" })
-  if (games.length === 0) return <div className="scores"><p className="kicker">{title}</p><p className="muted">No games were played on {day}.</p></div>
+  if (games.length === 0) return slate.coverage !== "complete" ? null : <div className="scores"><p className="kicker">{title}</p><p className="muted">No games were played on {day}.</p></div>
 
   return (
     <>
@@ -30,7 +30,7 @@ export default function ScoreStrip({ slate, title }: { slate: SlateResults; titl
             </li>
           ))}
         </ul>
-        <button type="button" className="link" onClick={() => setOpen("all")}>All {games.length} <Icon name="right" /></button>
+        <button type="button" className="link" onClick={() => setOpen("all")}>{slate.coverage === "complete" ? "All" : "View"} {games.length} <Icon name="right" /></button>
       </section>
 
       {open === "all" && <FinalsDialog slate={slate} onOpen={setOpen} onClose={() => setOpen(null)} />}
@@ -41,15 +41,15 @@ export default function ScoreStrip({ slate, title }: { slate: SlateResults; titl
 
 export function FinalsDialog({ slate, onOpen, onClose }: { slate: SlateResults; onOpen: (game: Result) => void; onClose: () => void }) {
   return (
-    <Dialog title="All finals" onClose={onClose}>
+    <Dialog title={slate.coverage === "complete" ? "All finals" : "Available finals"} onClose={onClose}>
       <p className="kicker">{formatDay(slate.gameDate, { weekday: "long", month: "long", day: "numeric" })}</p>
-      {slate.coverage === "partial" && slate.expected > slate.games.length && <Notice>{slate.games.length} of {slate.expected} finals are in. The rest are still being checked.</Notice>}
+      <CoverageNotice slate={slate} />
       <ul className="rows mt-2">
         {slate.games.map(game => (
           <li key={game.id}>
             <button type="button" className="final" onClick={() => onOpen(game)}>
               <Club id={game.visitorTeamId} />
-              <b>{game.visitorScore}–{game.homeScore}{game.overtimes > 0 && <small> {overtime(game.overtimes)}</small>}</b>
+              <b>{game.visitorScore}–{game.homeScore}{!!game.overtimes && <small> {overtime(game.overtimes)}</small>}</b>
               <Club id={game.homeTeamId} />
             </button>
           </li>
@@ -57,4 +57,13 @@ export function FinalsDialog({ slate, onOpen, onClose }: { slate: SlateResults; 
       </ul>
     </Dialog>
   )
+}
+
+export function CoverageNotice({ slate }: { slate: SlateResults }) {
+  if (slate.coverage === "complete") return null
+  const day = formatDay(slate.gameDate, { month: "long", day: "numeric" })
+  if (slate.expected === null || slate.coverage === "unknown") {
+    return <Notice>{slate.games.length ? "Some finals may be missing." : "No finals are available."} We can’t confirm the full schedule for {day}.</Notice>
+  }
+  return <Notice>{slate.games.length} of {slate.expected} finals are in for {day}. The rest are still being checked.</Notice>
 }

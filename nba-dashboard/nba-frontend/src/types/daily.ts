@@ -7,7 +7,7 @@ export type Result = {
   visitorTeamId: number
   homeScore: number
   visitorScore: number
-  overtimes: number
+  overtimes: number | null
 }
 
 export type Evidence = {
@@ -60,9 +60,9 @@ export type Paper = {
 
 export type SlateResults = {
   gameDate: string
-  coverage: "complete" | "partial"
-  expected: number
-  updatedAt: string
+  coverage: "complete" | "partial" | "unknown"
+  expected: number | null
+  updatedAt: string | null
   games: Result[]
 }
 

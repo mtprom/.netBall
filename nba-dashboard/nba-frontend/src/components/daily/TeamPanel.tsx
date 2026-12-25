@@ -1,13 +1,11 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { getHistory } from "../../api/history"
-import { getRecentGames } from "../../api/pending"
+import { getRecentGames } from "../../api/games"
 import { CHART } from "../../data/palette"
 import { TEAM_INFO } from "../../data/teams"
 import { useRequest } from "../../hooks/useRequest"
-import { formatDay, percent } from "../../lib/format"
+import { formatDay } from "../../lib/format"
 import { teamPath } from "../../lib/links"
-import { seasonLabel, seasonOf } from "../../lib/season"
 import type { StandingsEntry } from "../../types"
 import type { Result } from "../../types/daily"
 import { Picker, SectionHead, Segments } from "../paper/controls"
@@ -50,7 +48,6 @@ export default function TeamPanel({ teamId, onTeam, standings }: { teamId: numbe
           </div>
           {recent.state === "error" && games.length > 0 && <Notice onRetry={recent.retry} busy={recent.refreshing}>The latest refresh failed. These results may be out of date.</Notice>}
           {recent.state === "loading" ? <Bones rows={1} height={262} label="Loading recent games" />
-            : recent.state === "unavailable" ? <SeasonTrend teamId={teamId} />
             : games.length > 0 ? (
               <Plot
                 title={`${info.name}, points ${side} in the last ${games.length} games`}
@@ -76,31 +73,16 @@ export default function TeamPanel({ teamId, onTeam, standings }: { teamId: numbe
                     <button type="button" onClick={() => setOpen(game)} aria-label={`${won ? "Won" : "Lost"} ${scored}–${allowed} ${home ? "against" : "at"} ${TEAM_INFO[opponentId]?.fullName}, ${formatDay(game.gameDate)}. Open result`}>
                       <Club id={opponentId} label={`${home ? "" : "at "}${TEAM_INFO[opponentId]?.name}`} />
                       <span className={won ? "win" : "loss"}>{won ? "W" : "L"}</span>
-                      <b>{scored}–{allowed}{game.overtimes > 0 && <small> {overtime(game.overtimes)}</small>}</b>
+                      <b>{scored}–{allowed}{!!game.overtimes && <small> {overtime(game.overtimes)}</small>}</b>
                     </button>
                   </li>
                 ))}
               </ul>
-            ) : <p className="copy muted">{recent.state === "unavailable" ? "Game-by-game results aren’t available yet." : recent.state === "error" ? "Results didn’t load." : "Nothing to list yet."}</p>}
+            ) : <p className="copy muted">{recent.state === "error" ? "Results didn’t load." : "Nothing to list yet."}</p>}
           <Link className="link mt-2" to={teamPath(teamId)}>Full {info.name} history <Icon name="right" /></Link>
         </div>
       </div>
       {open && <ResultDialog game={open} onClose={() => setOpen(null)} />}
     </section>
-  )
-}
-
-/** Ten seasons of win rate, for when game-by-game results are not available. */
-function SeasonTrend({ teamId }: { teamId: number }) {
-  const to = seasonOf()
-  const { data, state, retry, refreshing } = useRequest(`trend-${teamId}`, () => getHistory(teamId, to - 9, to))
-  const seasons = data?.seasonStats.filter(season => season.winPct !== null && season.gameCount > 0) ?? []
-  if (state === "loading") return <Bones rows={1} height={262} label="Loading seasons" />
-  if (!seasons.length) return <Message title="Team history didn’t load" onRetry={retry} busy={refreshing} />
-  return (
-    <>
-      <p className="muted">Win rate by season</p>
-      <Plot title={`${TEAM_INFO[teamId].name}, win rate by season`} kind="line" shade labelHeading="Season" labels={seasons.map(s => seasonLabel(s.seasonYear))} details={seasons.map(s => `${seasonLabel(s.seasonYear)} · ${s.gameCount} games`)} series={[{ name: "Win rate", color: CHART.rust, values: seasons.map(s => s.winPct) }]} format={percent} axisFormat={v => percent(v, 0)} />
-    </>
   )
 }
