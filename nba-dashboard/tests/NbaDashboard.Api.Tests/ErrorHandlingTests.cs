@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Tests.Fixtures;
 using NbaDashboard.Api.Tests.Helpers;
+using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats.Models;
 
 namespace NbaDashboard.Api.Tests;
@@ -17,6 +19,8 @@ public class ErrorHandlingTests : IClassFixture<TestWebApplicationFactory>
     {
         _client = factory.CreateClient();
         _fakeNba = factory.FakeNbaClient;
+        using var scope = factory.Services.CreateScope();
+        TestDataSeeder.UseCurrentSeason(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
     [Fact]

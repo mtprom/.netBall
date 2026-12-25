@@ -85,16 +85,13 @@ public class StandingsHotTeamsControllerTests : IClassFixture<TestWebApplication
     [Fact]
     public async Task GetHotTeams_SeasonWindow_UsesPreviousSeasonBaselineRatings()
     {
-        using var scope = _factory.Services.CreateScope();
+        // Its own database, because moving the season would break the test that asks for 2025.
+        using var factory = new TestWebApplicationFactory();
+        using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        db.StandingsSnapshots.RemoveRange(db.StandingsSnapshots);
-        var existingPreviousSeason = db.Seasons.SingleOrDefault(s => s.Year == 2024);
-        if (existingPreviousSeason == null)
-        {
-            existingPreviousSeason = new Season { Id = 2, Year = 2024 };
-            db.Seasons.Add(existingPreviousSeason);
-        }
+        var previousSeason = new Season { Id = 2, Year = TestDataSeeder.UseCurrentSeason(db) - 1 };
+        db.Seasons.Add(previousSeason);
 
         db.StandingsSnapshots.AddRange(
             new StandingsSnapshot
@@ -138,7 +135,7 @@ public class StandingsHotTeamsControllerTests : IClassFixture<TestWebApplication
             new StandingsSnapshot
             {
                 TeamId = TestDataSeeder.CelticsId,
-                SeasonId = existingPreviousSeason.Id,
+                SeasonId = previousSeason.Id,
                 SnapshotDate = new DateTime(2025, 6, 30, 0, 0, 0, DateTimeKind.Utc),
                 Wins = 64,
                 Losses = 18,
@@ -157,7 +154,7 @@ public class StandingsHotTeamsControllerTests : IClassFixture<TestWebApplication
             new StandingsSnapshot
             {
                 TeamId = TestDataSeeder.LakersId,
-                SeasonId = existingPreviousSeason.Id,
+                SeasonId = previousSeason.Id,
                 SnapshotDate = new DateTime(2025, 6, 30, 0, 0, 0, DateTimeKind.Utc),
                 Wins = 47,
                 Losses = 35,
@@ -175,7 +172,7 @@ public class StandingsHotTeamsControllerTests : IClassFixture<TestWebApplication
             });
         db.SaveChanges();
 
-        var response = await _client.GetAsync("/api/hot/teams?window=season");
+        var response = await factory.CreateClient().GetAsync("/api/hot/teams?window=season");
         response.EnsureSuccessStatusCode();
 
         var result = await response.Content.ReadFromJsonAsync<HotTeamsResponseDto>();
