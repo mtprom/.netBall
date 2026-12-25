@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - .github/workflows/docker.yml
+      - nba-dashboard/ops/test-stack
       - nba-dashboard/docker-compose.yml
       - nba-dashboard/compose.desk.yml
       - nba-dashboard/**/Dockerfile
