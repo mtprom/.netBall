@@ -110,15 +110,17 @@ public class SeasonDeskTests : IAsyncLifetime
         // The schedule is down, has not started, belongs to another season, or lists a game that night,
         // such as a playoff game the season log would never show.
         foreach (var nba in new ListClient[] { new(http, log), new(http, log) { Schedule = [Night.AddDays(3)] },
-            new(http, log) { Schedule = around, SeasonYear = "2022-23" }, new(http, log) { Schedule = [Night, off] } })
+            new(http, log) { Schedule = around, SeasonYear = "2022-23" }, new(http, log) { Schedule = [Night, off] },
+            // It stops before this date, and its last game is not from the Finals.
+            new(http, log) { Schedule = [Night] }, new(http, log) { Schedule = [Night], LastGame = "0042300311" } })
         {
-            await Assert.ThrowsAsync<InvalidDataException>(() => Run(nba, store, today));
-            Assert.Equal("unconfirmed", (await Run(nba, store, today, 8)).Schedule);
+            foreach (var hour in new[] { 6, 8 }) Assert.Equal("unconfirmed", (await Run(nba, store, today, hour)).Schedule);
         }
         // Games are stored for a date the scoreboard shows as empty.
-        await Assert.ThrowsAsync<InvalidDataException>(() => Run(new(http, log) { Schedule = [Night.AddDays(-1)] }, store, off));
-        // A failed scoreboard retries until the last call and is never a quiet day.
-        await Assert.ThrowsAsync<HttpRequestException>(() => Run(new(http, log) { Down = true, Schedule = around }, store, today));
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { Schedule = [Night.AddDays(-1), today] }, store, off)).Schedule);
+        // After the Finals the list has nothing later to show.
+        Assert.Equal("confirmedEmpty", (await Run(new(http, log) { Schedule = [Night], LastGame = "0042300405" }, store, today)).Schedule);
+        // A failed scoreboard is never a quiet day.
         Assert.Equal("unconfirmed", (await Run(new(http, log) { Down = true, Schedule = around }, store, today, 8)).Schedule);
     }
 
@@ -144,16 +146,201 @@ public class SeasonDeskTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task APostponedGameRunsTheFinalsAndSaysWhy()
+    public async Task APostponedGameDoesNotCostTheNightItsStories()
     {
         using var http = new HttpClient();
         var store = new EditionStore(dir.FullName, EditionSource.Nba);
-        var nba = new ListClient(http, log) { Board = Scores, Postponed = true };
-        await Assert.ThrowsAsync<InvalidDataException>(() => Run(nba, store, Night.AddDays(1)));
+        var today = Night.AddDays(1);
+        var full = await Run(new(http, log) { Board = Scores }, store, today);
+        var list = await Run(new(http, log) { Board = Scores, Extra = ["PPD"] }, store, today);
+        Assert.Null(full.Note);
+        Assert.Equal("Team 2 at Team 1 was postponed and isn’t part of this edition.", list.Note);
+        Assert.Equal(JsonSerializer.Serialize(full.Stories), JsonSerializer.Serialize(list.Stories));
+        Assert.Equal("published", store.Tick(today.ToDateTime(new(7, 0)), list).Status);
+        var page = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir.FullName, "public", "2023-12-10.json"))).RootElement;
+        Assert.Equal(("complete", list.Note, 2), (page.GetProperty("status").GetString(), page.GetProperty("note").GetString(),
+            page.GetProperty("finals").GetArrayLength()));
+        Assert.Equal("Team 2 at Team 1 and Team 2 at Team 1 were called off and aren’t part of this edition.",
+            (await Run(new(http, log) { Board = Scores, Extra = ["Postponed", "Canceled"] }, store, today)).Note);
+    }
+
+    [Theory]
+    [InlineData("Halftime")]
+    [InlineData("7:30 pm ET")]
+    [InlineData("")]
+    public async Task AGameUnfinishedForAnyOtherReasonLimitsTheEdition(string status)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var nba = new ListClient(http, log) { Board = Scores, Extra = ["PPD", status] };
         var list = await Run(nba, store, Night.AddDays(1), 8);
+        // The postponed game is explained by the note and is not one of the three.
         Assert.Equal(("played", "One of 3 games had no final score by the morning cutoff, so this edition carries verified finals only.", 2),
             (list.Schedule, list.Reason, list.Finals!.Length));
+        Assert.NotNull(list.Note);
         Assert.Empty(list.Stories);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnUnfinishedNightCanBeHeldEarlyAndIsRememberedAtTheLastCall(bool hold)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        DateTime At(int hour) => today.ToDateTime(new(hour, 30));
+        // The first request fails, the next ones list an unfinished game, and the last one fails.
+        var draft = store.Tick(At(6), await Run(new(http, log) { Down = true }, store, today, 6));
+        Assert.Equal("unconfirmed", draft.List.Schedule);
+        if (hold) store.Choose(At(6), draft.Version, "hold");
+        draft = store.Tick(At(7), await Run(new(http, log) { Board = Scores, Extra = ["Halftime"] }, store, today));
+        Assert.Equal((hold ? "held" : "waiting", "played"), (draft.Status, draft.List.Schedule));
+        var last = store.Tick(At(8), await Run(new(http, log) { Down = true }, store, today, 8));
+        Assert.Equal((hold ? "held" : "published", 2), (last.Status, last.List.Finals!.Length));
+        Assert.StartsWith("One of 3 games had no final score", last.List.Reason);
+    }
+
+    [Fact]
+    public async Task TheLastCallDropsADraftThatTheScoreboardOrDatabaseContradicts()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        var early = today.ToDateTime(new(6, 30));
+        // Games are stored for this date, so a quiet draft from before the sync cannot run.
+        store.Tick(early, Shortlist.Quiet(today));
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { Down = true }, store, today, 8)).Schedule);
+        // A full slate, and then an unfinished game appears. The draft waits, and the last call decides.
+        store.Tick(early, await Run(new(http, log) { Board = Scores }, store, today));
+        var late = new ListClient(http, log) { Board = Scores, Extra = ["Halftime"] };
+        await Assert.ThrowsAsync<InvalidDataException>(() => Run(late, store, today));
+        Assert.Empty((await Run(late, store, today, 8)).Stories);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ACorrectedScoreNeverRunsFromAnOldDraft(bool down, bool scoreToo)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        var draft = store.Tick(today.ToDateTime(new(6, 30)), await Run(new(http, log) { Board = Scores }, store, today, 6));
+        Assert.Contains("scored 60", draft.Lead!.Headline);
+        var row = await db.PlayerGameStats.Include(p => p.Game).SingleAsync(p => p.GameId == draft.Lead.GameId && p.Points == 60);
+        row.Points = 59;
+        if (!scoreToo) (await db.PlayerGameStats.FirstAsync(p => p.GameId == row.GameId && p.TeamId == row.TeamId && p.PlayerId != row.PlayerId)).Points++;
+        else if (row.TeamId == row.Game.HomeTeamId) row.Game.HomeScore--;
+        else row.Game.VisitorScore--;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var last = store.Tick(today.ToDateTime(new(8, 30)), await Run(new(http, log) { Down = down }, store, today, 8));
+        Assert.Equal("published", last.Status);
+        Assert.Empty(last.List.Stories);
+        Assert.StartsWith("Some stored results changed", last.List.Reason);
+        // A final that changed is dropped too. One that did not still prints.
+        Assert.Equal(draft.List.Finals!.Length - (scoreToo ? 1 : 0), last.List.Finals!.Length);
+        Assert.DoesNotContain("scored 60", File.ReadAllText(Path.Combine(dir.FullName, "public", "2023-12-10.json")));
+    }
+
+    [Fact]
+    public async Task ALimitedDraftDropsAFinalThatChanged()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        store.Tick(today.ToDateTime(new(6, 30)), await Run(new(http, log) { Board = Scores, Extra = ["Halftime"] }, store, today, 6));
+        var id = Scores[0].Id;
+        (await db.Games.SingleAsync(g => g.Id == id)).HomeScore += 2;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var list = await Run(new(http, log) { Down = true }, store, today, 8);
+        Assert.StartsWith("Some stored results changed", list.Reason);
+        Assert.Single(list.Finals!);
+    }
+
+    [Fact]
+    public async Task AFinishedGameWithoutAScoreCountsAsOneWithoutAFinal()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var list = await Run(new(http, log) { Board = Scores, NoScore = Scores[0].Id }, store, Night.AddDays(1), 8);
+        Assert.StartsWith("One of 2 games had no final score", list.Reason);
+        Assert.Single(list.Finals!);
+    }
+
+    [Fact]
+    public async Task AnEditionSaysWhenSeasonStoriesCouldNotBeChecked()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        // Share out each star's points, so no single-game rule applies either.
+        foreach (var id in Scores.Select(x => x.Id).ToArray())
+            foreach (var team in (await db.PlayerGameStats.Where(p => p.GameId == id).ToListAsync()).GroupBy(p => p.TeamId))
+            {
+                var rows = team.OrderByDescending(p => p.Points).ToArray();
+                var moved = rows[0].Points / 2;
+                rows[0].Points -= moved;
+                rows[^1].Points += moved;
+            }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var list = await Run(new(http, []) { Board = Scores }, store, Night.AddDays(1), 8);
+        Assert.Equal((0, null, "Season highs, slumps and streaks couldn’t be checked for this edition."),
+            (list.Stories.Length, list.Reason, list.Note));
+    }
+
+    [Fact]
+    public void TheLeagueScheduleReadsFromJson()
+    {
+        var schedule = JsonSerializer.Deserialize<ScheduleLeagueV2Response>(
+            """{"leagueSchedule":{"seasonYear":"2023-24","gameDates":[{"gameDate":"12/09/2023 00:00:00","games":[{"gameId":"0062300001"}]}]}}""",
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!.LeagueSchedule!;
+        Assert.Equal(("2023-24", "12/09/2023 00:00:00", "0062300001"),
+            (schedule.SeasonYear, schedule.GameDates[0].GameDate, schedule.GameDates[0].Games[0].GameId));
+    }
+
+    [Fact]
+    public async Task ANightCalledOffEntirelyIsNotAQuietDay()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var list = await Run(new(http, log) { Extra = ["PPD"], Schedule = [Night, Night.AddDays(3)] }, store, Night.AddDays(2));
+        Assert.Equal(("played", "Every game on the schedule was called off, so there are no results."), (list.Schedule, list.Reason));
+        Assert.Equal("limited", EditionStore.Public(new(list, "A", "auto", "waiting"), EditionSource.Nba).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StoredFinalsRuleOutAnEditionWithNoResults(bool syncedLater)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        var nba = new ListClient(http, log) { Extra = ["PPD"], ExtraId = Scores[0].Id };
+        if (syncedLater)
+        {
+            // The draft was saved before the games were stored, and the last request fails.
+            store.Tick(today.ToDateTime(new(6, 30)), MorningPaper.AllCalledOff(today, false));
+            nba.Down = true;
+        }
+        var list = store.Tick(today.ToDateTime(new(8, 30)), await Run(nba, store, today, 8)).List;
+        Assert.Equal(("played", "The list of games didn’t pass our checks by the morning cutoff, so this edition has no verified finals.", null),
+            (list.Schedule, list.Reason, list.Note));
+    }
+
+    [Fact]
+    public async Task AGameBothPostponedAndStoredBlocksTheStories()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var list = await Run(new(http, log) { Board = Scores[1..], Extra = ["PPD"], ExtraId = Scores[0].Id }, store, Night.AddDays(1));
+        Assert.Empty(list.Stories);
+        Assert.Contains("didn’t pass our checks", list.Reason);
+        Assert.Null(list.Note);
     }
 
     [Fact]
@@ -287,23 +474,27 @@ public class SeasonDeskTests : IAsyncLifetime
     {
         public bool Down { get; set; }
         public FinalScore[] Board { get; init; } = [];
-        public bool Postponed { get; init; }
+        public string[] Extra { get; init; } = [];
+        public string ExtraId { get; init; } = "0022300098";
+        public DateOnly Date { get; set; }
         public DateOnly[]? Schedule { get; init; }
         public string SeasonYear { get; init; } = "2023-24";
+        public string LastGame { get; init; } = "0022300500";
+        public string? NoScore { get; init; }
 
         private ScoreboardV2Response Scoreboard()
         {
             static List<JsonElement> Row(params object[] cells) => cells.Select(c => JsonSerializer.SerializeToElement(c)).ToList();
-            var date = $"{Night:yyyy-MM-dd}T00:00:00";
-            var games = Board.Select(s => Row(date, s.Id, s.HomeId, s.AwayId, 3)).ToList();
-            if (Postponed) games.Add(Row(date, "0022300098", 5, 6, 1));
+            var date = $"{Date:yyyy-MM-dd}T00:00:00";
+            var games = Board.Select(s => Row(date, s.Id, s.HomeId, s.AwayId, 3, "Final")).ToList();
+            games.AddRange(Extra.Select(text => Row(date, ExtraId, 1, 2, 1, text)));
             return new()
             {
                 ResultSets =
                 [
-                    new() { Name = "GameHeader", Headers = ["GAME_DATE_EST", "GAME_ID", "HOME_TEAM_ID", "VISITOR_TEAM_ID", "GAME_STATUS_ID"], RowSet = games },
+                    new() { Name = "GameHeader", Headers = ["GAME_DATE_EST", "GAME_ID", "HOME_TEAM_ID", "VISITOR_TEAM_ID", "GAME_STATUS_ID", "GAME_STATUS_TEXT"], RowSet = games },
                     new() { Name = "LineScore", Headers = ["TEAM_ID", "GAME_ID", "PTS"],
-                        RowSet = Board.SelectMany(s => new[] { Row(s.HomeId, s.Id, s.Home), Row(s.AwayId, s.Id, s.Away) }).ToList() }
+                        RowSet = Board.Where(s => s.Id != NoScore).SelectMany(s => new[] { Row(s.HomeId, s.Id, s.Home), Row(s.AwayId, s.Id, s.Away) }).ToList() }
                 ]
             };
         }
@@ -323,7 +514,11 @@ public class SeasonDeskTests : IAsyncLifetime
             CancellationToken ct = default) where T : default
         {
             if (Down) throw new HttpRequestException("Timed out.");
-            if (endpoint == "scoreboardv2") return Task.FromResult((T?)(object)Scoreboard());
+            if (endpoint == "scoreboardv2")
+            {
+                Date = DateOnly.ParseExact(parameters!["GameDate"], "MM/dd/yyyy", CultureInfo.InvariantCulture);
+                return Task.FromResult((T?)(object)Scoreboard());
+            }
             if (endpoint == "scheduleleaguev2")
             {
                 if (Schedule == null) throw new HttpRequestException("Timed out.");
@@ -332,7 +527,7 @@ public class SeasonDeskTests : IAsyncLifetime
                 {
                     SeasonYear = SeasonYear,
                     GameDates = Schedule.Select(d => new ScheduleDate
-                        { GameDate = d.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture) + " 00:00:00", Games = [new() { GameId = "x" }] }).ToList()
+                        { GameDate = d.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture) + " 00:00:00", Games = [new() { GameId = LastGame }] }).ToList()
                 } });
             }
             Assert.Equal("leaguegamelog", endpoint);

@@ -160,6 +160,7 @@ public sealed class TelegramDesk
             }
             else if (e.Status != "published") text += "\nEditing closed.";
         }
+        if (e.List.Note != null) text += $"\n\n{e.List.Note}";
         var markup = new { inline_keyboard = rows };
         var card = state.Card;
         if (fresh)

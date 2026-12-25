@@ -10,7 +10,7 @@ public record Story(string GameId, string Angle, string Headline, string Result,
     int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null);
 // Blocker is for the editor. Reason is what a reader may see when the edition runs without stories.
 public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories,
-    string Schedule = EditionSchedule.Played, string? Reason = null, string[]? Finals = null)
+    string Schedule = EditionSchedule.Played, string? Reason = null, string[]? Finals = null, string? Note = null)
 {
     // Only for a date that the scoreboard, the league schedule and stored games all show as empty.
     public static Shortlist Quiet(DateOnly edition) => new(edition, null, [], EditionSchedule.ConfirmedEmpty);
@@ -86,11 +86,23 @@ public static class MorningPaper
             : new(edition, null, picks.Take(3).ToArray(), Finals: finals);
     }
 
+    // Nothing was played, but games had been scheduled, so this is not a quiet day.
+    // A game stored for the date contradicts that, so then the edition claims nothing about results.
+    public static Shortlist AllCalledOff(DateOnly edition, bool anyStored) => anyStored
+        ? new(edition, "Every game was called off, but games are stored. Check yesterday's sync.", [], Finals: [],
+            Reason: "The list of games didn’t pass our checks by the morning cutoff, " + Carries([]))
+        : new(edition, "Every game was called off.", [], Finals: [], Reason: NoResults);
+    public const string NoResults = "Every game on the schedule was called off, so there are no results.";
+
+    // Stored facts no longer match a draft, and there is no scoreboard to settle it.
+    public static Shortlist Changed(DateOnly edition, string[] finals) => new(edition, "Stored results changed after the draft was saved.", [],
+        Finals: finals, Reason: "Some stored results changed after we first checked them, " + Carries(finals));
+
     // The scoreboard listed more games than it marked final by the last call.
     public static Shortlist WithoutEveryFinal(DateOnly edition, int listed, IReadOnlyList<FinalScore> slate, IReadOnlyList<Game> games)
     {
         var (open, finals) = (listed - slate.Count, Finals(edition, slate, games));
-        return new(edition, "A game was postponed or is not final. Check the scoreboard.", [], Finals: finals, Reason:
+        return new(edition, "A game is not final. Check the scoreboard.", [], Finals: finals, Reason:
             (listed == 1 ? "The night’s only game" : open == 1 ? $"One of {listed} games" : $"{open} of {listed} games") +
             " had no final score by the morning cutoff, " + Carries(finals));
     }
