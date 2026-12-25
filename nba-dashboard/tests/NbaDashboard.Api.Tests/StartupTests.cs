@@ -1,5 +1,4 @@
 using System.Net;
-using AutoMapper;
 using Hangfire;
 using Hangfire.Common;
 using Microsoft.AspNetCore.Hosting;
@@ -24,15 +23,6 @@ public class StartupTests : IClassFixture<TestWebApplicationFactory>
     {
         _factory = factory;
         _client = factory.CreateClient();
-    }
-
-    [Fact]
-    public void AutoMapper_ConfigurationIsValid()
-    {
-        var config = new MapperConfiguration(cfg =>
-            cfg.AddProfile<MappingProfile>());
-
-        config.AssertConfigurationIsValid();
     }
 
     [Fact]
@@ -75,7 +65,7 @@ public class StartupTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
-    public void DI_AutoMapperResolves()
+    public void DI_MapperResolves()
     {
         using var scope = _factory.Services.CreateScope();
         var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
