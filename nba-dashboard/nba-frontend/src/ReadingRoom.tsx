@@ -31,6 +31,10 @@ function ScoringComparison({ player, team, points, total }: Scoring) {
 
 export type Issue = {
   date: string
+  /** Why there is nothing to read, when the schedule explains it. */
+  empty?: string
+  /** Final scores for an issue without articles. */
+  finals?: { date: string, lines: string[] }
   articles: {
     id: string
     headline: string
@@ -118,7 +122,7 @@ function DatedRoom({ issue, text, resize, selected, select }: RoomProps & { text
       <h1 tabIndex={-1} id="issue">Reading Room</h1>
       {stories.length > 0
         ? <p>{count(stories.length)} · Select a headline to read</p>
-        : <p>No qualifying articles for this issue.</p>}
+        : <p>{issue.empty ?? "No qualifying articles for this issue."}</p>}
       {bookmarks.length > 0 && <nav aria-label="Saved articles">
         <strong>Saved in this issue</strong>
         {bookmarks.map(story => <button key={story.id} onClick={() => reopen(story.id)}>
@@ -168,6 +172,10 @@ function DatedRoom({ issue, text, resize, selected, select }: RoomProps & { text
         </details>
       })}
     </div>
+    {stories.length === 0 && issue.finals && issue.finals.lines.length > 0 && <div className="limited">
+      <h2>Final scores · {issue.finals.date}</h2>
+      <ul>{issue.finals.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
+    </div>}
     {!select && stories.length > 0 && <a href="#top">Back to top</a>}
   </section>
 }

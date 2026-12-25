@@ -31,7 +31,7 @@ public static class DeskCommand
 
             var today = DateOnly.FromDateTime(Now());
             var root = Environment.GetEnvironmentVariable("DESK_DIR") ?? "/desk";
-            var store = new EditionStore(root);
+            var store = new EditionStore(root, EditionSource.Nba);
             if (args is ["telegram"] or ["telegram-id"])
                 return await TelegramDesk.Start(root, Now, args[0] == "telegram-id");
             if (args is ["show"]) return Print(store.Read(today) ?? throw new InvalidOperationException("No draft today."));
@@ -51,7 +51,7 @@ public static class DeskCommand
                 if (!DateOnly.TryParseExact(args[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var past) ||
                     past >= today)
                     throw new InvalidOperationException("Use desk replay YYYY-MM-DD with a past edition date.");
-                return Print(await SeasonDesk.Replay(db, await SeasonDesk.Log(nba, past.AddDays(-1)), past));
+                return Print(await SeasonDesk.Replay(db, await SeasonDesk.Log(nba, past.AddDays(-1)), past, EditionSource.Nba));
             }
             if (args.Length == 2)
             {
@@ -75,16 +75,7 @@ public static class DeskCommand
             if (store.Read(today) is { Status: "published" } done) return Print(done);
             if (Now().TimeOfDay < new TimeSpan(6, 30, 0) || Now().Hour >= 9)
                 throw new InvalidOperationException("Outside 06:30–09:00 Chicago window.");
-            var board = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
-            {
-                ["GameDate"] = yesterday.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
-                ["LeagueID"] = "00", ["DayOffset"] = "0"
-            });
-            var finals = ParseBoard(board, yesterday);
-            var games = await SeasonDesk.Slate(db, yesterday);
-            var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root);
-            var list = EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
-                MorningPaper.Select(today, finals, games));
+            var list = await Morning(nba, db, store, today, Now().TimeOfDay, root);
             return Print(store.Tick(Now(), list));
         }
         catch (Exception ex)
@@ -92,6 +83,58 @@ public static class DeskCommand
             Console.Error.WriteLine($"Desk stopped ({ex.GetType().Name}). " +
                 (ex is InvalidOperationException or InvalidDataException ? ex.Message : "Check service connectivity and input format."));
             return 1;
+        }
+    }
+
+    // This morning's shortlist from the scoreboard, stored games and season log.
+    public static async Task<Shortlist> Morning(NbaStatsClient nba, AppDbContext db, EditionStore store,
+        DateOnly today, TimeSpan time, string root)
+    {
+        var yesterday = today.AddDays(-1);
+        ScoreboardV2Response? board = null;
+        FinalScore[] finals;
+        try
+        {
+            board = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
+            {
+                ["GameDate"] = yesterday.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
+                ["LeagueID"] = "00", ["DayOffset"] = "0"
+            });
+            finals = ParseBoard(board, yesterday);
+            if (finals.Length == 0)
+                return await SeasonDesk.NoGames(nba, db, yesterday) ? Shortlist.Quiet(today)
+                    : throw new InvalidDataException("The scoreboard is empty and nothing confirms a day off. Retry later.");
+        }
+        catch (Exception ex) when (time >= EditionStore.LastCall)
+        {
+            // Out of retries. Never call this a quiet day.
+            Console.Error.WriteLine($"No confirmed slate at last call ({ex.GetType().Name}).");
+            // Use what an earlier run confirmed this morning. A blocked draft from an older release
+            // has no public reason to print, so it does not count.
+            if (store.Read(today)?.List is { } kept && (kept.Blocker == null || kept.Finals != null)) return kept;
+            return await Unfinished(db, board, today) ?? Shortlist.Unconfirmed(today);
+        }
+        var games = await SeasonDesk.Slate(db, yesterday);
+        var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root);
+        return EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
+            MorningPaper.Select(today, finals, games));
+    }
+
+    // The scoreboard lists the night, but a game was postponed or never marked final.
+    private static async Task<Shortlist?> Unfinished(AppDbContext db, ScoreboardV2Response? board, DateOnly today)
+    {
+        try
+        {
+            var finals = ParseBoard(board, today.AddDays(-1), finishedOnly: true);
+            var listed = board!.ResultSets.Single(s => s.Name == "GameHeader").RowSet.Count;
+            if (listed == finals.Length) return null;
+            var games = (await SeasonDesk.Slate(db, today.AddDays(-1))).Where(g => finals.Any(f => f.Id == g.Id)).ToArray();
+            return MorningPaper.WithoutEveryFinal(today, listed, finals, games);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Scoreboard unreadable at last call ({ex.GetType().Name}).");
+            return null;
         }
     }
 
@@ -115,7 +158,7 @@ public static class DeskCommand
         return new { seasons, cursors, retries, note = "Local inventory only. Compare with worker season audits for missing games." };
     }
 
-    public static FinalScore[] ParseBoard(ScoreboardV2Response? board, DateOnly date)
+    public static FinalScore[] ParseBoard(ScoreboardV2Response? board, DateOnly date, bool finishedOnly = false)
     {
         ScoreboardResultSet Set(string name) => board?.ResultSets.SingleOrDefault(s => s.Name == name)
             ?? throw new InvalidDataException($"Missing scoreboard {name}.");
@@ -128,7 +171,7 @@ public static class DeskCommand
 
         var games = Set("GameHeader");
         var scores = Set("LineScore");
-        return games.RowSet.Select(row =>
+        return games.RowSet.Where(row => !finishedOnly || Cell(games, row, "GAME_STATUS_ID") == "3").Select(row =>
         {
             string Field(string name) => Cell(games, row, name);
             if (Field("GAME_STATUS_ID") != "3" ||

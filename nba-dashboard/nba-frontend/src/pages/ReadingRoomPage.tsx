@@ -7,7 +7,7 @@ import { useEditionDates } from "../components/daily/useEditions"
 import { Bones, Message, Notice } from "../components/paper/States"
 import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
-import { chicagoDate, prose } from "../lib/format"
+import { chicagoDate, formatDay, prose } from "../lib/format"
 import { identityIn } from "../lib/franchise"
 import { comparePath, gamePath, playerPath } from "../lib/links"
 import { FIRST_SEASON, seasonOf } from "../lib/season"
@@ -44,7 +44,12 @@ export function publishedIssue(paper: Paper): Issue {
       </>,
     }
   })
-  return { date: paper.edition, articles }
+  return {
+    date: paper.edition, articles,
+    empty: paper.schedule === "confirmedEmpty"
+      ? `No NBA games were scheduled for ${formatDay(paper.gameDate, { month: "long", day: "numeric", year: "numeric" })}.` : undefined,
+    finals: { date: paper.gameDate, lines: paper.finals },
+  }
 }
 
 export default function ReadingRoomPage() {

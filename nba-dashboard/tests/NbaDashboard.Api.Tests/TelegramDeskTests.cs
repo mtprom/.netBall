@@ -20,7 +20,7 @@ public class TelegramDeskTests : IDisposable
 
     public TelegramDeskTests()
     {
-        store = new(dir.FullName);
+        store = new(dir.FullName, EditionSource.Fictional);
         var date = DateOnly.FromDateTime(now);
         var (scores, games) = DeskDemo.Fixture(date);
         list = MorningPaper.Select(date, scores, games);
@@ -90,8 +90,9 @@ public class TelegramDeskTests : IDisposable
         await bot.Poll();
         var file = Path.Combine(dir.FullName, "public", "2026-12-12.json");
         var paper = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file));
-        Assert.Equal("The long way home.", paper.GetProperty("tagline").GetString());
-        Assert.Equal("scoring", paper.GetProperty("lead").GetProperty("angle").GetString());
+        var lead = paper.GetProperty("stories")[0];
+        Assert.Equal("The long way home.", lead.GetProperty("deck").GetString());
+        Assert.Equal("Alex Lake scored 51", lead.GetProperty("headline").GetString());
         Assert.DoesNotContain("Add tagline", card.GetRawText());
     }
 
@@ -152,5 +153,18 @@ public class TelegramDeskTests : IDisposable
         await Reply(prompt, "For the old story");
         Assert.Null(Current.Tagline);
         Assert.Equal("scoring", Current.Lead!.Angle);
+    }
+
+    [Fact]
+    public async Task AnEditionWithoutStoriesCanBeHeld()
+    {
+        store.Tick(now, Shortlist.Unconfirmed(list.Edition));
+        await bot.Poll();
+        Assert.Contains("runs at 8:30 AM", card.GetProperty("text").GetString());
+        await Tap(Button("Hold"));
+        Assert.Equal("held", Current.Status);
+        Assert.Contains("On hold", card.GetProperty("text").GetString());
+        await Tap(Button("Reset to auto"));
+        Assert.Equal("auto", Current.Decision);
     }
 }

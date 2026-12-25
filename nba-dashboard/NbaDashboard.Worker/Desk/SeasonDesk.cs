@@ -48,10 +48,43 @@ public static class SeasonDesk
         log.Where(l => l.Date == day).GroupBy(l => (l.GameId, l.TeamId)).Select(g => (g.Key.GameId, g.Key.TeamId, g.Sum(l => l.Points)))
             .ToHashSet().SetEquals(slate.SelectMany(s => new[] { (s.Id, s.HomeId, s.Home), (s.Id, s.AwayId, s.Away) }));
 
-    // A labeled reconstruction from a stored season, checked against the same log.
-    public static async Task<object> Replay(AppDbContext db, IReadOnlyList<PlayerLine> log, DateOnly edition)
+    // An empty scoreboard alone never proves a quiet day. The league's season schedule, which also
+    // lists playoffs, must have games but none on this date, and no game may be stored for it.
+    // The season player log cannot stand in: it is regular season only and can lag a night behind.
+    public static async Task<bool> NoGames(NbaStatsClient nba, AppDbContext db, DateOnly day)
+    {
+        try
+        {
+            var midnight = day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            if (await db.Games.AnyAsync(g => g.Date == midnight)) return false;
+            var season = SeasonName(day);
+            var schedule = (await nba.GetAsync<ScheduleLeagueV2Response>("scheduleleaguev2", new()
+                { ["LeagueID"] = "00", ["Season"] = season }))?.LeagueSchedule;
+            if (schedule?.SeasonYear != season) return false;
+            var dates = schedule.GameDates.Where(d => d.Games.Count > 0)
+                .Select(d => DateOnly.ParseExact(d.GameDate.Split(' ')[0], "MM/dd/yyyy", CultureInfo.InvariantCulture)).ToArray();
+            // A list that starts after this date says nothing about it.
+            return dates.Any(d => d < day) && !dates.Contains(day);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Quiet day not confirmed ({ex.GetType().Name}).");
+            return false;
+        }
+    }
+
+    private static string SeasonName(DateOnly day) => $"{SeasonOf(day)}-{(SeasonOf(day) + 1) % 100:D2}";
+
+    // The current team names are right back to this season. Earlier ones would print a renamed team.
+    private const int FirstNamedSeason = 2015;
+
+    // A labeled reconstruction from a stored season, checked against the same log. The caller says
+    // whether the rows are real, because made-up rows look the same from here.
+    public static async Task<PublishedEdition> Replay(AppDbContext db, IReadOnlyList<PlayerLine> log, DateOnly edition, string source)
     {
         var day = edition.AddDays(-1);
+        if (SeasonOf(day) < FirstNamedSeason)
+            throw new InvalidDataException($"Team names before {FirstNamedSeason}-{(FirstNamedSeason + 1) % 100} are not stored.");
         var slate = await Slate(db, day);
         var tonight = log.Where(l => l.Date == day).ToLookup(l => l.GameId);
         // Every game in the log must be stored, and MorningPaper compares each score.
@@ -62,22 +95,19 @@ public static class SeasonDesk
         var scores = slate.Select(g => new FinalScore(g.Id, g.HomeTeamId, Points(g.Id, g.HomeTeamId),
             g.VisitorTeamId, Points(g.Id, g.VisitorTeamId))).ToArray();
         var list = MorningPaper.Select(edition, scores, slate, SeasonStories.Select(day, log, await Stored(db, day)));
-        if (list.Blocker != null) throw new InvalidDataException(list.Blocker);
+        // A finished season has nothing left to wait for, so a gap is an error and not a limited edition.
+        if (list.Reason != null) throw new InvalidDataException(list.Blocker);
         var issue = new Edition(list, EditionStore.VersionOf(list), "auto", "reconstructed");
-        return EditionStore.Public(issue, issue.Lead!, reconstructed: true);
+        return EditionStore.Public(issue, source, reconstructed: true);
     }
 
-    public static async Task<IReadOnlyList<PlayerLine>> Log(NbaStatsClient nba, DateOnly through)
-    {
-        var year = SeasonOf(through);
+    public static async Task<IReadOnlyList<PlayerLine>> Log(NbaStatsClient nba, DateOnly through) =>
         // This endpoint answers in the same table format as the game finder.
-        var response = await nba.GetAsync<LeagueGameFinderResponse>("leaguegamelog", new()
+        Parse(await nba.GetAsync<LeagueGameFinderResponse>("leaguegamelog", new()
         {
             ["Counter"] = "0", ["Direction"] = "ASC", ["LeagueID"] = "00", ["PlayerOrTeam"] = "P",
-            ["Season"] = $"{year}-{(year + 1) % 100:D2}", ["SeasonType"] = "Regular Season", ["Sorter"] = "DATE"
-        });
-        return Parse(response, through);
-    }
+            ["Season"] = SeasonName(through), ["SeasonType"] = "Regular Season", ["Sorter"] = "DATE"
+        }), through);
 
     public static IReadOnlyList<PlayerLine> Parse(LeagueGameFinderResponse? response, DateOnly through)
     {
@@ -104,6 +134,7 @@ public static class SeasonDesk
         var year = SeasonOf(day);
         return await db.Games.AsNoTracking()
             .Where(g => g.Season.Year == year && !g.Postseason && g.Id.StartsWith("002"))
+            .Include(g => g.HomeTeam).Include(g => g.VisitorTeam)
             .Include(g => g.PlayerGameStats).AsSplitQuery().ToListAsync();
     }
 

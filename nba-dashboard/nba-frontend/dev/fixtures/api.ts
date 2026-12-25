@@ -9,7 +9,7 @@ import { SOURCED } from "./sourced"
 import type { GameDetail } from "../../src/types/game"
 import { editionCalendar, editionFor } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced" | "unconfirmed" | "corrected" | "unboxed"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced" | "unconfirmed" | "corrected" | "unboxed" | "unranked"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`

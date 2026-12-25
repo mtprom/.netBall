@@ -47,7 +47,9 @@ function latestFor({ league, result, chicago }: Input, date: string, state: stri
   const base = { edition: date, gameDate, reconstructed: date < addDays(chicago, -9), note: null }
   if (state === "unconfirmed") return { ...base, status: "limited", schedule: "unconfirmed", reason: null, stories: [], finals: [] }
   if (slate.length === 0) return { ...base, status: "complete", schedule: "confirmedEmpty", reason: null, stories: [], finals: [] }
-  if (state === "partial") return { ...base, status: "limited", reason: "One box score is still being checked, so this edition carries verified finals only.", stories: [], finals: slate.map(g => `${TEAM_INFO[g.away].abbreviation} ${g.as} · ${TEAM_INFO[g.home].abbreviation} ${g.hs}`) }
+  const finals = slate.map(g => `${TEAM_INFO[g.away].abbreviation} ${g.as} · ${TEAM_INFO[g.home].abbreviation} ${g.hs}`)
+  if (state === "partial") return { ...base, status: "limited", schedule: "played", reason: "One box score is still being checked, so this edition carries verified finals only.", stories: [], finals }
+  if (state === "unranked") return { ...base, status: "complete", schedule: "played", reason: null, stories: [], finals }
 
   const players = new Map(league.players.map(p => [p.id, p]))
   const entries = (list: SimGame[]): Entry[] => list.flatMap(game => (game.box ?? []).flatMap((side, k) => side.map(line => ({ game, line, player: players.get(line.playerId)!, home: k === 0 }))))
@@ -109,5 +111,5 @@ function latestFor({ league, result, chicago }: Input, date: string, state: stri
   })
 
   for (const s of stories) s.related = stories.filter(o => o.id !== s.id && (o.gameId === s.gameId || o.teamId === s.teamId)).map(o => o.id)
-  return { ...base, status: "complete", reason: null, stories, finals: [] }
+  return { ...base, status: "complete", schedule: "played", reason: null, stories, finals }
 }
