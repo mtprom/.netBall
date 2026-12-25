@@ -67,6 +67,8 @@ For a confirmed gap behind a completed cursor, while the normal worker is stoppe
 
 ## Enable automatic editions after recovery
 
+Do this only after step 8 of [RESTORE.md](RESTORE.md). The installed version must include commit `4c0c629`, which handles postponed games and scoreboard outages. Step 8 has the command that checks for it.
+
 Install one line in the Linux operator's crontab, using the real paths and an account with existing Compose access. Ensure cron has docker, bash and flock on PATH. The lock prevents overlapping desk runs. Keep its output private and monitor cron failures.
 
 ```cron

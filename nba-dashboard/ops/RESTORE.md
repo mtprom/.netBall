@@ -2,19 +2,63 @@
 
 Do these in order on the Linux server. Stop at the first result that doesn't match and ask for help before going on. The old database is the one thing that can't be rebuilt quickly, so nothing new starts until it has two checked backups.
 
-You need the reviewed release on `master` first. Allow an hour for steps 1 to 6. Step 7 can run for several hours by itself.
+You need the reviewed release on `master` first. Allow an hour and a half for steps 0 to 6. Step 7 can run for several hours by itself.
 
-## 1. Stop the old worker as soon as the server boots
+## 0. Before you power it on, turn off the public address
 
-Docker restarts the old containers by itself, and the old worker starts downloading from the NBA straight away.
+The old website has a serious security hole, [CVE-2026-140097](https://github.com/advisories/GHSA-p4f5-76q4-ffq7). Anyone who can reach it can run their own code on it, and attackers are using this. Docker starts the old website again as soon as the server boots, so close the way in first. You can do all of this while the server is off.
+
+1. **Cloudflare:** sign in, open `mtprom.dev`, then DNS. Write down or screenshot the `nba` record, then delete it.
+2. **Router:** turn off every port forward that points at the server. Write them down first. Deleting the Cloudflare record doesn't close these.
+3. **If you have a screen and keyboard for the server:** unplug its network cable and turn off its Wi-Fi if you can. Plug it back in after step 1. This is the safest option, because other devices at home can't reach the old site either.
+
+Open `https://nba.mtprom.dev` on your phone with Wi-Fi off. It should not load, and shouldn't once the server is on either.
+
+## 1. Stop the old website and worker as soon as the server boots
+
+Docker restarts the old containers by itself. The old website is unsafe, and the old worker starts downloading from the NBA straight away.
 
 ```bash
 cd ~/nba-dashboard/nba-dashboard
-docker compose stop worker
+docker compose stop frontend worker
+docker compose ps
 crontab -l
 ```
 
-If `crontab -l` lists a .netBall job, run `crontab -e` and put `#` in front of that line.
+`docker compose ps` should no longer list `frontend` or `worker`. If `crontab -l` lists a .netBall job, run `crontab -e` and put `#` in front of that line.
+
+### Check whether anyone got in
+
+Fixes for the hole came out on November 9, 2026, and attacks were seen from November 15. First find out whether the server was on at any time between November 9 and today.
+
+```bash
+journalctl --list-boots
+last -x reboot shutdown | head -20
+```
+
+If it was off that whole time, go to step 2. Otherwise save what the old website left behind. Do this before step 3, which deletes it.
+
+```bash
+mkdir -p -m 700 ~/netball-backup
+docker logs nba-dashboard-frontend-1 > ~/netball-backup/old-site.log 2>&1
+docker diff nba-dashboard-frontend-1 > ~/netball-backup/old-site-files.txt
+grep -nE '__vite-|/@fs/|serving allow list|_sw_rpc' ~/netball-backup/old-site.log
+grep -vE '/node_modules/\.vite|/root/\.npm' ~/netball-backup/old-site-files.txt
+docker ps -a
+ls -la ~/.ssh/authorized_keys /etc/sudoers.d
+cat ~/.ssh/authorized_keys
+```
+
+Warning signs are:
+
+- any line from the first `grep`
+- new files you can't explain, above all under `/tmp` or `/root`. The folders themselves being listed is normal
+- containers you don't recognize
+- SSH keys that aren't yours, or new files in `/etc/sudoers.d`
+
+If you see any of these, stop, unplug the server from the network and ask for help. Don't delete anything.
+
+Finding nothing is a good sign but not proof, because the old website didn't log visits. It had no passwords of its own and no access to the server's files, but it could reach the database and your home network. If the server was on after November 9, change the database password after step 5, even if it was a strong one, and look for anything odd on other devices at home.
 
 ## 2. Find the existing database
 
@@ -76,7 +120,7 @@ dc config --quiet
 dc build
 ```
 
-If `git status` lists changed files, stop and look at them first. `.env` stays as it is. The old setup exposed the database port, so if its password was simple, change it after step 5. Run `dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password`, put the same password in `.env`, then run `dc up -d --wait db api`.
+If `git status` lists changed files, stop and look at them first. `.env` stays as it is. The old setup exposed the database port, so change its password after step 5 if it was simple or step 1 told you to. Run `dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password`, put the same password in `.env`, then run `dc up -d --wait db api`.
 
 Define `dc` again whenever you open a new terminal.
 
@@ -94,10 +138,14 @@ Expect the same number of games as step 3. If the API reports unhealthy, run `dc
 
 ```bash
 dc up -d frontend
-curl -sI http://localhost:5173 | head -1
+curl -sI http://localhost:5173 | grep -iE '^(HTTP|Server)'
 ```
 
-Expect `200 OK`, then open the public address. If the server answers here but the public address doesn't, the tunnel or proxy is on another machine or in its own container. Set `WEB_BIND` in `.env` to the server's LAN address and run `dc up -d frontend` again.
+Expect `200 OK` and `Server: nginx`. The old website doesn't say `nginx`, so if that is missing, leave the public address off.
+
+Now turn the public address back on. Add the `nba` record in Cloudflare again exactly as you wrote it down. Only turn on a router port forward if your proxy needs it, and never one for 5173, 5000 or 5432. Then open `https://nba.mtprom.dev`.
+
+If the server answers here but the public address doesn't, the tunnel or proxy is on another machine or in its own container. Set `WEB_BIND` in `.env` to the server's LAN address and run `dc up -d frontend` again.
 
 ## 7. Fill in the missed games
 
@@ -128,16 +176,24 @@ dc up -d worker
 dc logs --tail=40 worker
 ```
 
-Nightly jobs run between 5 and 6 AM Eastern. Some may also run right after the first start. Check the next morning that yesterday's games appear. Only then [turn on automatic editions](README.md#enable-automatic-editions-after-recovery).
+Nightly jobs run between 5 and 6 AM Eastern. Some may also run right after the first start. Check the next morning that yesterday's games appear.
+
+Automatic papers need a later fix for postponed games and scoreboard outages. Check that this version has it.
+
+```bash
+git merge-base --is-ancestor 4c0c62973ad8b17d46e2d44e2a9a2df4f1a95b33 HEAD && echo ready
+```
+
+Only if it prints `ready`, [turn on automatic editions](README.md#enable-automatic-editions-after-recovery). Any other result means wait.
 
 ## Going back
 
-This release adds no database changes, so the old version still works with the same data. Its worker starts downloading by itself and its ports are open again, so use it only briefly.
+This release adds no database changes, so the old version still works with the same data. Its website is unsafe and its ports are open again, so turn the public address off first, as in step 0. These commands start only the old database and API. The site stays offline until the new version is back.
 
 ```bash
 dc down
 git switch --detach "$(cat ~/netball-backup/old-version.txt)"
-docker compose up -d --build db api frontend
+docker compose up -d --build db api
 ```
 
-Never run `docker compose down -v` from the old version. That deletes the database. The new version is protected from it.
+Never start `frontend` from the old version, and never run a plain `docker compose up`, which starts everything. Never run `docker compose down -v` from the old version either. That deletes the database. The new version is protected from it.
