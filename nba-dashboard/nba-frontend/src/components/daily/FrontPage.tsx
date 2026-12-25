@@ -72,7 +72,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               <small className="kicker quiet">{finalLabel(game)}</small>
             </p>
           ) : lead.resultText && <p className="lead-result"><b>{lead.resultText}</b></p>}
-          {paper.note && <p className="mt-3"><small>{paper.note}</small></p>}
+          {paper.note && <p className="my-3"><small>{paper.note}</small></p>}
           {!demo && (
             <div className="lead-actions">
               <Link className="primary" to={path(lead.id)}>{lead.body.length ? "Read the story" : "Reading Room"} <Icon name="right" /></Link>

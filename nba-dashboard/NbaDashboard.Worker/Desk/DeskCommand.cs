@@ -108,21 +108,40 @@ public static class DeskCommand
                 return await SeasonDesk.NoGames(nba, db, yesterday) ? Shortlist.Quiet(today)
                     : throw new InvalidDataException("The scoreboard is empty and nothing confirms a day off. Retry later.");
         }
-        catch (Exception ex) when (time >= EditionStore.LastCall)
+        catch (Exception ex)
         {
-            // Out of retries. Never call this a quiet day.
-            Console.Error.WriteLine($"No confirmed slate at last call ({ex.GetType().Name}).");
-            // Use what an earlier run confirmed this morning. A blocked draft from an older release
-            // has no public reason to print, so it does not count.
-            if (store.Read(today)?.List is { } kept && (kept.Blocker == null || kept.Finals != null)) return kept;
-            return await Unfinished(db, board, today) ?? Shortlist.Unconfirmed(today);
+            Console.Error.WriteLine($"No confirmed slate ({ex.GetType().Name}).");
+            if (await Unsettled(db, board, store.Read(today)?.List, today, time >= EditionStore.LastCall) is { } unsettled)
+                return unsettled;
+            throw;
         }
         var games = await SeasonDesk.Slate(db, yesterday);
         var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root);
         // The finished games carry the paper, and the note names any that were called off. If a game
         // is called off on the scoreboard but stored as played, the lists differ and Select waits.
-        return EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
-            MorningPaper.Select(today, finals, games)) with { Note = note };
+        var list = EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
+            MorningPaper.Select(today, finals, games));
+        // Without the season comparison, "nothing met the bar" is only half checked.
+        var missing = season == null && list.Stories.Length == 0 && list.Reason == null
+            ? "Season highs, slumps and streaks couldn’t be checked for this edition." : null;
+        return list with { Note = note != null && missing != null ? $"{note} {missing}" : note ?? missing };
+    }
+
+    // What to save when the night can't be confirmed, or null to leave the saved draft alone and retry.
+    // An early draft matters even without stories, because an editor can only hold what exists.
+    private static async Task<Shortlist?> Unsettled(AppDbContext db, ScoreboardV2Response? board, Shortlist? saved,
+        DateOnly today, bool lastCall)
+    {
+        // A blocked draft from an older release has no public reason to print, so it does not count.
+        var kept = saved is { Blocker: not null, Finals: null, Schedule: not EditionSchedule.Unconfirmed } ? null : saved;
+        if (await Unfinished(db, board, today) is { } partial)
+            return kept is { Blocker: null } && !lastCall ? null : partial;
+        if (kept == null) return Shortlist.Unconfirmed(today);
+        if (!lastCall) return null;
+        // Out of retries. Use what an earlier run confirmed, unless a game has turned up on a quiet day.
+        var listed = board?.ResultSets.FirstOrDefault(s => s.Name == "GameHeader")?.RowSet.Count > 0;
+        return kept.Schedule == EditionSchedule.ConfirmedEmpty && (listed || await SeasonDesk.AnyStored(db, today.AddDays(-1)))
+            ? Shortlist.Unconfirmed(today) : kept;
     }
 
     // A sentence for the reader, or null when every listed game went ahead.
@@ -169,7 +188,7 @@ public static class DeskCommand
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"Scoreboard unreadable at last call ({ex.GetType().Name}).");
+            Console.Error.WriteLine($"Scoreboard unreadable ({ex.GetType().Name}).");
             return null;
         }
     }
@@ -205,6 +224,13 @@ public static class DeskCommand
         return games.RowSet.Where(row => OnDate(row) && !OffStatus(games, row) &&
             (!finishedOnly || Cell(games, row, "GAME_STATUS_ID") == "3")).Select(row =>
         {
+            try { return Final(row); }
+            // A finished game without a readable score counts as one without a final.
+            catch (Exception) when (finishedOnly) { return null; }
+        }).OfType<FinalScore>().ToArray();
+
+        FinalScore Final(List<JsonElement> row)
+        {
             string Field(string name) => Cell(games, row, name);
             if (Field("GAME_STATUS_ID") != "3") throw new InvalidDataException("Scoreboard has unfinished games. Retry later.");
             var id = Field("GAME_ID");
@@ -217,7 +243,7 @@ public static class DeskCommand
             var home = int.Parse(Field("HOME_TEAM_ID"), CultureInfo.InvariantCulture);
             var away = int.Parse(Field("VISITOR_TEAM_ID"), CultureInfo.InvariantCulture);
             return new FinalScore(id, home, Points(home), away, Points(away));
-        }).ToArray();
+        }
 
         bool OnDate(List<JsonElement> row) =>
             Cell(games, row, "GAME_DATE_EST").Split('T')[0] == date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)

@@ -47,7 +47,7 @@ public class EditionStore(string root, string source)
                     : story.Angle == "finish" ? new("1", "Point margin") : null,
                 story is { Points: { } own, Teammates: { } rest } ? [new(story.Player ?? "Featured player", own), new("Teammates", rest)] : null,
                 graphic != null && story.Scores is { } scores ? new(graphic, scores) : null, article?.Evidence,
-                stories.Where(s => !ReferenceEquals(s, story) && (s.GameId == story.GameId || s.TeamId == story.TeamId)).Select(Id).ToArray(),
+                stories.Where(s => !ReferenceEquals(s, story) && (s.GameId == story.GameId || (s.TeamId != null && s.TeamId == story.TeamId))).Select(Id).ToArray(),
                 source == EditionSource.Fictional ? ["Fictional sample data."] : article == null ? []
                     : article.SeasonChecked || reconstructed ? ["NBA box scores, checked against the NBA’s season player log."]
                     : ["NBA box score, checked against the final score."]);
