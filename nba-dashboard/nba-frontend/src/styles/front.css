@@ -142,3 +142,27 @@
     .final { font-size: 13px; }
   }
 }
+
+@layer components {
+  .reading { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: var(--gap); overflow-wrap: anywhere; }
+  .reading article > .poster { min-height: 0; height: clamp(250px, 29vw, 420px); aspect-ratio: auto; }
+  .reading article h2 { font-size: clamp(36px, 3.8vw, 54px); }
+  .reading[data-size="17"] article h2 { font-size: clamp(30px, 3.1vw, 44px); }
+  .reading[data-size="26"] article h2 { font-size: clamp(42px, 4.6vw, 66px); }
+  .reading[data-size="17"] .sheet .copy { font-size: 17px; }
+  .reading[data-size="26"] .sheet .copy { font-size: 26px; }
+  .reading[data-size="26"] .ledger { font-size: 18px; }
+  .reading[data-size="26"] .ledger thead th { font-size: 14px; }
+  .reading .copy p { margin: 12px 0 18px; max-width: 61ch; }
+  .reading aside { border-left: 1px solid var(--rule); padding-left: var(--gap); }
+  .clipping { display: flex; gap: 12px; align-items: center; padding: 15px 0; border-bottom: 1px solid var(--rule); }
+  .clipping .poster { flex: none; width: 26%; height: 78px; aspect-ratio: auto; }
+  .clipping .kicker { display: block; margin-bottom: 6px; }
+  .clipping:hover .brief-title { color: var(--rust); }
+  .clipping > svg { flex: none; margin-left: auto; }
+  @media (max-width: 850px) {
+    .reading { grid-template-columns: minmax(0, 1fr); }
+    .reading aside { padding: 20px 0 0; border: 0; border-top: 1px solid var(--rule); }
+    .clipping .poster { max-width: 116px; }
+  }
+}

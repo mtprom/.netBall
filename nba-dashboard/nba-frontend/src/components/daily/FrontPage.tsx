@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom"
+import { readerPath } from "../../lib/links"
 import { useState } from "react"
 import { getTeamTone } from "../../data/teams"
 import { prose } from "../../lib/format"
@@ -6,7 +8,7 @@ import Icon from "../paper/Icon"
 import Poster from "../paper/Poster"
 import TeamMark from "../paper/TeamMark"
 import { abbr, finalLabel } from "../results/results"
-import { EvidenceDialog, StoryDialog } from "./StoryDialogs"
+import { EvidenceDialog, ScoringSplit, StoryDialog } from "./StoryDialogs"
 
 /** Sets the last sentence of a two-part headline in the accent italic. */
 function Headline({ text }: { text: string }) {
@@ -54,19 +56,13 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               <small className="kicker quiet">{finalLabel(game)}</small>
             </p>
           ) : lead.resultText && <p className="lead-result"><b>{lead.resultText}</b></p>}
-          {(lead.body.length > 0 || lead.evidence) && (
+          {(!demo || lead.body.length > 0 || lead.evidence) && (
             <div className="lead-actions">
-              <button type="button" className="primary" onClick={() => setOpen({ story: lead, view: "story" })}>Read the story <Icon name="right" /></button>
+              {!demo && <Link className="primary" to={readerPath(paper.edition, lead.id)}>Read the story <Icon name="right" /></Link>}
               {lead.evidence && <button type="button" className="secondary" onClick={() => setOpen({ story: lead, view: "evidence" })}>See the evidence</button>}
             </div>
           )}
-          {!lead.evidence && lead.split && (
-            <details className="plot-data">
-              <summary>Behind the headline</summary>
-              <p>{lead.split[0].value} points by the featured player + {lead.split[1].value} by teammates = {lead.split[0].value + lead.split[1].value} team points.</p>
-              <p><small>{paper.gameDate} · Game {lead.gameId}</small></p>
-            </details>
-          )}
+          <ScoringSplit story={lead} day={paper.gameDate} />
         </div>
         {lead.figure && <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={caption(lead)} split={lead.split} />}
       </article>
@@ -86,7 +82,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
           ))}
         </aside>
       )}
-      {open?.view === "story" && <StoryDialog story={open.story} onClose={close} onEvidence={() => setOpen({ story: open.story, view: "evidence" })} />}
+      {open?.view === "story" && <StoryDialog edition={paper.edition} story={open.story} onClose={close} onEvidence={() => setOpen({ story: open.story, view: "evidence" })} />}
       {open?.view === "evidence" && <EvidenceDialog key="evidence" story={open.story} onClose={close} />}
     </section>
   )

@@ -7,6 +7,7 @@ import GamePreviewPage from "@/pages/GamePreviewPage"
 import HistoryPage from "@/pages/HistoryPage"
 import HotPage from "@/pages/HotPage"
 import PlayerHistoryPage from "@/pages/PlayerHistoryPage"
+import ReadingRoomPage from "@/pages/ReadingRoomPage"
 import StandingsPage from "@/pages/StandingsPage"
 
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route path="/" element={<DailyPage />} />
         <Route path="/daily" element={<DailyPage />} />
+        <Route path="/reading-room" element={<ReadingRoomPage />} />
         <Route path="/games" element={<GamePreviewPage />} />
         <Route path="/games/:game" element={<GameCenterPage />} />
         <Route path="/player-history" element={<PlayerHistoryPage />} />

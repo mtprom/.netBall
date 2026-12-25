@@ -9,4 +9,5 @@ export const SECTIONS: Section[] = [
   { path: "/hot", label: "Hot", brief: "Hot" },
   { path: "/standings", label: "Standings", brief: "Standings", extra: "narrow" },
   { path: "/compare", label: "Compare", brief: "Compare", extra: true },
+  { path: "/reading-room", label: "Reading Room", brief: "Reading", extra: true },
 ]

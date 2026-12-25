@@ -6,7 +6,7 @@ import type { Paper, Story } from "../types/daily"
 export function toPaper(edition: Edition): Paper {
   const { lead } = edition
   const stories: Story[] = lead === null ? [] : [{
-    id: `${edition.edition}-lead`,
+    id: `${edition.edition}-${lead.gameId}-${lead.headline}`,
     place: "",
     headline: lead.headline,
     deck: edition.tagline ?? "",
