@@ -11,6 +11,8 @@ on:
       - nba-dashboard/**/Dockerfile
       - nba-dashboard/**/.dockerignore
       - nba-dashboard/**/Program.cs
+      - nba-dashboard/NbaDashboard.Api/PrivateTrainer.cs
+      - nba-dashboard/NbaDashboard.Worker/Jobs/**
       - nba-dashboard/**/*.csproj
       - nba-dashboard/NbaDashboard.Infrastructure/Migrations/**
       - nba-dashboard/nba-frontend/nginx.conf

@@ -24,7 +24,7 @@ docker compose ls -a
 docker volume ls
 ```
 
-Expect a project called `nba-dashboard` and a volume called `nba-dashboard_postgres_data`. If the volume has another name, add `DB_VOLUME=that_name` to `.env` and use that name below. If there is no such volume, stop here.
+Expect a project called `nba-dashboard` and a volume called `nba-dashboard_postgres_data`. If either name is different or missing, stop here. Going on could start a second database on the same files and damage them.
 
 ## 3. Back it up twice
 
@@ -52,6 +52,15 @@ docker rm -f -v netball-restore-test
 
 Both numbers must match. Then copy the `netball-backup` folder to another computer.
 
+Now remove the old containers. This keeps the database. Never add `-v` here, because that deletes it.
+
+```bash
+docker compose down
+docker volume ls
+```
+
+Expect `nba-dashboard_postgres_data` to still be listed.
+
 If either `psql` command warns about a collation version mismatch, the Postgres image changed underneath the database. Stop and get the indexes rebuilt before going on.
 
 ## 4. Get the new version
@@ -67,7 +76,7 @@ dc config --quiet
 dc build
 ```
 
-If `git status` lists changed files, stop and look at them first. `.env` stays as it is. The old setup exposed the database port, so if its password was simple, change it with `\password` inside `dc exec db psql` and then in `.env`.
+If `git status` lists changed files, stop and look at them first. `.env` stays as it is. The old setup exposed the database port, so if its password was simple, change it after step 5. Run `dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password`, put the same password in `.env`, then run `dc up -d --wait db api`.
 
 Define `dc` again whenever you open a new terminal.
 
@@ -96,22 +105,30 @@ Expect `200 OK`, then open the public address. If the server answers here but th
 
 ```bash
 dc run --rm --no-deps worker desk coverage
-dc run -d --rm --name netball-backfill worker backfill
+dc run -d --name netball-backfill worker backfill
 docker logs -f netball-backfill
 ```
 
-Ctrl-C stops watching, not the job. If it fails, run it again and it continues where it stopped. [Audit and repair](README.md#audit-and-repair-stored-seasons) covers older gaps.
+Ctrl-C stops watching, not the job. When it is done, check how it ended.
+
+```bash
+docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' netball-backfill
+dc run --rm --no-deps worker desk audit 2026
+```
+
+Expect `exited 0`, and an audit with no missing or incomplete games. Repeat the audit for each season you filled, using the year it started. If either check fails, run `docker rm netball-backfill` and start the backfill again. It skips the games it already has. [Audit and repair](README.md#audit-and-repair-stored-seasons) covers gaps that remain.
 
 ## 8. Turn on nightly updates
 
-Wait until `docker ps` no longer lists `netball-backfill`.
+Only after both checks in step 7 pass.
 
 ```bash
+docker rm netball-backfill
 dc up -d worker
 dc logs --tail=40 worker
 ```
 
-Nightly jobs run between 5 and 6 AM Eastern. Any that were missed run once right away. Check the next morning that yesterday's games appear. Only then [turn on automatic editions](README.md#enable-automatic-editions-after-recovery).
+Nightly jobs run between 5 and 6 AM Eastern. Some may also run right after the first start. Check the next morning that yesterday's games appear. Only then [turn on automatic editions](README.md#enable-automatic-editions-after-recovery).
 
 ## Going back
 

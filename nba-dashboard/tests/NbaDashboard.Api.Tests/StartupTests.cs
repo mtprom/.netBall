@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
 using NbaDashboard.Worker.Jobs;
+using Npgsql;
 
 namespace NbaDashboard.Api.Tests;
 
@@ -110,7 +111,10 @@ public class StartupTests : IClassFixture<TestWebApplicationFactory>
             .UseEnvironment("Production")
             .UseSetting("ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=2"));
 
-        Assert.ThrowsAny<Exception>(() => broken.CreateClient());
+        var error = Record.Exception(() => broken.CreateClient());
+
+        while (error is { InnerException: not null } and not NpgsqlException) error = error.InnerException;
+        Assert.IsAssignableFrom<NpgsqlException>(error);
     }
 
     [Fact]

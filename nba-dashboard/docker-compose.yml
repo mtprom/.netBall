@@ -3,7 +3,7 @@ name: nba-dashboard
 
 services:
 
-  # Not published on the host. Use `docker compose exec db psql` instead.
+  # Not published on the host. Use psql inside the container instead.
   db:
     image: postgres:16
     restart: unless-stopped
