@@ -82,7 +82,9 @@ step "backfill runs the catch-up and reports failure (no internet)"
 if timeout 90 docker run --name backfill-test --network offline \
   -e ConnectionStrings__Default="Host=db;Database=nba_dashboard;Username=nba_user;Password=changeme" \
   nba-dashboard-worker backfill >/dev/null 2>&1; then fail "failed catch-up exited 0"; fi
-docker logs backfill-test 2>&1 | grep -q "Fetching standings" || fail "catch-up did not run"
+log=$(docker logs backfill-test 2>&1)
+[[ $log == *"Fetching standings"* ]] || { tail -40 <<< "$log"; fail "catch-up did not run"; }
+grep -m2 -E "Fetching standings|curl failed" <<< "$log"
 docker rm -f backfill-test >/dev/null
 
 step "down -v keeps the database"
