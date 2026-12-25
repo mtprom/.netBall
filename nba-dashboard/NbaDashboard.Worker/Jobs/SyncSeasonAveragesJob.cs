@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
@@ -63,8 +64,7 @@ public class SyncSeasonAveragesJob
     /// </summary>
     public async Task RunAsync(CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
-        int currentSeasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
+        int currentSeasonYear = NbaCalendar.CurrentSeason();
 
         _logger.LogInformation("Starting season averages backfill: {Start} to {End}",
             SeasonString(_startSeasonYear), SeasonString(currentSeasonYear));
@@ -121,8 +121,7 @@ public class SyncSeasonAveragesJob
     /// </summary>
     public async Task SyncCurrentSeasonAsync(CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
-        int currentSeasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
+        int currentSeasonYear = NbaCalendar.CurrentSeason();
         await SyncSeasonAsync(currentSeasonYear, ct);
     }
 

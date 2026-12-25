@@ -1,3 +1,4 @@
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 
@@ -121,6 +122,18 @@ public static class TestDataSeeder
         );
 
         db.SaveChanges();
+    }
+
+    /// <summary>
+    /// Moves the seeded season to the one the API calls current. The seed stays in 2025-26, which other
+    /// tests ask for by year. Safe to call more than once. Returns the season's start year.
+    /// </summary>
+    public static int UseCurrentSeason(AppDbContext db)
+    {
+        var season = db.Seasons.Single(s => s.Id == 1);
+        season.Year = StoredGames.CurrentSeasonYear();
+        db.SaveChanges();
+        return season.Year;
     }
 
     private static void AddPlayerStats(AppDbContext db, string gameId, Player player, int teamId,

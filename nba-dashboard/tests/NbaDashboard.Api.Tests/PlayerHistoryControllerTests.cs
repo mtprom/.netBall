@@ -143,6 +143,36 @@ public class PlayerHistoryControllerTests : IClassFixture<TestWebApplicationFact
     }
 
     [Fact]
+    public async Task GetPlayerHistory_ShootingRatesComeFromTotals()
+    {
+        using var factory = new TestWebApplicationFactory();
+        var client = factory.CreateClient();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var season = new Season { Year = 2020 };
+            db.Seasons.Add(season);
+            foreach (var (id, day) in new[] { ("0022000001", 1), ("0022000002", 2) })
+                db.Games.Add(new Game
+                {
+                    Id = id, Season = season, Date = new DateTime(2021, 1, day, 0, 0, 0, DateTimeKind.Utc), Status = "Final",
+                    HomeTeamId = TestDataSeeder.CelticsId, VisitorTeamId = TestDataSeeder.LakersId, HomeScore = 110, VisitorScore = 100,
+                });
+            // One missed shot, then 30 points on 19 shots.
+            AddPlayerGame(db, "0022000001", 1628369, TestDataSeeder.CelticsId, true, 0, 1, 0, 0, 1, 0, 0, 0, 0);
+            AddPlayerGame(db, "0022000002", 1628369, TestDataSeeder.CelticsId, true, 30, 5, 5, 12, 19, 6, 10, 0, 0);
+            db.SaveChanges();
+        }
+
+        var result = await client.GetFromJsonAsync<PlayerHistoryResponseDto>("/api/players/history?playerId=1628369&fromSeason=2020&toSeason=2020");
+
+        var stats = Assert.Single(result!.SeasonStats);
+        Assert.Equal((0.75, 0.75), (stats.TsPct, stats.EfgPct));
+        foreach (var split in new[] { result.HomeAwaySplits.Single(s => s.Key == "home"), result.WinLossSplits.Single(s => s.Key == "wins") })
+            Assert.Equal((0.75, 0.75), (split.TsPct, split.EfgPct));
+    }
+
+    [Fact]
     public async Task SearchPlayers_ReturnsSeededPlayersWithRangeMetadata()
     {
         var response = await _client.GetAsync("/api/players/search?query=tatum");

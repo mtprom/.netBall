@@ -104,6 +104,13 @@ public class HotControllerTests
                 UsgPct = 29.7m,
                 NetRating = 7.1m,
             });
+        // Traded in both seasons. The rows from the earlier teams stay in the table and stop updating.
+        foreach (var season in new[] { currentSeason, previousSeason })
+            db.PlayerSeasonStats.Add(new PlayerSeasonStats
+            {
+                PlayerId = 1628369, SeasonId = season.Id, TeamId = TestDataSeeder.LakersId, GamesPlayed = 20, PtsAvg = 12m,
+                UpdatedAt = DateTime.UtcNow.AddDays(-40),
+            });
         await db.SaveChangesAsync();
 
         var client = factory.CreateClient();
@@ -114,6 +121,7 @@ public class HotControllerTests
         Assert.NotNull(result);
 
         var tatum = Assert.Single(result.Hot, p => p.PlayerId == 1628369);
+        Assert.Equal(29.5m, tatum.PtsAvg);
         Assert.Equal(26.3m, tatum.BaselinePtsAvg);
         Assert.Equal(0.598m, tatum.BaselineTsPct);
         Assert.Equal(7.1m, tatum.BaselineNetRating);

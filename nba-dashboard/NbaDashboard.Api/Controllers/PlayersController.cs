@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Controllers;
@@ -28,25 +29,15 @@ public class PlayersController : ControllerBase
     public async Task<ActionResult<Dictionary<int, PlayerSeasonAvgDto>>> GetSeasonAverages(
         [FromQuery] string? teamIds, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(teamIds))
-            return BadRequest("teamIds parameter is required");
+        if (PublicInput.TeamIds(teamIds, out var error) is not { } ids)
+            return BadRequest(new { error });
 
-        var ids = teamIds.Split(',')
-            .Select(s => int.TryParse(s.Trim(), out var id) ? id : (int?)null)
-            .Where(id => id.HasValue)
-            .Select(id => id!.Value)
-            .OrderBy(id => id)
-            .ToList();
+        int seasonYear = StoredGames.CurrentSeasonYear();
+        // One entry for the whole league. An entry per combination of teams would have no useful limit.
+        var cacheKey = $"season_avg_{seasonYear}";
 
-        if (ids.Count == 0)
-            return BadRequest("No valid team IDs provided");
-
-        var now = DateTime.UtcNow;
-        int seasonYear = now.Month >= 10 ? now.Year : now.Year - 1;
-        var cacheKey = $"season_avg_{seasonYear}_{string.Join("_", ids)}";
-
-        if (_cache.TryGetValue(cacheKey, out Dictionary<int, PlayerSeasonAvgDto>? cached))
-            return Ok(cached);
+        if (_cache.TryGetValue(cacheKey, out List<(int TeamId, PlayerSeasonAvgDto Average)>? cached))
+            return Ok(ForTeams(cached!));
 
         try
         {
@@ -55,26 +46,27 @@ public class PlayersController : ControllerBase
                 return Ok(new Dictionary<int, PlayerSeasonAvgDto>());
 
             var stats = await _db.PlayerSeasonStats
-                .Where(s => s.SeasonId == season.Id && ids.Contains(s.TeamId))
+                .Where(s => s.SeasonId == season.Id)
                 .Include(s => s.Player)
                 .ToListAsync(ct);
 
-            var result = stats.ToDictionary(
-                s => s.PlayerId,
-                s => _mapper.Map<PlayerSeasonAvgDto>(s));
+            var league = StoredGames.LatestPerPlayer(stats).Select(s => (s.TeamId, Average: _mapper.Map<PlayerSeasonAvgDto>(s))).ToList();
 
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
+            _cache.Set(cacheKey, league, new MemoryCacheEntryOptions
             {
                 AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1),
             });
 
-            return Ok(result);
+            return Ok(ForTeams(league));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to load season averages for teams {TeamIds}", teamIds);
             return StatusCode(500, new { error = "Failed to load season averages" });
         }
+
+        Dictionary<int, PlayerSeasonAvgDto> ForTeams(List<(int TeamId, PlayerSeasonAvgDto Average)> rows) =>
+            rows.Where(r => ids.Contains(r.TeamId)).ToDictionary(r => r.Average.PlayerId, r => r.Average);
     }
 
     [HttpGet("search")]
@@ -83,7 +75,8 @@ public class PlayersController : ControllerBase
         CancellationToken ct)
     {
         var normalized = query?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(normalized))
+        // No player's name is longer than the limit, so nothing can match.
+        if (string.IsNullOrWhiteSpace(normalized) || normalized.Length > PublicInput.MaxSearchLength)
             return Ok(new List<PlayerSearchResultDto>());
 
         var cacheKey = $"player_search_{normalized}";
@@ -129,10 +122,9 @@ public class PlayersController : ControllerBase
                 .AsNoTracking()
                 .ToListAsync(ct);
 
-            _cache.Set(cacheKey, results, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
-            });
+            // Misses are not kept. Only parts of real names can fill the cache.
+            if (results.Count > 0)
+                _cache.Set(cacheKey, results, TimeSpan.FromMinutes(15));
 
             return Ok(results);
         }
@@ -147,14 +139,15 @@ public class PlayersController : ControllerBase
     public async Task<ActionResult<PlayerHistoryResponseDto>> GetHistory(
         [FromQuery] int playerId,
         [FromQuery] int fromSeason = 1996,
-        [FromQuery] int toSeason = 2025,
+        [FromQuery(Name = "toSeason")] int? lastSeason = null,
         CancellationToken ct = default)
     {
+        var toSeason = lastSeason ?? StoredGames.CurrentSeasonYear();
         if (playerId <= 0)
             return BadRequest(new { error = "playerId is required" });
 
-        if (fromSeason > toSeason)
-            return BadRequest(new { error = "fromSeason must be <= toSeason" });
+        if (PublicInput.SeasonRangeError(fromSeason, toSeason) is { } error)
+            return BadRequest(new { error });
 
         var cacheKey = $"player_history_{playerId}_{fromSeason}_{toSeason}";
         if (_cache.TryGetValue(cacheKey, out PlayerHistoryResponseDto? cached))
@@ -355,12 +348,7 @@ public class PlayersController : ControllerBase
     }
 
     private IQueryable<NbaDashboard.Core.Entities.PlayerGameStats> ValidPlayerGames(DateTime todayUtc) =>
-        _db.PlayerGameStats
-            .Where(s => s.Game.Status == "Final"
-                     && !s.Game.Postseason
-                     && s.Game.HomeScore > 0
-                     && s.Game.VisitorScore > 0
-                     && s.Game.Date.Date <= todayUtc);
+        StoredGames.Appearances(_db).Where(s => !s.Game.Postseason && s.Game.Date.Date <= todayUtc);
 
     private static PlayerHistoryGameDto ToGameDto(PlayerHistoryRow row) => new()
     {
@@ -450,8 +438,8 @@ public class PlayersController : ControllerBase
         FieldGoalPct = Ratio(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.FieldGoalsAttempted)),
         ThreePointPct = Ratio(rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.ThreePointersAttempted)),
         FreeThrowPct = Ratio(rows.Sum(r => r.FreeThrowsMade), rows.Sum(r => r.FreeThrowsAttempted)),
-        EfgPct = RoundAverageNullable(rows, r => r.EfgPct, 3),
-        TsPct = RoundAverageNullable(rows, r => r.TsPct, 3),
+        EfgPct = RoundNullable(StoredGames.EffectiveFieldGoalPct(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.FieldGoalsAttempted)), 3),
+        TsPct = RoundNullable(StoredGames.TrueShooting(rows.Sum(r => r.Points), rows.Sum(r => r.FieldGoalsAttempted), rows.Sum(r => r.FreeThrowsAttempted)), 3),
         NetRating = RoundAverageNullable(rows, r => r.NetRating, 1),
         UsgPct = RoundAverageNullable(rows, r => r.UsgPct, 3),
         AstPct = RoundAverageNullable(rows, r => r.AstPct, 3),
@@ -475,8 +463,8 @@ public class PlayersController : ControllerBase
         FieldGoalPct = Ratio(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.FieldGoalsAttempted)),
         ThreePointPct = Ratio(rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.ThreePointersAttempted)),
         FreeThrowPct = Ratio(rows.Sum(r => r.FreeThrowsMade), rows.Sum(r => r.FreeThrowsAttempted)),
-        EfgPct = RoundAverageNullable(rows, r => r.EfgPct, 3),
-        TsPct = RoundAverageNullable(rows, r => r.TsPct, 3),
+        EfgPct = RoundNullable(StoredGames.EffectiveFieldGoalPct(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.FieldGoalsAttempted)), 3),
+        TsPct = RoundNullable(StoredGames.TrueShooting(rows.Sum(r => r.Points), rows.Sum(r => r.FieldGoalsAttempted), rows.Sum(r => r.FreeThrowsAttempted)), 3),
         NetRating = RoundAverageNullable(rows, r => r.NetRating, 1),
         UsgPct = RoundAverageNullable(rows, r => r.UsgPct, 3),
         AstPct = RoundAverageNullable(rows, r => r.AstPct, 3),

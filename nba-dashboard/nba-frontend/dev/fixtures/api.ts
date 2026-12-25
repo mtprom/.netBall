@@ -9,7 +9,7 @@ import { SOURCED } from "./sourced"
 import type { GameDetail } from "../../src/types/game"
 import { editionCalendar, editionFor } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced" | "unconfirmed" | "corrected"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced" | "unconfirmed" | "corrected" | "unboxed"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -83,10 +83,12 @@ export function createApi(now = new Date()) {
     })
   }
 
-  function averages(id: number, before?: SimGame) {
+  function averages(id: number, unboxed: boolean, before?: SimGame) {
     const list = before ? seasonGames(id, before.season).filter(g => g.date < before.date) : seasonGames(id)
     const side = (g: SimGame, k: "reb" | "ast") => g.box![g.home === id ? 0 : 1].reduce((s, l) => s + l[k], 0)
-    return { teamId: id, gamesPlayed: list.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: round(mean(list.map(g => side(g, "reb")))), assists: round(mean(list.map(g => side(g, "ast")))), through: list[0]?.date ?? null, lastPlayed: list[0]?.date ?? null }
+    const box = unboxed ? [] : list
+    const perBox = (k: "reb" | "ast") => (box.length ? round(mean(box.map(g => side(g, k)))) : null)
+    return { teamId: id, gamesPlayed: list.length, boxScoreGames: box.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: perBox("reb"), assists: perBox("ast"), through: list[0]?.date ?? null, lastPlayed: list[0]?.date ?? null }
   }
 
   function history(q: URLSearchParams, state: Scenario) {
@@ -179,7 +181,7 @@ export function createApi(now = new Date()) {
         // `delayed` sends a final whose box score and quarters have not fully arrived.
         homePeriods: g.hp, visitorPeriods: state === "delayed" ? g.ap.slice(0, 3) : g.ap,
         homePlayers: state === "delayed" ? home.slice(2) : home, visitorPlayers: away,
-        pregame: g.box ? [averages(g.away, g), averages(g.home, g)] : null, updatedAt: now.toISOString(),
+        pregame: g.box ? [averages(g.away, state === "unboxed", g), averages(g.home, false, g)] : null, updatedAt: now.toISOString(),
       }
     }
     const u = upcoming(state).find(x => x.game.id === id)?.game
@@ -190,7 +192,7 @@ export function createApi(now = new Date()) {
       homeTeamId: u.homeTeamId, visitorTeamId: u.visitorTeamId, homeScore: live ? u.homeScore : null, visitorScore: live ? u.visitorScore : null,
       period: live ? 4 : null, clock: live ? "7:38" : null, homePeriods: live ? underPeriods[0] : [], visitorPeriods: live ? underPeriods[1] : [],
       homePlayers: live ? under[0].map(boxRow(underScore[0] - underScore[1])) : [], visitorPlayers: live ? under[1].map(boxRow(underScore[1] - underScore[0])) : [],
-      pregame: live ? [averages(u.visitorTeamId), averages(u.homeTeamId)] : null, updatedAt: new Date(Date.now() - (state === "stale" ? 26 : 1) * 6e4).toISOString(),
+      pregame: live ? [averages(u.visitorTeamId, false), averages(u.homeTeamId, false)] : null, updatedAt: new Date(Date.now() - (state === "stale" ? 26 : 1) * 6e4).toISOString(),
     }
   }
   const editionInput = { league, table, form, result, lastDay, chicago: zoneDate("America/Chicago", now), box: (id: string) => games.find(g => g.id === id)! }
@@ -225,7 +227,7 @@ export function createApi(now = new Date()) {
     // Proposed
     if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: state === "empty" ? 0 : l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/recent$/))) { const id = +m[1]; return { teamId: id, seasonYear: current, games: state === "empty" ? [] : seasonGames(id).slice(0, Number(q.get("limit") ?? 9)).map(result) } }
-    if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(id => averages(id))
+    if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map((id, i) => averages(id, state === "unboxed" && i % 2 === 0))
     if (p === "/api/hot/scoring") { const window = windowOf(q), l = state === "empty" ? [] : form(window); return { window, through: lastDay, eligible: l.length, players: l.filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5) } }
     if (p === "/api/daily") return editionCalendar(editionInput)
     if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state, q.get("revision"))

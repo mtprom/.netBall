@@ -19,7 +19,7 @@ export default function Averages({ ids, averages, standings = [], day, caption }
   const means = ids.map(id => averages.find(row => row.teamId === id && row.gamesPlayed > 0))
   const rows = ids.map(id => standings.find(row => row.team.id === id))
   const pair = (read: (index: number) => string | null | undefined) => [read(0), read(1)]
-  const mean = (key: "points" | "allowed" | "rebounds" | "assists") => pair(i => means[i]?.[key].toFixed(1))
+  const mean = (key: "points" | "allowed" | "rebounds" | "assists") => pair(i => means[i]?.[key]?.toFixed(1))
   const facts = [
     { label: "Record", values: pair(i => { const row = rows[i] ?? means[i]; return row && `${row.wins}–${row.losses}` }) },
     { label: "Points", values: mean("points") },

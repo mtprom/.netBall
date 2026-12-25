@@ -73,24 +73,18 @@ public class TeamsController : ControllerBase
     [HttpGet("season-averages")]
     public async Task<ActionResult<List<TeamSeasonAveragesDto>>> GetSeasonAverages([FromQuery] string? teamIds, CancellationToken ct)
     {
-        var ids = new SortedSet<int>();
-        foreach (var part in (teamIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!int.TryParse(part, out var id))
-                return BadRequest(new { error = "teamIds must be comma-separated numbers" });
-            ids.Add(id);
-        }
-        if (ids.Count is 0 or > 30)
-            return BadRequest(new { error = "teamIds must name 1 to 30 teams" });
+        if (PublicInput.TeamIds(teamIds, out var error) is not { } ids)
+            return BadRequest(new { error });
 
         var seasonYear = StoredGames.CurrentSeasonYear();
-        var cacheKey = $"team_averages_{seasonYear}_{string.Join('_', ids)}";
+        // One entry for the whole league. An entry per combination of teams would have no useful limit.
+        var cacheKey = $"team_averages_{seasonYear}";
         if (_cache.TryGetValue(cacheKey, out List<TeamSeasonAveragesDto>? cached))
-            return Ok(cached);
+            return Ok(cached!.Where(row => ids.Contains(row.TeamId)).ToList());
 
         try
         {
-            var known = await _db.Teams.Where(t => ids.Contains(t.Id)).OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(ct);
+            var known = await _db.Teams.OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(ct);
             var (games, totals) = await StoredGames.SeasonAsync(_db, known, seasonYear, ct);
 
             var today = StoredGames.TodayEastern();
@@ -113,7 +107,7 @@ public class TeamsController : ControllerBase
             }).ToList();
 
             _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
-            return Ok(result);
+            return Ok(result.Where(row => ids.Contains(row.TeamId)).ToList());
         }
         catch (Exception ex)
         {
@@ -137,11 +131,10 @@ public class TeamsController : ControllerBase
             if (team == null || opponent == null)
                 return NotFound();
 
-            var games = await _db.Games
-                .Where(g => g.Status == "Final"
-                    && ((g.HomeTeamId == teamId && g.VisitorTeamId == opponentId)
-                        || (g.HomeTeamId == opponentId && g.VisitorTeamId == teamId)))
-                .OrderByDescending(g => g.Date)
+            var games = await StoredGames.Finals(_db)
+                .Where(g => (g.HomeTeamId == teamId && g.VisitorTeamId == opponentId)
+                    || (g.HomeTeamId == opponentId && g.VisitorTeamId == teamId))
+                .OrderByDescending(g => g.Date).ThenByDescending(g => g.Id)
                 .Take(5)
                 .Include(g => g.HomeTeam)
                 .Include(g => g.VisitorTeam)

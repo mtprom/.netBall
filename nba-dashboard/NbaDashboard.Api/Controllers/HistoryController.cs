@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Queries;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Controllers;
@@ -35,11 +36,12 @@ public class HistoryController : ControllerBase
     public async Task<ActionResult<HistoryResponseDto>> GetHistory(
         [FromQuery] int? teamId,
         [FromQuery] int fromSeason = 1996,
-        [FromQuery] int toSeason = 2025,
+        [FromQuery(Name = "toSeason")] int? lastSeason = null,
         CancellationToken ct = default)
     {
-        if (fromSeason > toSeason)
-            return BadRequest(new { error = "fromSeason must be <= toSeason" });
+        var toSeason = lastSeason ?? StoredGames.CurrentSeasonYear();
+        if (PublicInput.SeasonRangeError(fromSeason, toSeason) is { } error)
+            return BadRequest(new { error });
 
         var cacheKey = $"history_{teamId ?? 0}_{fromSeason}_{toSeason}";
         if (_cache.TryGetValue(cacheKey, out HistoryResponseDto? cached))
@@ -57,11 +59,8 @@ public class HistoryController : ControllerBase
             var seasonIds = seasonMap.Keys.ToList();
 
             // Step 2: Single projected query
-            var baseQuery = _db.Games
-                .Where(g => g.Status == "Final"
-                         && !g.Postseason
-                         && g.HomeScore > 0
-                         && g.VisitorScore > 0
+            var baseQuery = StoredGames.Finals(_db)
+                .Where(g => !g.Postseason
                          && g.Date.Date <= todayUtc
                          && seasonIds.Contains(g.SeasonId));
 
@@ -231,11 +230,8 @@ public class HistoryController : ControllerBase
             LeaguePlacementDto? leaguePlacement = null;
             if (teamId.HasValue && fromSeason == toSeason)
             {
-                var placementGames = await _db.Games
-                    .Where(g => g.Status == "Final"
-                             && !g.Postseason
-                             && g.HomeScore > 0
-                             && g.VisitorScore > 0
+                var placementGames = await StoredGames.Finals(_db)
+                    .Where(g => !g.Postseason
                              && g.Date.Date <= todayUtc
                              && seasonIds.Contains(g.SeasonId))
                     .Select(g => new
@@ -403,10 +399,9 @@ public class HistoryController : ControllerBase
                 LeaguePlacement = leaguePlacement,
             };
 
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
-            });
+            // An unknown team has no games. Keeping its empty answer would let any number fill the cache.
+            if (totalGames > 0)
+                _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
 
             return Ok(result);
         }

@@ -35,10 +35,14 @@ export interface TeamAverages {
   gamesPlayed: number
   wins: number
   losses: number
-  points: number
-  allowed: number
-  rebounds: number
-  assists: number
+  /** Null without a game behind them. */
+  points: number | null
+  allowed: number | null
+  /** Null when no game has a complete box score. */
+  rebounds: number | null
+  assists: number | null
+  /** Games behind rebounds and assists. */
+  boxScoreGames: number
   /** Last day played for rest calculations, when confirmed. */
   lastPlayed: string | null
   /** Latest stored final included in these averages. */

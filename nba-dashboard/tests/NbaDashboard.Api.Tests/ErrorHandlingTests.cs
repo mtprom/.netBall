@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Tests.Fixtures;
 using NbaDashboard.Api.Tests.Helpers;
+using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats.Models;
 
 namespace NbaDashboard.Api.Tests;
@@ -17,32 +19,28 @@ public class ErrorHandlingTests : IClassFixture<TestWebApplicationFactory>
     {
         _client = factory.CreateClient();
         _fakeNba = factory.FakeNbaClient;
+        using var scope = factory.Services.CreateScope();
+        TestDataSeeder.UseCurrentSeason(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
     [Fact]
-    public async Task GetUpcoming_NbaApiThrows_Returns200WithEmptyArray()
+    public async Task GetUpcoming_NbaApiThrows_Returns503()
     {
         _fakeNba.SetupThrow(new HttpRequestException("NBA API unreachable"));
 
         var resp = await _client.GetAsync("/api/games/upcoming");
 
-        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var result = await resp.Content.ReadFromJsonAsync<List<UpcomingGameDto>>();
-        Assert.NotNull(result);
-        Assert.Empty(result);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
     }
 
     [Fact]
-    public async Task GetUpcoming_NbaApiReturnsNull_Returns200WithEmptyArray()
+    public async Task GetUpcoming_NbaApiReturnsNull_Returns503()
     {
         _fakeNba.Setup<ScoreboardV2Response?>(() => null);
 
         var resp = await _client.GetAsync("/api/games/upcoming");
 
-        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-        var result = await resp.Content.ReadFromJsonAsync<List<UpcomingGameDto>>();
-        Assert.NotNull(result);
-        Assert.Empty(result);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
     }
 
     [Fact]

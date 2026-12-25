@@ -2,9 +2,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using NbaDashboard.Api.Controllers;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Tests.Fixtures;
 using NbaDashboard.Api.Tests.Helpers;
+using NbaDashboard.Core;
 using NbaDashboard.Infrastructure.NbaStats.Models;
 
 namespace NbaDashboard.Api.Tests;
@@ -19,7 +21,7 @@ public class GamesControllerTests : IClassFixture<TestWebApplicationFactory>
         _client = factory.CreateClient();
         _fakeNba = factory.FakeNbaClient;
         // Clear scoreboard cache between tests to prevent cross-test interference
-        factory.Services.GetRequiredService<IMemoryCache>().Remove("scoreboard_today");
+        factory.Services.GetRequiredService<IMemoryCache>().Remove(GamesController.ScoreboardKey(NbaCalendar.Today()));
     }
 
     [Fact]
@@ -135,17 +137,13 @@ public class GamesControllerTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
-    public async Task GetUpcoming_NbaApiFailure_ReturnsEmptyArray()
+    public async Task GetUpcoming_NbaApiFailure_IsUnavailableNotAnEmptyDay()
     {
         _fakeNba.SetupThrow(new HttpRequestException("NBA API down"));
 
         var resp = await _client.GetAsync("/api/games/upcoming");
 
-        resp.EnsureSuccessStatusCode();
-        var result = await resp.Content.ReadFromJsonAsync<List<UpcomingGameDto>>();
-
-        Assert.NotNull(result);
-        Assert.Empty(result);
+        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, resp.StatusCode);
     }
 
     [Fact]

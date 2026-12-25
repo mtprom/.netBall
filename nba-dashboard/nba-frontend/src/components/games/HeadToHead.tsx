@@ -59,9 +59,10 @@ export default function HeadToHead({ entry, standings, averages }: Props) {
             <tbody>
               {METERS.map(({ key, label }) => {
                 const [a, b] = [means[0]![key], means[1]![key]]
+                const share = a !== null && b !== null ? { ["--share" as string]: `${a + b > 0 ? (a / (a + b)) * 100 : 50}%` } : undefined
                 return (
-                  <tr key={key} className="metered" style={{ ["--share" as string]: `${a + b > 0 ? (a / (a + b)) * 100 : 50}%` }}>
-                    <td>{a.toFixed(1)}</td><th scope="row">{label}</th><td>{b.toFixed(1)}</td>
+                  <tr key={key} className={share && "metered"} style={share}>
+                    <td>{a?.toFixed(1) ?? "–"}</td><th scope="row">{label}</th><td>{b?.toFixed(1) ?? "–"}</td>
                   </tr>
                 )
               })}

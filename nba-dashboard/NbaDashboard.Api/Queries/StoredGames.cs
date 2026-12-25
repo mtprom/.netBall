@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats.Models;
@@ -12,7 +13,6 @@ namespace NbaDashboard.Api.Queries;
 public static class StoredGames
 {
     public const string DateFormat = "yyyy-MM-dd";
-    private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
 
     public sealed record ListedGame(string Id, int HomeTeamId, int VisitorTeamId, bool Postponed, bool Began);
     public sealed record FinalScore(DateTime Date, int HomeTeamId, int VisitorTeamId, int HomeScore, int VisitorScore);
@@ -21,25 +21,50 @@ public static class StoredGames
 
     /// <summary>
     /// Stored finals. The worker marks a game Final before checking its box score, so a failed download can
-    /// leave 0-0. No NBA game ends level, and such a row is not a result.
+    /// leave 0-0, or a score for one team only. No NBA game ends level or with a team on zero.
     /// </summary>
     public static IQueryable<Game> Finals(AppDbContext db) =>
-        db.Games.AsNoTracking().Where(g => g.Status == "Final" && g.HomeScore != g.VisitorScore);
+        db.Games.AsNoTracking().Where(g => g.Status == "Final"
+            && g.HomeScore > 0 && g.VisitorScore > 0 && g.HomeScore != g.VisitorScore);
 
-    public static int CurrentSeasonYear()
-    {
-        var now = DateTime.UtcNow;
-        return now.Month >= 10 ? now.Year : now.Year - 1;
-    }
+    /// <summary>
+    /// Player rows from finals the player entered. A box score also lists the players who sat out, with
+    /// zero minutes, and those rows must not count as games played.
+    /// </summary>
+    public static IQueryable<PlayerGameStats> Appearances(AppDbContext db) =>
+        db.PlayerGameStats.Where(s => s.Minutes > 0 && s.Game.Status == "Final"
+            && s.Game.HomeScore > 0 && s.Game.VisitorScore > 0 && s.Game.HomeScore != s.Game.VisitorScore);
 
-    public static DateOnly TodayEastern() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Eastern));
+    /// <summary>
+    /// One season row per player. The provider lists a player under the latest team only, so the row for a
+    /// team the player left stays behind and stops updating.
+    /// </summary>
+    public static IEnumerable<PlayerSeasonStats> LatestPerPlayer(IEnumerable<PlayerSeasonStats> season) =>
+        season.GroupBy(s => s.PlayerId)
+            .Select(g => g.OrderByDescending(s => s.UpdatedAt).ThenByDescending(s => s.GamesPlayed).ThenByDescending(s => s.Id).First());
+
+    /// <summary>
+    /// Points over twice the shooting possessions, from totals. Averaging each game's rate would let a game
+    /// with one shot count as much as a game with twenty. Null without an attempt.
+    /// </summary>
+    public static decimal? TrueShooting(int points, int fieldGoalsAttempted, int freeThrowsAttempted) =>
+        Rate(points, 2 * (fieldGoalsAttempted + 0.44m * freeThrowsAttempted));
+
+    /// <summary>Null without an attempt.</summary>
+    public static decimal? EffectiveFieldGoalPct(int fieldGoalsMade, int threePointersMade, int fieldGoalsAttempted) =>
+        Rate(fieldGoalsMade + 0.5m * threePointersMade, fieldGoalsAttempted);
+
+    private static decimal? Rate(decimal made, decimal attempts) => attempts == 0 ? null : made / attempts;
+
+    public static int CurrentSeasonYear() => NbaCalendar.CurrentSeason();
+    public static DateOnly TodayEastern() => NbaCalendar.Today();
 
     // Game.Date is midnight UTC of the NBA's calendar date, so it must never be shifted to a local zone.
     public static string Day(DateTime date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
     public static string Day(DateOnly date) => date.ToString(DateFormat, CultureInfo.InvariantCulture);
     public static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
     public static decimal Round(decimal value) => Math.Round(value, 1, MidpointRounding.AwayFromZero);
-    public static decimal Average(int total, int games) => games == 0 ? 0m : Round((decimal)total / games);
+    public static decimal? Average(int total, int games) => games == 0 ? null : Round((decimal)total / games);
 
     /// <summary>The games a saved scoreboard lists, or null when there is no readable list.</summary>
     public static List<ListedGame>? ListedGames(CachedScoreboard? scoreboard)
@@ -128,6 +153,7 @@ public static class StoredGames
             Allowed = Average(scores.Sum(g => g.Allowed), scores.Count),
             Rebounds = Average(box.Sum(b => b.Rebounds), box.Count),
             Assists = Average(box.Sum(b => b.Assists), box.Count),
+            BoxScoreGames = box.Count,
             Through = own.Count == 0 ? null : Day(own.Max(g => g.Date)),
         };
     }
@@ -197,18 +223,6 @@ public static class StoredGames
         }).ToList();
     }
 
-    /// <summary>
-    /// Five players for 48 minutes is 240, and each overtime adds 25. Both teams must agree, within two
-    /// minutes for rounding. Anything else means player rows are missing, and the answer is unknown.
-    /// </summary>
-    public static int? Overtimes(decimal homeMinutes, decimal visitorMinutes)
-    {
-        static int? Count(decimal total)
-        {
-            var periods = (int)Math.Round((total - 240m) / 25m, MidpointRounding.AwayFromZero);
-            return periods >= 0 && Math.Abs(total - 240m - periods * 25m) <= 2m ? periods : null;
-        }
-        var home = Count(homeMinutes);
-        return home == Count(visitorMinutes) ? home : null;
-    }
+    /// <inheritdoc cref="TeamMinutes.Overtimes"/>
+    public static int? Overtimes(decimal homeMinutes, decimal visitorMinutes) => TeamMinutes.Overtimes(homeMinutes, visitorMinutes);
 }

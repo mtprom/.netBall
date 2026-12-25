@@ -28,8 +28,7 @@ export default function GamePreviewPage() {
   const [params, setParams] = useSearchParams()
   const feature = useRef<HTMLDivElement>(null)
 
-  // No polling. Each request extends the endpoint's 30-minute sliding cache, so a page that kept
-  // asking would keep an old slate alive for every reader.
+  // No polling. This page is for planning, and the slate loads once per visit.
   const upcoming = useRequest("upcoming", getUpcomingGames)
   const standings = useRequest("standings", getStandings)
   const games = inTipOrder(upcoming.data ?? [])
