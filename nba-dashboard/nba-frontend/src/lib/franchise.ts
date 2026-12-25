@@ -9,6 +9,7 @@ const FORMER: Record<number, [through: number, identity: Identity | null][]> = {
   1610612763: [[2000, { fullName: "Vancouver Grizzlies", name: "Grizzlies", abbreviation: "VAN" }]],
   1610612760: [[2007, { fullName: "Seattle SuperSonics", name: "SuperSonics", abbreviation: "SEA" }]],
   1610612751: [[2011, { fullName: "New Jersey Nets", name: "Nets", abbreviation: "NJN" }]],
+  1610612746: [[2014, { fullName: "Los Angeles Clippers", name: "Clippers", abbreviation: "LAC" }]],
   // The league credits the first Charlotte Hornets to today's Charlotte team, not to New Orleans.
   1610612766: [
     [2001, { fullName: "Charlotte Hornets", name: "Hornets", abbreviation: "CHH" }],
