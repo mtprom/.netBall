@@ -1,8 +1,7 @@
 import { useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { loadEdition } from "@/api/editions"
-import { getMatchupHistory, getSeasonAverages, getUpcomingGames } from "@/api/games"
-import { getResults, getTeamAverages } from "@/api/pending"
+import { getMatchupHistory, getSeasonAverages, getUpcomingGames, getResults, getTeamAverages } from "@/api/games"
 import { getStandings } from "@/api/standings"
 import HeadToHead from "@/components/games/HeadToHead"
 import MatchPoster from "@/components/games/MatchPoster"
@@ -13,7 +12,7 @@ import Icon from "@/components/paper/Icon"
 import { Bones, Message, Notice } from "@/components/paper/States"
 import PlayersToWatch from "@/components/players/PlayersToWatch"
 import ResultDialog from "@/components/results/ResultDialog"
-import { FinalsDialog } from "@/components/results/ScoreStrip"
+import { CoverageNotice, FinalsDialog } from "@/components/results/ScoreStrip"
 import { TEAM_INFO } from "@/data/teams"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRequest } from "@/hooks/useRequest"
@@ -141,9 +140,10 @@ function Preview({ entry, standings, standingsFailed, featureRef, children }: Pr
       <SectionHead title="Head to head">
         {finals.data && finals.data.games.length > 0 && <button type="button" className="link" onClick={() => setOpen("all")}>{day === easternToday() ? "Last night’s scores" : "The night before"} <Icon name="right" /></button>}
       </SectionHead>
+      {finals.data && <CoverageNotice slate={finals.data} />}
       {standingsFailed && <Notice>Standings didn’t load, so records and form are missing.</Notice>}
       {averages.state === "error" && <Notice onRetry={averages.retry} busy={averages.refreshing}>Team averages didn’t load.</Notice>}
-      {averages.state === "loading" ? <Bones rows={1} height={230} label="Loading the comparison" /> : <HeadToHead entry={entry} standings={standings} averages={averages.data ?? []} pending={averages.state === "unavailable"} />}
+      {averages.state === "loading" ? <Bones rows={1} height={230} label="Loading the comparison" /> : <HeadToHead entry={entry} standings={standings} averages={averages.data ?? []} />}
 
       <div className="pairs meetings-row">
         <section>

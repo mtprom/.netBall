@@ -66,7 +66,7 @@ export default function HotPage() {
                 <p className="mt-2"><small>
                   {board!.eligible !== null
                     ? <>Ranked across {plural(board!.eligible, "player")} with at least {window} earlier appearances{board!.through && `, through ${formatDay(board!.through, { month: "long", day: "numeric" })}`}.</>
-                    : <>Drawn from the players with the strongest and weakest overall form, so some large jumps may be missing.</>}
+                    : <>The number of eligible players is unavailable.</>}
                   {" "}Changes are worked out before rounding.
                 </small></p>
               </>
@@ -89,7 +89,7 @@ export default function HotPage() {
 
 function TopJump({ player, window }: { player: ScoringJump; window: number }) {
   const { playerName, team, ptsAvg, baselinePtsAvg, ptsDelta, baselineGamesPlayed } = player
-  const change = Math.abs(ptsDelta).toFixed(1)
+  const change = ptsDelta ? ptsDelta.toFixed(1) : "less than 0.1"
   return (
     <section className="feature surge" aria-labelledby="surge-title">
       <div className="feature-copy">
@@ -98,7 +98,7 @@ function TopJump({ player, window }: { player: ScoringJump; window: number }) {
         <p className="copy">{playerName} averaged {ptsAvg.toFixed(1)} points over the last {window} appearances, up from {baselinePtsAvg.toFixed(1)} {baselineGamesPlayed ? `in ${baselineGamesPlayed} earlier ones this season` : "earlier this season"}.</p>
         <Link className="primary" to={playerPath(player.playerId, playerName)}>Player profile <Icon name="right" /></Link>
       </div>
-      <Poster teamId={team.id} value={signed(ptsDelta)} label="Points per game" caption={longName(team)} />
+      <Poster teamId={team.id} value={ptsDelta ? signed(ptsDelta) : "+<0.1"} label="Points per game" caption={longName(team)} />
     </section>
   )
 }

@@ -11,9 +11,9 @@ const METERS = [
   { key: "assists", label: "Assists per game" },
 ] as const
 
-type Props = { entry: UpcomingGame; standings: StandingsEntry[]; averages: TeamAverages[]; pending: boolean }
+type Props = { entry: UpcomingGame; standings: StandingsEntry[]; averages: TeamAverages[] }
 
-export default function HeadToHead({ entry, standings, averages, pending }: Props) {
+export default function HeadToHead({ entry, standings, averages }: Props) {
   const teams = [entry.visitorTeam, entry.homeTeam]
   const day = slateDay(entry)
   const rows = teams.map(team => standings.find(row => row.team.id === team.id))
@@ -73,7 +73,6 @@ export default function HeadToHead({ entry, standings, averages, pending }: Prop
             </tbody>
           )}
         </table>
-        {pending && <p className="muted">Scoring, rebounding and assist averages aren’t available yet.</p>}
       </div>
       {combatant(teams[1], 1)}
     </div>

@@ -86,7 +86,7 @@ export function createApi(now = new Date()) {
   function averages(id: number, before?: SimGame) {
     const list = before ? seasonGames(id, before.season).filter(g => g.date < before.date) : seasonGames(id)
     const side = (g: SimGame, k: "reb" | "ast") => g.box![g.home === id ? 0 : 1].reduce((s, l) => s + l[k], 0)
-    return { teamId: id, gamesPlayed: list.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: round(mean(list.map(g => side(g, "reb")))), assists: round(mean(list.map(g => side(g, "ast")))), lastPlayed: list[0]?.date ?? null }
+    return { teamId: id, gamesPlayed: list.length, ...record(list, id), points: round(mean(list.map(g => mine(g, id)[0]))), allowed: round(mean(list.map(g => mine(g, id)[1]))), rebounds: round(mean(list.map(g => side(g, "reb")))), assists: round(mean(list.map(g => side(g, "ast")))), through: list[0]?.date ?? null, lastPlayed: list[0]?.date ?? null }
   }
 
   function history(q: URLSearchParams, state: Scenario) {

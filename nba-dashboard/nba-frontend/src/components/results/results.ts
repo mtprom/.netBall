@@ -3,7 +3,7 @@ import { formatDay } from "../../lib/format"
 import type { Result } from "../../types/daily"
 
 export const abbr = (id: number) => TEAM_INFO[id]?.abbreviation ?? "NBA"
-export const overtime = (count: number) => (count === 0 ? "" : count === 1 ? "OT" : `${count}OT`)
+export const overtime = (count: number | null) => (!count ? "" : count === 1 ? "OT" : `${count}OT`)
 export const finalLabel = (game: Result) => ["Final", overtime(game.overtimes)].filter(Boolean).join(" / ")
 
 /** The same game from one team's side. */

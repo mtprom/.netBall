@@ -11,10 +11,9 @@ await vite.close()
 const jump = (playerName, ptsDelta, ptsAvg = 20) => ({ playerId: 1, playerName, team: { id: 1 }, gamesPlayed: 5, ptsAvg, baselinePtsAvg: ptsAvg - ptsDelta, ptsDelta })
 const row = (id, streak, extra = {}) => ({ team: { id }, streak, wins: 15, losses: 10, winPct: 0.6, ...extra })
 
-test("jumps rank by points gained and leave out declines", () => {
-  const players = [jump("A", -4), jump("B", 2), jump("C", 0), jump("D", 9.1), jump("E", 2, 25), jump("F", 1), jump("G", 3), jump("H", 0.5)]
-  assert.deepEqual(form.topJumps(players).map(p => p.playerName), ["D", "G", "E", "B", "F"])
-  assert.deepEqual(form.topJumps([jump("A", -1)]), [])
+test("jumps keep the API’s unrounded order and limit the list to five", () => {
+  const players = [jump("A", 1.1, 10), jump("B", 1.1, 20), jump("C", 1), jump("D", 0.1), jump("E", 0), jump("F", 0)]
+  assert.deepEqual(form.topJumps(players).map(p => p.playerName), ["A", "B", "C", "D", "E"])
 })
 
 test("streaks keep the five longest, break ties by win rate and count the rest", () => {
