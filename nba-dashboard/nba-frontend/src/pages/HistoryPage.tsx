@@ -75,7 +75,11 @@ export default function HistoryPage() {
             </Message>
           </div>
         ) : <>
-          {state === "error" && <Notice onRetry={retry} busy={refreshing}>The latest refresh failed. These numbers may be out of date.</Notice>}
+          {(state === "error" || data.metrics.seasonsCovered < toSeason - fromSeason + 1) &&
+            <Notice onRetry={retry} busy={refreshing}>
+              {state === "error" && "The latest refresh failed. These numbers may be out of date. "}
+              Games are available for {data.metrics.seasonsCovered} of {toSeason - fromSeason + 1} selected seasons.
+            </Notice>}
           <ArchiveSummary filter={filter} metrics={data.metrics} seasons={data.seasonStats} />
           {teamId === null ? <League data={data} full={fromSeason === FIRST_SEASON && toSeason === latest} />
             : <Team key={key} data={data} filter={{ ...filter, teamId }} month={params.get("month")} onMonth={setMonth} />}

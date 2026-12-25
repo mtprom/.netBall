@@ -10,6 +10,7 @@ export default function Tonight({ games, standings }: { games: UpcomingGame[]; s
   const slate = games.filter(entry => slateDay(entry) === today)
   const pick = featured(slate, standings)
   if (!pick) return null
+  const complete = slate.every(({ game }) => [game.homeTeamId, game.visitorTeamId].every(id => standings.some(row => row.team.id === id)))
   const { game } = pick
   const side = (team: Team) => {
     const row = standings.find(entry => entry.team.id === team.id)
@@ -19,7 +20,7 @@ export default function Tonight({ games, standings }: { games: UpcomingGame[]; s
     <section className="tonight" aria-label="Today’s feature">
       <div>
         <p className="kicker">Today’s feature</p>
-        <small>{standings.length ? "Best combined record on the slate" : "First on the slate"}</small>
+        <small>{complete ? "Best combined record on the slate" : "From today’s slate"}</small>
       </div>
       <p className="tonight-match">{side(pick.visitorTeam)}<i>{game.neutralSite ? "vs." : "at"}</i>{side(pick.homeTeam)}</p>
       <p className="tonight-when"><b>{whenText(pick)}</b>{game.arena && <small>{game.arena}</small>}</p>

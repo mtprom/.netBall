@@ -38,7 +38,7 @@ export default function PlayerRecent({ player, games, size, stat, onSize, onStat
               {RECENT_STATS.map(entry => <div key={entry.value}><dt><abbr title={`${entry.title} per game`} className="no-underline">{entry.label}</abbr></dt><dd>{(latest.reduce((sum, game) => sum + game[entry.value], 0) / latest.length).toFixed(1)}</dd></div>)}
             </dl>
             <div className="bar">
-              <small>Per game, {latest.length < size ? `${plural(latest.length, "appearance")} on record` : `last ${size} appearances`}</small>
+              <small>Per game, {latest.length < size ? `${plural(latest.length, "appearance")} available` : `last ${size} appearances`}</small>
               <Segments label="Games shown" value={size} onChange={onSize} options={[{ value: 5, label: "Last 5" }, { value: 10, label: "Last 10" }]} />
             </div>
           </>}

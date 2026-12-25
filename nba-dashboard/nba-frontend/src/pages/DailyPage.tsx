@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom"
 import type { Edition } from "../api/daily"
 import { loadEdition, toPaper } from "../api/editions"
 import { getResults, getUpcomingGames } from "../api/games"
+import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "../api/standings"
 import Correction from "../components/daily/Correction"
 import EditionBar from "../components/daily/EditionBar"
@@ -10,7 +11,7 @@ import FrontPage from "../components/daily/FrontPage"
 import TeamPanel from "../components/daily/TeamPanel"
 import Tonight from "../components/daily/Tonight"
 import { Bones, Message, Notice } from "../components/paper/States"
-import ScoreStrip, { CoverageNotice } from "../components/results/ScoreStrip"
+import ScoreStrip, { ResultsStatus } from "../components/results/ScoreStrip"
 import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
 import { chicagoDate, formatDay } from "../lib/format"
@@ -73,8 +74,9 @@ export default function DailyPage() {
         : edition.state === "error" ? <div className="py-7"><Message level={1} title="The edition didn’t load" onRetry={edition.retry} busy={edition.refreshing}>Scores and team pages still work.</Message></div>
         : <NoEdition date={date} today={today} revision={revision} onLatest={() => change("revision", null)} />}
       {results && !(paper?.schedule === "unconfirmed" && results.games.length === 0) && <ScoreStrip slate={results} title={lastNight ? "Last night" : formatDay(gameDate, { month: "short", day: "numeric" })} />}
-      {results && <CoverageNotice slate={results} />}
-      {slate.state === "error" && <Notice onRetry={slate.retry} busy={slate.refreshing}>{results ? "The latest score check failed. These finals may be out of date." : "Final scores didn’t load."}</Notice>}
+      {settled && <ResultsStatus request={slate} />}
+      <StandingsNotice request={standings} />
+      {date === today && upcoming.state === "error" && <Notice onRetry={upcoming.retry} busy={upcoming.refreshing}>Today’s schedule didn’t load.</Notice>}
       {date === today && upcoming.data && <Tonight games={upcoming.data} standings={standings.data ?? []} />}
       <TeamPanel teamId={teamId} onTeam={chooseTeam} standings={standings.data ?? []} />
     </>
@@ -96,7 +98,7 @@ function NoEdition({ date, today, revision, onLatest }: { date: string; today: s
     <div className="no-edition">
       <p className="kicker">Morning paper</p>
       <h1>{date === today ? "No edition yet." : "No edition for this date."}</h1>
-      <p className="copy" role="status">{date === today ? "Today’s paper hasn’t been published. The numbers below are current." : `Nothing was published on ${formatDay(date, { month: "long", day: "numeric", year: "numeric" })}.`}</p>
+      <p className="copy" role="status">{date === today ? "Today’s paper hasn’t been published. Check below for available results." : `Nothing was published on ${formatDay(date, { month: "long", day: "numeric", year: "numeric" })}.`}</p>
     </div>
   )
 }

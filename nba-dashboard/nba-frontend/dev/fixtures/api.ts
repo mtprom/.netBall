@@ -209,7 +209,7 @@ export function createApi(now = new Date()) {
       const s = (q.get("query") ?? "").trim().toLowerCase() // accent sensitive, like the current endpoint
       return state === "empty" || !s ? [] : players.filter(x => x.name.toLowerCase().includes(s)).slice(0, 20).map(x => { const y = rowsFor(x.id); return { playerId: x.id, playerName: x.name, position: x.pos, jerseyNumber: x.num, currentTeamId: x.team, currentTeamName: TEAM_INFO[x.team].fullName, currentTeamAbbreviation: TEAM_INFO[x.team].abbreviation, isActive: true, firstSeasonYear: Math.min(...y.map(z => z.g.season)), lastSeasonYear: Math.max(...y.map(z => z.g.season)), gamesPlayed: y.length } })
     }
-    if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, gameLog: [], seasonStats: [] }
+    if (p === "/api/players/history") { const h = playerHistory(q); return h && state === "empty" ? { ...h, metrics: { ...h.metrics, totalGames: 0, seasonsCovered: 0 }, gameLog: [], seasonStats: [] }
       // Short records: the last digit of an odd player id is the number of appearances.
       : h && state === "partial" && h.player.playerId % 2 ? { ...h, gameLog: h.gameLog.slice(0, h.player.playerId % 10) } : h }
     if (p === "/api/history") return state === "empty" ? { metrics: { totalGames: 0, seasonsCovered: 0, avgMarginOfVictory: 0 }, seasonBarData: [], heatmapData: [], closestGames: [], blowoutGames: [], seasonStats: [], bestWorstGames: null, leaguePlacement: null } : history(q, state)
@@ -223,7 +223,7 @@ export function createApi(now = new Date()) {
       return { team: team(a), opponent: team(b), games: state === "empty" ? [] : l.map(g => ({ game: gameDto(g), homeTeam: team(g.home), visitorTeam: team(g.away), homePlayerStats: g.box![0].map(statRow), visitorPlayerStats: g.box![1].map(statRow) })), teamWins: state === "empty" ? 0 : w, opponentWins: state === "empty" ? 0 : l.length - w }
     }
     // Proposed
-    if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
+    if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: state === "empty" ? 0 : l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/recent$/))) { const id = +m[1]; return { teamId: id, seasonYear: current, games: state === "empty" ? [] : seasonGames(id).slice(0, Number(q.get("limit") ?? 9)).map(result) } }
     if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map(id => averages(id))
     if (p === "/api/hot/scoring") { const window = windowOf(q), l = state === "empty" ? [] : form(window); return { window, through: lastDay, eligible: l.length, players: l.filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5) } }

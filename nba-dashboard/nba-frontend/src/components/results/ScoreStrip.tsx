@@ -1,10 +1,13 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
+import type { Loaded } from "../../hooks/useRequest"
+import { gamePath } from "../../lib/links"
 import type { Result, SlateResults } from "../../types/daily"
 import { formatDay } from "../../lib/format"
 import Dialog from "../paper/Dialog"
 import Icon from "../paper/Icon"
 import TeamMark, { Club } from "../paper/TeamMark"
-import { Notice } from "../paper/States"
+import { Bones, Notice } from "../paper/States"
 import ResultDialog from "./ResultDialog"
 import { abbr, finalLabel, overtime } from "./results"
 
@@ -59,11 +62,32 @@ export function FinalsDialog({ slate, onOpen, onClose }: { slate: SlateResults; 
   )
 }
 
-export function CoverageNotice({ slate }: { slate: SlateResults }) {
+export function ResultsStatus({ request }: { request: Loaded<SlateResults> }) {
+  const { data, state, retry, refreshing } = request
+  if (state === "loading") return <Bones rows={1} label="Loading final scores" />
+  const refresh = { onRetry: retry, busy: refreshing }
+  if (state === "error") return <>
+    <Notice {...refresh}>{data ? "The latest score check failed. These finals may be out of date." : "Final scores didn’t load."}</Notice>
+    {data && <CoverageNotice slate={data} />}
+  </>
+  if (!data) return null
+  if (data.coverage !== "complete") return <CoverageNotice slate={data} {...refresh} />
+  const first = data.games[0]
+  if (!first) return null
+  const count = data.games.length
+  return (
+    <div className="results-ready">
+      <p role="status"><strong>The results are in.</strong> {count} {count === 1 ? "game is" : "games are"} ready to review.</p>
+      <Link className="link" to={gamePath(first)}>Open Game Center · {abbr(first.visitorTeamId)} at {abbr(first.homeTeamId)} <Icon name="right" /></Link>
+    </div>
+  )
+}
+
+function CoverageNotice({ slate, ...refresh }: { slate: SlateResults; onRetry?: () => void; busy?: boolean }) {
   if (slate.coverage === "complete") return null
   const day = formatDay(slate.gameDate, { month: "long", day: "numeric" })
   if (slate.expected === null || slate.coverage === "unknown") {
-    return <Notice>{slate.games.length ? "Some finals may be missing." : "No finals are available."} We can’t confirm the full schedule for {day}.</Notice>
+    return <Notice {...refresh}>{slate.games.length ? "Some finals may be missing." : "No finals are available."} We can’t confirm the full schedule for {day}.</Notice>
   }
-  return <Notice>{slate.games.length} of {slate.expected} finals are in for {day}. The rest are still being checked.</Notice>
+  return <Notice {...refresh}>{slate.games.length} of {slate.expected} finals are in for {day}. The rest are still being checked.</Notice>
 }

@@ -1,4 +1,6 @@
-import { Route, Routes } from "react-router-dom"
+import { Link, Route, Routes } from "react-router-dom"
+import { Message } from "@/components/paper/States"
+import { usePageTitle } from "@/hooks/usePageTitle"
 import Layout from "@/components/layout/Layout"
 import ComparePage from "@/pages/ComparePage"
 import DailyPage from "@/pages/DailyPage"
@@ -9,6 +11,17 @@ import HotPage from "@/pages/HotPage"
 import PlayerHistoryPage from "@/pages/PlayerHistoryPage"
 import ReadingRoomPage from "@/pages/ReadingRoomPage"
 import StandingsPage from "@/pages/StandingsPage"
+
+function NotFound() {
+  usePageTitle("Page not found")
+  return (
+    <div className="py-10">
+      <Message level={1} title="Page not found" action={<Link className="primary" to="/">Back to Daily</Link>}>
+        Check the address or choose a section above.
+      </Message>
+    </div>
+  )
+}
 
 export default function App() {
   return (
@@ -24,6 +37,7 @@ export default function App() {
         <Route path="/compare" element={<ComparePage />} />
         <Route path="/hot" element={<HotPage />} />
         <Route path="/history" element={<HistoryPage />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )

@@ -56,6 +56,10 @@ export function useRequest<T>(key: string | null, load: () => Promise<T>, every?
     state: current ? snapshot.state : "loading",
     refreshing: current ? snapshot.refreshing : true,
     loadedAt: current ? snapshot.loadedAt : null,
-    retry: () => window.dispatchEvent(new Event(RETRY)),
+    retry: () => {
+      // Partial and stale responses can be successful. Refresh this one plus any failures.
+      if (current && !failed && !snapshot.refreshing) void run(key)
+      window.dispatchEvent(new Event(RETRY))
+    },
   }
 }

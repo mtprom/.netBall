@@ -8,7 +8,7 @@ import Side from "@/components/compare/Side"
 import { PageHead, SectionHead, Segments } from "@/components/paper/controls"
 import Icon from "@/components/paper/Icon"
 import Plot from "@/components/paper/Plot"
-import { Notice } from "@/components/paper/States"
+import LogNotice from "@/components/player-history/LogNotice"
 import { CHART } from "@/data/palette"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRememberPlayer } from "@/hooks/useRememberPlayer"
@@ -56,14 +56,13 @@ export default function ComparePage() {
   }
   const other = picking === null ? null : [right, left][picking]
   const otherId = picking === null ? null : ids[1 - picking]
-  const stale = requests.find(request => request?.state === "error" && request.data)
 
   return (
     <>
       <PageHead kicker="Compare players" title={<>Head to <em>head.</em></>}>
         <Segments label="Recent appearances" value={size} onChange={next => put({ last: next === 10 ? "10" : null })} options={[{ value: 5, label: "Last 5" }, { value: 10, label: "Last 10" }]} />
       </PageHead>
-      {stale && <Notice onRetry={stale.retry} busy={stale.refreshing}>The latest refresh failed. These numbers may be out of date.</Notice>}
+      {requests.map((request, i) => request && <LogNotice key={ids[i]} request={request} />)}
 
       <div className="compare">
         <Side request={requests[0]} games={games[0]} onChange={() => setPicking(0)} />

@@ -35,7 +35,7 @@ export default function Side({ request, games, onChange }: Props) {
           <div>
             <p className="kicker">{[player.currentTeamName || "No current team", player.position, player.jerseyNumber && `#${player.jerseyNumber}`].filter(Boolean).join(" / ")}</p>
             <h2><Link to={playerPath(player.playerId, player.playerName)}>{first} <span>{rest.join(" ")}</span></Link></h2>
-            <small>{games.length ? span(games) : "No appearances on record"}</small>
+            <small>{games.length ? span(games) : "No appearances available"}</small>
           </div>
         </div>
       ) : request?.state === "error" ? (

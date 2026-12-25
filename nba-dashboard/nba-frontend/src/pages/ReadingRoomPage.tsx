@@ -4,7 +4,7 @@ import { loadEdition } from "../api/editions"
 import Correction from "../components/daily/Correction"
 import { EvidenceTable } from "../components/daily/StoryDialogs"
 import { useEditionDates } from "../components/daily/useEditions"
-import { Bones, Message } from "../components/paper/States"
+import { Bones, Message, Notice } from "../components/paper/States"
 import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
 import { chicagoDate, prose } from "../lib/format"
@@ -79,13 +79,18 @@ export default function ReadingRoomPage() {
     <EditionNavigation key={date} date={valid ? date : ""} editions={days} />
     {!valid ? <Message title="Choose a valid edition date" level={1} />
       : edition.state === "loading" ? <Bones rows={1} height={350} label="Loading stories" />
-      : edition.state === "error" ? <Message title="Stories didn’t load" level={1} onRetry={edition.retry} busy={edition.refreshing} />
+      : !paper && edition.state === "error" ? <Message title="Stories didn’t load" level={1} onRetry={edition.retry} busy={edition.refreshing} />
       : !paper ? <Message title="No edition for this date" level={1}>Choose another date to browse the Reading Room.</Message>
       : <>
         <Correction paper={paper} onRevision={n => change("revision", n?.toString() ?? null)} />
         {paper.reconstructed && <span className="tag">Reconstructed</span>}
         {paper.note && <p>{paper.note}</p>}
-        {paper.reason && <p>{paper.reason}</p>}
+        {(edition.state === "error" || paper.status === "limited") &&
+          <Notice onRetry={edition.retry} busy={edition.refreshing}>
+            {edition.state === "error" && "The latest check failed. Showing the earlier edition. "}
+            {paper.status === "limited" && <>Limited edition. {paper.reason ?? (paper.schedule === "unconfirmed" ? "The schedule could not be confirmed." : "")}</>}
+          </Notice>}
+        {paper.status !== "limited" && paper.reason && <p>{paper.reason}</p>}
         {paper.stories.some(item => !item.body.length && !item.evidence) &&
           <p className="copy my-4">This edition includes headlines without article text or evidence. Only published details are shown.</p>}
         {selected !== null && !story && <p role="status">This story is unavailable in this edition.</p>}

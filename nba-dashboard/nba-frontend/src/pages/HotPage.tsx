@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom"
 import { loadScoring } from "@/api/hot"
+import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "@/api/standings"
 import FormTable, { type FormView } from "@/components/hot/FormTable"
 import ScoringJumps from "@/components/hot/ScoringJumps"
@@ -74,11 +75,12 @@ export default function HotPage() {
         </section>
         <section>
           <div className="bar"><h2 className="!text-[25px]">Winning streaks</h2><Link className="link" to="/standings">Standings <Icon name="right" /></Link></div>
-          {standings.state === "error" && standings.data && <Notice onRetry={standings.retry} busy={standings.refreshing}>The latest refresh failed. These streaks may be out of date.</Notice>}
+          {standings.data && <StandingsNotice request={standings} />}
           {standings.state === "loading" ? <Bones rows={5} height={46} label="Loading winning streaks" />
             : !standings.data ? <Message title="Streaks didn’t load" onRetry={standings.retry} busy={standings.refreshing} />
+            : !standings.data.length ? null
             : runs.length ? <WinningStreaks runs={runs} more={more} />
-            : <p className="copy muted">No team has won two in a row.</p>}
+            : <p className="copy muted">No listed team has won two in a row.</p>}
         </section>
       </div>
 

@@ -96,6 +96,8 @@
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; margin-bottom: 10px; }
   .split { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr); gap: var(--gap); }
   .split > * + * { border-left: 1px solid var(--rule); padding-left: var(--gap); }
+  .results-ready { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; padding: 12px 0; font-size: 14px; }
+  .results-ready strong { color: var(--rust); }
   .notice { display: flex; align-items: center; gap: 10px; padding: 14px; margin: 22px 0; background: var(--wash); font-size: 13px; line-height: 1.5; }
   .notice .icon { color: var(--rust); }
   .notice .link { min-height: 24px; font-size: 13px; }

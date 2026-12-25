@@ -1,19 +1,16 @@
 import { useSearchParams } from "react-router-dom"
+import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "@/api/standings"
 import { Picker, SectionHead, Segments } from "@/components/paper/controls"
 import Poster from "@/components/paper/Poster"
-import { Bones, Message, Notice } from "@/components/paper/States"
+import { Bones, Message } from "@/components/paper/States"
 import ConferenceTable from "@/components/standings/ConferenceTable"
 import TeamRatings from "@/components/standings/TeamRatings"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRequest } from "@/hooks/useRequest"
-import { chicagoDate, formatDay } from "@/lib/format"
+import { formatDay } from "@/lib/format"
 import { seasonLabel, seasonOf } from "@/lib/season"
 import { conferenceOf, hasLastSeven, raceStory, rulesFor, type Conference, type Order, type RaceStory } from "@/lib/standings"
-
-const LEAGUE_SIZE = 30
-/** The table refreshes every morning, so a day and a half means a refresh was missed. */
-const OLD = 36 * 36e5
 
 export default function StandingsPage() {
   usePageTitle("Standings")
@@ -39,8 +36,7 @@ export default function StandingsPage() {
   const rules = rulesFor(season)
   const seven = hasLastSeven(all)
   const story = raceStory(all, conference)
-  const { through, updatedAt } = all[0] ?? {}
-  const old = updatedAt !== undefined && Date.now() - Date.parse(updatedAt) > OLD
+  const { through } = all[0] ?? {}
 
   return (
     <>
@@ -53,9 +49,7 @@ export default function StandingsPage() {
         : !all.length ? <Message title="No standings yet">The {seasonLabel(season)} table appears once the season’s first results are in.</Message>
         : (
           <>
-            {request.state === "error" ? <Notice onRetry={request.retry} busy={request.refreshing}>The latest refresh failed. These standings may be out of date.</Notice>
-              : old && <Notice>These standings were last refreshed on {formatDay(chicagoDate(new Date(updatedAt!)), { month: "long", day: "numeric" })}. Later results are not counted.</Notice>}
-            {all.length < LEAGUE_SIZE && <Notice>{all.length} of {LEAGUE_SIZE} teams arrived. Missing teams are left out, and the seeds shown are official.</Notice>}
+            <StandingsNotice request={request} />
             {story && <Race story={story} season={season} through={through} />}
 
             <div className={story ? "stand-tools ruled" : "stand-tools"}>

@@ -2,6 +2,7 @@ import { useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { loadEdition } from "@/api/editions"
 import { getMatchupHistory, getSeasonAverages, getUpcomingGames, getResults, getTeamAverages } from "@/api/games"
+import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "@/api/standings"
 import HeadToHead from "@/components/games/HeadToHead"
 import MatchPoster from "@/components/games/MatchPoster"
@@ -12,7 +13,7 @@ import Icon from "@/components/paper/Icon"
 import { Bones, Message, Notice } from "@/components/paper/States"
 import PlayersToWatch from "@/components/players/PlayersToWatch"
 import ResultDialog from "@/components/results/ResultDialog"
-import { CoverageNotice, FinalsDialog } from "@/components/results/ScoreStrip"
+import { ResultsStatus, FinalsDialog } from "@/components/results/ScoreStrip"
 import { TEAM_INFO } from "@/data/teams"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRequest } from "@/hooks/useRequest"
@@ -62,6 +63,7 @@ export default function GamePreviewPage() {
 
       {upcoming.state === "error" && upcoming.data && <Notice onRetry={upcoming.retry} busy={upcoming.refreshing}>The latest check failed. This slate may be out of date.</Notice>}
       {games.length > 0 && day < today && <Notice onRetry={upcoming.retry} busy={upcoming.refreshing}>This slate is from {formatDay(day, { weekday: "long", month: "long", day: "numeric" })}. Today’s hasn’t arrived.</Notice>}
+      {games.length > 0 && <StandingsNotice request={standings} />}
       {asked && !found && games.length > 0 && <Notice>The game in this link isn’t on today’s slate. Showing the featured game instead.</Notice>}
 
       {upcoming.state === "loading" || (games.length > 0 && !selected) ? (
@@ -69,9 +71,12 @@ export default function GamePreviewPage() {
       ) : !upcoming.data ? (
         <Message title="Today’s games didn’t load" onRetry={upcoming.retry} busy={upcoming.refreshing}>You can still browse Standings and Teams.</Message>
       ) : !selected ? (
-        <Message title="No games listed today" action={<Link className="secondary" to="/standings">See the standings <Icon name="right" /></Link>}>It may be an off day, or the schedule may not have arrived yet.</Message>
+        <Message title="No games listed today" action={<>
+          <button className="link" disabled={upcoming.refreshing} onClick={upcoming.retry}>{upcoming.refreshing ? "Checking…" : "Check again"}</button>
+          <Link className="secondary" to="/standings">See the standings <Icon name="right" /></Link>
+        </>}>It may be an off day, or the schedule may not have arrived yet.</Message>
       ) : (
-        <Preview entry={selected} standings={standings.data ?? []} standingsFailed={standings.state === "error"} featureRef={feature}>
+        <Preview entry={selected} standings={standings.data ?? []} featureRef={feature}>
           <h2>{day === chicagoDate() && times.length > 0 && allPm ? "Tonight’s slate" : "The slate"}</h2>
           <Slate games={games} selectedId={selected.game.id} allPm={allPm} onSelect={select} />
         </Preview>
@@ -83,12 +88,11 @@ export default function GamePreviewPage() {
 type PreviewProps = {
   entry: UpcomingGame
   standings: StandingsEntry[]
-  standingsFailed: boolean
   featureRef: React.RefObject<HTMLDivElement>
   children: React.ReactNode
 }
 
-function Preview({ entry, standings, standingsFailed, featureRef, children }: PreviewProps) {
+function Preview({ entry, standings, featureRef, children }: PreviewProps) {
   const { game, homeTeam, visitorTeam } = entry
   const day = slateDay(entry)
   const ids = [visitorTeam.id, homeTeam.id]
@@ -140,8 +144,7 @@ function Preview({ entry, standings, standingsFailed, featureRef, children }: Pr
       <SectionHead title="Head to head">
         {finals.data && finals.data.games.length > 0 && <button type="button" className="link" onClick={() => setOpen("all")}>{day === easternToday() ? "Last night’s scores" : "The night before"} <Icon name="right" /></button>}
       </SectionHead>
-      {finals.data && <CoverageNotice slate={finals.data} />}
-      {standingsFailed && <Notice>Standings didn’t load, so records and form are missing.</Notice>}
+      {dayBefore && <ResultsStatus request={finals} />}
       {averages.state === "error" && <Notice onRetry={averages.retry} busy={averages.refreshing}>Team averages didn’t load.</Notice>}
       {averages.state === "loading" ? <Bones rows={1} height={230} label="Loading the comparison" /> : <HeadToHead entry={entry} standings={standings} averages={averages.data ?? []} />}
 

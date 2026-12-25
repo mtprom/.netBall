@@ -50,3 +50,37 @@ test("front page keeps quiet days, outages, charts and corrections distinct", as
   assert.match(original, /Original issue.*View corrected issue/)
   assert.equal(note(undefined), "")
 })
+
+test("only confirmed nonempty results open Game Center from Ready", async t => {
+  const vite = await createServer({
+    configFile: false, envFile: false, esbuild: { jsx: "automatic" },
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { ResultsStatus } = await vite.ssrLoadModule("/src/components/results/ScoreStrip.tsx")
+  const game = { id: "0099900001", visitorTeamId: 1610612738, homeTeamId: 1610612741 }
+  const status = (coverage, games, expected, state = "ready") => renderToStaticMarkup(createElement(StaticRouter, {},
+    createElement(ResultsStatus, { request: { data: { gameDate: base.gameDate, games, coverage, expected }, state, retry() {} } })))
+  assert.match(status("complete", [game], 1), /1 game is ready.*bos-at-chi-0099900001.*Open Game Center/)
+  assert.match(status("complete", [game, { ...game, id: "0099900002" }], 2), /2 games are ready/)
+  assert.equal(status("complete", [], 0), "")
+  assert.match(status("partial", [game], 4, "error"), /out of date.*1 of 4 finals/)
+  assert.match(status("partial", [game], 4), /1 of 4 finals.*Refresh/)
+  assert.match(status("unknown", [], null), /No finals are available.*Refresh/)
+  assert.doesNotMatch(status("complete", [game], 1, "error"), /ready|Open Game Center/)
+})
+
+test("failed refreshes keep coverage counts with the stale data", async t => {
+  const vite = await createServer({
+    configFile: false, envFile: false, esbuild: { jsx: "automatic" },
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { default: StandingsNotice } = await vite.ssrLoadModule("/src/components/standings/StandingsNotice.tsx")
+  const { default: LogNotice } = await vite.ssrLoadModule("/src/components/player-history/LogNotice.tsx")
+  const failed = (component, data) => renderToStaticMarkup(createElement(component, { request: { state: "error", data, retry() {} } }))
+  assert.match(failed(StandingsNotice, [{}, {}]), /refresh failed.*2 of 30 teams.*Refresh/)
+  assert.match(failed(StandingsNotice, []), /refresh failed.*No team records/)
+  const player = { playerName: "Sam Rivers" }
+  assert.match(failed(LogNotice, { player, metrics: { totalGames: 25 }, gameLog: [{}, {}] }), /refresh failed.*2 of 25 games.*Refresh/)
+})

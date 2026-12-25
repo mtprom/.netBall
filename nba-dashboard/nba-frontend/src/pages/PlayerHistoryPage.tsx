@@ -2,7 +2,8 @@ import { Link, useSearchParams } from "react-router-dom"
 import { getPlayerHistory } from "@/api/player-history"
 import { SectionHead } from "@/components/paper/controls"
 import RecentPlayers from "@/components/paper/RecentPlayers"
-import { Bones, Message, Notice } from "@/components/paper/States"
+import LogNotice from "@/components/player-history/LogNotice"
+import { Bones, Message } from "@/components/paper/States"
 import PlayerBestWorstPanel from "@/components/player-history/PlayerBestWorstPanel"
 import PlayerGameLogPanel from "@/components/player-history/PlayerGameLogPanel"
 import PlayerHistoryFilterBar, { PlayerPicker } from "@/components/player-history/PlayerHistoryFilterBar"
@@ -86,6 +87,7 @@ export default function PlayerHistoryPage() {
         <Message title="Player history didn’t load" onRetry={career.retry} busy={career.refreshing}>The player may not be in the database, or the connection dropped.</Message>
       ) : (
         <>
+          <LogNotice request={career} />
           <PlayerRecent
             player={profile.player}
             games={profile.gameLog}
@@ -98,11 +100,11 @@ export default function PlayerHistoryPage() {
           <SectionHead title="The full record" />
           <PlayerHistoryFilterBar filter={filter} availableSeasonYears={seasons} onFilterChange={setFilter} onReset={() => setParams({ player: params.get("player")! }, { preventScrollReset: true })} />
 
-          {record.state === "error" && data && <Notice onRetry={record.retry} busy={record.refreshing}>The latest refresh failed. This record may be out of date.</Notice>}
+          {narrowed && <LogNotice request={record} />}
           {record.state === "loading" ? <div className="mt-6"><Bones rows={3} height={260} label="Loading the record" /></div>
             : !data ? <Message title="This range didn’t load" onRetry={record.retry} busy={record.refreshing}>Your filters are still set.</Message>
-            : data.gameLog.length === 0 ? <Message title="No games in this range">{profile.player.playerName} has no regular-season box scores for these seasons.</Message>
-            : (
+            : data.metrics.totalGames === 0 ? <Message title="No games in this range">{profile.player.playerName} has no regular-season box scores for these seasons.</Message>
+            : !data.gameLog.length ? null : (
               <div className="mt-6 grid gap-8">
                 <PlayerSummaryCards metrics={data.metrics} />
                 <PlayerTrendChart games={data.gameLog} seasonStats={data.seasonStats} metric={filter.metric} granularity={filter.granularity} onMetricChange={next => setFilter({ ...filter, metric: next })} />

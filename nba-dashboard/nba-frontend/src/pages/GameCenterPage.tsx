@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { loadEdition } from "@/api/editions"
 import { loadGame } from "@/api/game-center"
 import { getMatchupHistory, getTeamAverages } from "@/api/games"
+import StandingsNotice from "../components/standings/StandingsNotice"
 import { getStandings } from "@/api/standings"
 import Averages from "@/components/game-center/Averages"
 import BoxScore from "@/components/game-center/BoxScore"
@@ -74,6 +75,7 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
   const periods = found === "mismatch" ? null : found
   const join = game.neutralSite ? "vs." : "at"
   const team = (id: number): Team => ({ id, ...(TEAM_INFO[id] ?? NO_TEAM) })
+  const incomplete = boxState(game.visitorPlayers, visitorScore) === "partial" || boxState(game.homePlayers, homeScore) === "partial"
   const leaders = [topScorers(game.visitorPlayers, visitorScore), topScorers(game.homePlayers, homeScore)]
   const place = [game.arena, game.neutralSite === false && TEAM_INFO[homeTeamId]?.city, game.neutralSite && "Neutral site"].filter(Boolean).join(" · ")
   const stories = edition.data?.stories.filter(story => (over ? story.gameId === game.id : story.teamId !== null && ids.includes(story.teamId))) ?? []
@@ -87,6 +89,9 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
       </PageHead>
       {failed && <Notice onRetry={retry} busy={refreshing}>The latest check failed. This page may be out of date.</Notice>}
 
+      {!failed && stage === "delayed" && <Notice onRetry={retry} busy={refreshing}>Score updates are delayed.</Notice>}
+      {!failed && over && incomplete &&
+        <Notice onRetry={retry} busy={refreshing}>The box score is incomplete.</Notice>}
       <Scoreboard visitor={{ id: visitorTeamId, score: visitorScore, lost: over && visitorScore! < homeScore! }} home={{ id: homeTeamId, score: homeScore, lost: over && homeScore! < visitorScore! }}>
         <Status game={game} stage={stage} day={day} extra={extra} />
       </Scoreboard>
@@ -105,7 +110,8 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
           {ahead ? <>
             <h2>Season averages</h2>
             {standings.state === "loading" || averages.state === "loading" ? <Bones rows={6} label="Loading season averages" /> : <>
-              {(standings.state === "error" || averages.state === "error") && <Notice onRetry={retry} busy={standings.refreshing || averages.refreshing}>Some team numbers didn’t load.</Notice>}
+              <StandingsNotice request={standings} />
+              {averages.state === "error" && <Notice onRetry={averages.retry} busy={averages.refreshing}>Team averages didn’t load.</Notice>}
               <Averages ids={ids} averages={averages.data ?? []} standings={standings.data ?? []} day={game.gameDate} caption={`${nick(visitorTeamId)} and ${nick(homeTeamId)} this season`} />
             </>}
             <Link className="link mt-2" to={teamPath(homeTeamId)}>{nick(homeTeamId)} team history <Icon name="right" /></Link>
@@ -155,12 +161,11 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
 
   function summary(): string {
     if (!ahead) {
-      const box = [game.visitorPlayers, game.homePlayers].map((players, i) => boxState(players, [visitorScore, homeScore][i]))
       const facts = [
         periods && swingText(game, periods),
         // The winner, or the team in front, comes first.
         ...(homeScore! > visitorScore! ? [1, 0] : [0, 1]).map(i => leaderText(ids[i], leaders[i], stage !== "live")),
-        box.includes("partial") && "Some player lines are missing, so scoring leaders wait for the full box score.",
+        incomplete && "Some player lines are missing, so scoring leaders wait for the full box score.",
         stage === "delayed" && "Scores here have stopped updating, so the game may have moved on.",
       ].filter(Boolean)
       return facts.join(" ") || `This one was played on ${formatDay(game.gameDate, LONG_DAY)}. No period scores or player lines are available for it.`
