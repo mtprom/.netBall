@@ -399,10 +399,9 @@ public class HistoryController : ControllerBase
                 LeaguePlacement = leaguePlacement,
             };
 
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
-            });
+            // An unknown team has no games. Keeping its empty answer would let any number fill the cache.
+            if (totalGames > 0)
+                _cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
 
             return Ok(result);
         }

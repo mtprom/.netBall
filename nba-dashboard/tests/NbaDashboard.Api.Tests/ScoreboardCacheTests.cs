@@ -104,4 +104,23 @@ public sealed class ScoreboardCacheTests : IDisposable
         _factory.FakeNbaClient.Setup(NoGames);
         Assert.Equal("[]", await _client.GetStringAsync(Url));
     }
+
+    [Fact]
+    public async Task ListedGamesWithUnknownTeamsAreNotAnEmptyDay()
+    {
+        static JsonElement Cell(object value) => JsonSerializer.SerializeToElement(value);
+        _factory.FakeNbaClient.Setup(() => new ScoreboardV2Response
+        {
+            ResultSets =
+            [
+                new()
+                {
+                    Name = "GameHeader",
+                    Headers = ["GAME_ID", "GAME_STATUS_TEXT", "HOME_TEAM_ID", "VISITOR_TEAM_ID"],
+                    RowSet = [[Cell("0022600001"), Cell("7:30 pm ET"), Cell(1), Cell(2)]],
+                },
+            ],
+        });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _client.GetAsync(Url)).StatusCode);
+    }
 }

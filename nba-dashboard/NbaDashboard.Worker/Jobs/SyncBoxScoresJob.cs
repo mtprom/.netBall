@@ -208,8 +208,8 @@ public class SyncBoxScoresJob
 
         var audit = await AuditSeasonCoverageAsync(SeasonStringForDate(date), games.Select(g => g.GameId).ToList(), ct);
         _logger.LogInformation(
-            "SyncBoxScoresJob complete for {Date}: complete={Complete} incomplete={Incomplete} missing={Missing} orphanedSync={OrphanedSync}",
-            dateStr, audit.CompleteGames, incomplete, audit.MissingGames, audit.OrphanedSyncStates);
+            "SyncBoxScoresJob complete for {Date}: complete={Complete} incomplete={Incomplete} missing={Missing} orphanedSync={OrphanedSync} minutesShort={MinutesShort}",
+            dateStr, audit.CompleteGames, incomplete, audit.MissingGames, audit.OrphanedSyncStates, audit.MinutesShortGames);
     }
 
     // Converts a date to NBA season string e.g. date in 2024-25 season → "2024-25"

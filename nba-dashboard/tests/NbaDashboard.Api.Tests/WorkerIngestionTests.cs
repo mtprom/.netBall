@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
@@ -309,7 +310,7 @@ public class WorkerIngestionTests
             Division = "Atlantic",
         });
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow)
+        var today = NbaCalendar.Today()
             .ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         db.StandingsSnapshots.Add(new StandingsSnapshot
         {
@@ -332,7 +333,7 @@ public class WorkerIngestionTests
         });
         db.SyncStates.Add(new SyncState
         {
-            Key = $"standings_{currentSeasonYear}-{(currentSeasonYear + 1) % 100:D2}_{DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}",
+            Key = $"standings_{currentSeasonYear}-{(currentSeasonYear + 1) % 100:D2}_{NbaCalendar.Today():yyyy-MM-dd}",
             Value = "done",
             UpdatedAt = DateTime.UtcNow,
         });

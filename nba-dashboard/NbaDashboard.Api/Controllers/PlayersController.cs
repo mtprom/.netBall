@@ -33,10 +33,11 @@ public class PlayersController : ControllerBase
             return BadRequest(new { error });
 
         int seasonYear = StoredGames.CurrentSeasonYear();
-        var cacheKey = $"season_avg_{seasonYear}_{string.Join("_", ids)}";
+        // One entry for the whole league. An entry per combination of teams would have no useful limit.
+        var cacheKey = $"season_avg_{seasonYear}";
 
-        if (_cache.TryGetValue(cacheKey, out Dictionary<int, PlayerSeasonAvgDto>? cached))
-            return Ok(cached);
+        if (_cache.TryGetValue(cacheKey, out List<(int TeamId, PlayerSeasonAvgDto Average)>? cached))
+            return Ok(ForTeams(cached!));
 
         try
         {
@@ -45,26 +46,27 @@ public class PlayersController : ControllerBase
                 return Ok(new Dictionary<int, PlayerSeasonAvgDto>());
 
             var stats = await _db.PlayerSeasonStats
-                .Where(s => s.SeasonId == season.Id && ids.Contains(s.TeamId))
+                .Where(s => s.SeasonId == season.Id)
                 .Include(s => s.Player)
                 .ToListAsync(ct);
 
-            var result = stats.ToDictionary(
-                s => s.PlayerId,
-                s => _mapper.Map<PlayerSeasonAvgDto>(s));
+            var league = stats.Select(s => (s.TeamId, Average: _mapper.Map<PlayerSeasonAvgDto>(s))).ToList();
 
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
+            _cache.Set(cacheKey, league, new MemoryCacheEntryOptions
             {
                 AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1),
             });
 
-            return Ok(result);
+            return Ok(ForTeams(league));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to load season averages for teams {TeamIds}", teamIds);
             return StatusCode(500, new { error = "Failed to load season averages" });
         }
+
+        Dictionary<int, PlayerSeasonAvgDto> ForTeams(List<(int TeamId, PlayerSeasonAvgDto Average)> rows) =>
+            rows.Where(r => ids.Contains(r.TeamId)).ToDictionary(r => r.Average.PlayerId, r => r.Average);
     }
 
     [HttpGet("search")]
@@ -73,10 +75,9 @@ public class PlayersController : ControllerBase
         CancellationToken ct)
     {
         var normalized = query?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(normalized))
+        // No player's name is longer than the limit, so nothing can match.
+        if (string.IsNullOrWhiteSpace(normalized) || normalized.Length > PublicInput.MaxSearchLength)
             return Ok(new List<PlayerSearchResultDto>());
-        if (normalized.Length > PublicInput.MaxSearchLength)
-            return BadRequest(new { error = $"query must be at most {PublicInput.MaxSearchLength} characters" });
 
         var cacheKey = $"player_search_{normalized}";
         if (_cache.TryGetValue(cacheKey, out List<PlayerSearchResultDto>? cached))

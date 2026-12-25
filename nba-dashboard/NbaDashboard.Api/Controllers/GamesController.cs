@@ -338,6 +338,9 @@ public class GamesController : ControllerBase
             });
         }
 
+        // Games were listed but none could be matched to its teams. That is not an empty day.
+        if (result.Count == 0 && gameHeader.RowSet.Count > 0)
+            return null;
         return result;
     }
 

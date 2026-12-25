@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Tests.Fixtures;
@@ -79,11 +80,26 @@ public class PlayersControllerTests : IClassFixture<TestWebApplicationFactory>
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
     }
 
-    [Theory]
-    [InlineData(60, HttpStatusCode.OK)]
-    [InlineData(61, HttpStatusCode.BadRequest)]
-    public async Task Search_LimitsLength(int length, HttpStatusCode expected) =>
-        Assert.Equal(expected, (await _client.GetAsync($"/api/players/search?query={new string('a', length)}")).StatusCode);
+    [Fact]
+    public async Task ArbitraryInputDoesNotFillTheCache()
+    {
+        using var factory = new TestWebApplicationFactory();
+        using (var scope = factory.Services.CreateScope())
+            TestDataSeeder.UseCurrentSeason(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        var client = factory.CreateClient();
+        var cache = (MemoryCache)factory.Services.GetRequiredService<IMemoryCache>();
+        foreach (var id in new[] { 1, 2, 3, TestDataSeeder.CelticsId })
+        {
+            (await client.GetAsync($"/api/players/season-averages?teamIds={id}")).EnsureSuccessStatusCode();
+            (await client.GetAsync($"/api/teams/season-averages?teamIds={id}")).EnsureSuccessStatusCode();
+            if (id < 4) (await client.GetAsync($"/api/history?teamId={id}")).EnsureSuccessStatusCode();
+            Assert.Equal("[]", await client.GetStringAsync($"/api/players/search?query={new string('a', 60 + id % 4)}"));
+        }
+        // The league's player averages and its team averages.
+        Assert.Equal(2, cache.Count);
+        var lakers = await client.GetFromJsonAsync<Dictionary<int, PlayerSeasonAvgDto>>($"/api/players/season-averages?teamIds={TestDataSeeder.LakersId}");
+        Assert.Equal([2544, 203076], lakers!.Keys.Order());
+    }
 
     [Theory]
     [InlineData("/api/players/history?playerId=1628369&fromSeason=1")]

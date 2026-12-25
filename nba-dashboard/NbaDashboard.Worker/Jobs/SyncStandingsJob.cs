@@ -96,7 +96,7 @@ public class SyncStandingsJob
     private async Task SyncSeasonAsync(int seasonYear, int currentSeasonYear, CancellationToken ct)
     {
         var seasonStr = $"{seasonYear}-{(seasonYear + 1) % 100:D2}";
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = NbaCalendar.Today();
         var isCompletedSeason = seasonYear < currentSeasonYear;
 
         var season = await _db.Seasons.FirstOrDefaultAsync(s => s.Year == seasonYear, ct);
