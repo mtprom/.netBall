@@ -49,8 +49,8 @@ export default function MonthlyHeatmap({ filter, cells, seasons, month, onMonth 
   const groups: { era: Era | null; years: number[] }[] = []
   for (const year of years) {
     const era = eras.find(item => year >= item.from && year <= item.to) ?? null
-    const last = groups[groups.length - 1]
-    if (last && last.era === era) last.years.push(year)
+    const last = groups.at(-1)
+    if (last?.era === era) last.years.push(year)
     else groups.push({ era, years: [year] })
   }
 

@@ -5,7 +5,7 @@ type Props = { title: string; children?: ReactNode; onRetry?: () => void; busy?:
 
 /** A full-width message for a failed, empty or pending section. */
 export function Message({ title, children, onRetry, busy, action, level = 3 }: Props) {
-  const Heading = `h${level}` as "h1" | "h2" | "h3"
+  const Heading: "h1" | "h2" | "h3" = `h${level}`
   const box = useRetryFocus()
   return (
     <div ref={box} className="state" role={onRetry ? "alert" : "status"}>

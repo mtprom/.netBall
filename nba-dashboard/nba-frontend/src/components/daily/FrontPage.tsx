@@ -1,13 +1,13 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { getTeamTone, TEAM_INFO } from "../../data/teams"
+import { abbr, getTeamTone, TEAM_INFO } from "../../data/teams"
 import { formatDay, prose } from "../../lib/format"
 import type { Paper } from "../../types/daily"
 import { canDraw, ScoringArt } from "../ScoringArt"
 import Icon from "../paper/Icon"
 import Poster from "../paper/Poster"
 import TeamMark from "../paper/TeamMark"
-import { abbr, finalLabel } from "../results/results"
+import { finalLabel } from "../results/results"
 import { readerPath } from "../../lib/links"
 import { EvidenceDialog } from "./StoryDialogs"
 
@@ -20,7 +20,8 @@ function Headline({ text }: { text: string }) {
 
 export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean }) {
   const [open, setOpen] = useState(false)
-  const [lead, ...rest] = paper.stories
+  const lead = paper.stories.at(0)
+  const rest = paper.stories.slice(1)
   const briefs = rest.slice(0, 2)
   // The demo has no edition bar, so its label carries the date.
   const label = demo ? `${["Fictional demo", paper.reconstructed && "Reconstructed"].filter(Boolean).join(" · ")} / ${paper.edition}` : ""
@@ -55,7 +56,13 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
   }
 
   const { game, art } = lead
-  const chart = art && lead.playerName && lead.teamId !== null && canDraw(art.graphic, art.scores) ? art : null
+  const chart = art && lead.playerName && lead.teamId !== null && canDraw(art.graphic, art.scores) ? {
+    graphic: art.graphic,
+    evidence: {
+      player: lead.playerName, team: TEAM_INFO[lead.teamId]?.abbreviation ?? "", color: getTeamTone(lead.teamId).ground,
+      date: formatDay(paper.gameDate, { month: "short", day: "numeric", year: "numeric" }), scores: art.scores,
+    },
+  } : null
   const sides = game && [{ id: game.visitorTeamId, score: game.visitorScore }, { id: game.homeTeamId, score: game.homeScore }].sort((a, b) => b.score - a.score)
   return (
     <section className={briefs.length ? "front" : "front solo"} aria-label="Front page">
@@ -81,7 +88,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
         {lead.figure && (
           <div className="lead-art">
             <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={lead.playerName ?? ""} split={lead.split} />
-            {chart && <ScoringArt graphic={chart.graphic} evidence={{ player: lead.playerName!, team: TEAM_INFO[lead.teamId!]?.abbreviation ?? "", date: formatDay(paper.gameDate, { month: "short", day: "numeric", year: "numeric" }), color: getTeamTone(lead.teamId!).ground, scores: chart.scores }} />}
+            {chart && <ScoringArt {...chart} />}
           </div>
         )}
       </article>

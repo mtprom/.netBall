@@ -1,4 +1,4 @@
-import { TEAM_INFO } from "../data/teams"
+import { abbr } from "../data/teams"
 import type { PlayerHistoryGame } from "../types/player-history"
 
 export const RECENT_STATS = [
@@ -16,7 +16,7 @@ export function latestAppearances(games: PlayerHistoryGame[], size: number): Pla
   return games.filter(game => game.minutes > 0).sort((a, b) => b.date.localeCompare(a.date)).slice(0, size)
 }
 
-export const opponentOf = (game: PlayerHistoryGame) => `${game.isHome ? "" : "@ "}${TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "NBA"}`
+export const opponentOf = (game: PlayerHistoryGame) => `${game.isHome ? "" : "@ "}${abbr(game.opponentTeamId)}`
 
 /** Average to one decimal, the precision every page prints. Null without games. */
 export function perGame(games: PlayerHistoryGame[], stat: RecentStat): number | null {

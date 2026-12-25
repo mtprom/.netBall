@@ -1,6 +1,6 @@
+import { abbr } from "@/data/teams"
 import { useState } from "react"
 import { Segments } from "@/components/paper/controls"
-import { abbr } from "@/components/results/results"
 import { periodName, periodNote, periodShort, type Periods } from "@/lib/game"
 import type { GameDetail } from "@/types/game"
 

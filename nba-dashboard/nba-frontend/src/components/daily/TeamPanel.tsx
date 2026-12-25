@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { getRecentGames } from "../../api/games"
 import { CHART } from "../../data/palette"
-import { TEAM_INFO } from "../../data/teams"
+import { abbr, TEAM_INFO, TEAMS } from "../../data/teams"
 import { useRequest } from "../../hooks/useRequest"
 import { formatDay } from "../../lib/format"
 import { teamPath } from "../../lib/links"
@@ -14,9 +14,9 @@ import Plot from "../paper/Plot"
 import { Bones, Message, Notice } from "../paper/States"
 import TeamMark, { Club } from "../paper/TeamMark"
 import ResultDialog from "../results/ResultDialog"
-import { abbr, forTeam, overtime } from "../results/results"
+import { forTeam, overtime } from "../results/results"
 
-const TEAMS = Object.entries(TEAM_INFO).map(([id, info]) => ({ value: Number(id), label: info.fullName })).sort((a, b) => a.label.localeCompare(b.label))
+const CHOICES = TEAMS.map(team => ({ value: team.id, label: team.fullName }))
 
 export default function TeamPanel({ teamId, onTeam, standings }: { teamId: number; onTeam: (id: number) => void; standings: StandingsEntry[] }) {
   const recent = useRequest(`recent-${teamId}`, () => getRecentGames(teamId))
@@ -28,9 +28,10 @@ export default function TeamPanel({ teamId, onTeam, standings }: { teamId: numbe
   const games = [...(recent.data ?? [])].reverse()
   const sides = games.map(game => ({ game, ...forTeam(game, teamId) }))
 
+  if (!info) return null
   return (
     <section id="team-history">
-      <SectionHead title="Team history"><Picker label="Team" value={teamId} options={TEAMS} onChange={onTeam} /></SectionHead>
+      <SectionHead title="Team history"><Picker label="Team" value={teamId} options={CHOICES} onChange={onTeam} /></SectionHead>
       <div className="split">
         <div>
           <div className="bar">

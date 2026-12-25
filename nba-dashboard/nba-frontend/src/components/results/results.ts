@@ -1,8 +1,7 @@
-import { TEAM_INFO } from "../../data/teams"
+import { abbr, TEAM_INFO } from "../../data/teams"
 import { formatDay } from "../../lib/format"
 import type { Result } from "../../types/daily"
 
-export const abbr = (id: number) => TEAM_INFO[id]?.abbreviation ?? "NBA"
 export const overtime = (count: number | null) => (!count ? "" : count === 1 ? "OT" : `${count}OT`)
 export const finalLabel = (game: Result) => ["Final", overtime(game.overtimes)].filter(Boolean).join(" / ")
 

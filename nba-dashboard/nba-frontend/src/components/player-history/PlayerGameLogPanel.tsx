@@ -5,7 +5,7 @@ import GameLink from "@/components/results/GameLink"
 import TeamMark from "@/components/paper/TeamMark"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatPlayerHistoryDate, playerScore } from "@/data/player-history"
-import { TEAM_INFO } from "@/data/teams"
+import { opponentOf } from "@/lib/appearances"
 import { percent, plural, signed } from "@/lib/format"
 import type { PlayerHistoryGame } from "@/types/player-history"
 
@@ -56,7 +56,7 @@ export default function PlayerGameLogPanel({ games }: { games: PlayerHistoryGame
                 <Fragment key={game.gameId}>
                   <tr>
                     <th scope="row" className="date">{formatPlayerHistoryDate(game.date)}</th>
-                    <td className="left nowrap"><span className="club"><TeamMark id={game.opponentTeamId} size={20} />{game.isHome ? "" : "@ "}{TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "NBA"}</span></td>
+                    <td className="left nowrap"><span className="club"><TeamMark id={game.opponentTeamId} size={20} />{opponentOf(game)}</span></td>
                     <td className="nowrap"><GameLink game={{ id: game.gameId, visitorTeamId: game.awayTeamId, homeTeamId: game.homeTeamId }}>{playerScore(game)}</GameLink></td>
                     {COLUMNS.map(({ key }) => <td key={key} className={sort.key === key ? "strong" : undefined}>{key === "minutes" ? game.minutes.toFixed(1) : key === "plusMinus" ? signed(game.plusMinus, 0) : game[key]}</td>)}
                     <td>

@@ -1,23 +1,7 @@
-import { apiClient } from "./client"
-import type {
-  PlayerHistoryResponse,
-  PlayerHistorySearchResult,
-} from "@/types/player-history"
+import { getJson } from "./client"
+import type { PlayerHistoryResponse, PlayerHistorySearchResult } from "@/types/player-history"
 
-export async function searchPlayers(query: string): Promise<PlayerHistorySearchResult[]> {
-  const { data } = await apiClient.get<PlayerHistorySearchResult[]>("/api/players/search", {
-    params: { query },
-  })
-  return data
-}
+export const searchPlayers = (query: string) => getJson<PlayerHistorySearchResult[]>("/api/players/search", { query })
 
-export async function getPlayerHistory(
-  playerId: number,
-  fromSeason: number,
-  toSeason: number,
-): Promise<PlayerHistoryResponse> {
-  const { data } = await apiClient.get<PlayerHistoryResponse>("/api/players/history", {
-    params: { playerId, fromSeason, toSeason },
-  })
-  return data
-}
+export const getPlayerHistory = (playerId: number, fromSeason: number, toSeason: number) =>
+  getJson<PlayerHistoryResponse>("/api/players/history", { playerId, fromSeason, toSeason })

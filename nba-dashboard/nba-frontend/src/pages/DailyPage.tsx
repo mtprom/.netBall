@@ -13,7 +13,7 @@ import { usePageTitle } from "../hooks/usePageTitle"
 import { useRequest } from "../hooks/useRequest"
 import { chicagoDate, editionDate, formatDay } from "../lib/format"
 import { parseTeam, readerPath } from "../lib/links"
-import { TEAM_INFO } from "../data/teams"
+import { abbr } from "../data/teams"
 
 const MINUTE = 60_000
 const TEAM_KEY = "netball.team"
@@ -47,7 +47,7 @@ export default function DailyPage() {
     setParams(next, { replace: name === "team", preventScrollReset: true })
   }
   function chooseTeam(id: number) {
-    const team = TEAM_INFO[id].abbreviation
+    const team = abbr(id)
     try { localStorage.setItem(TEAM_KEY, team) } catch { /* the address still carries the choice */ }
     change("team", team)
   }

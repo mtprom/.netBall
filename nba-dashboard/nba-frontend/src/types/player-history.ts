@@ -99,85 +99,47 @@ export interface PlayerHistoryGame {
   pie: number | null
 }
 
-export interface PlayerHistorySeasonDatum {
+/** Averages over any group of one player's games. */
+export interface PlayerHistoryAverages {
+  gamesPlayed: number
+  minutes: number
+  points: number
+  rebounds: number
+  assists: number
+  steals: number
+  blocks: number
+  turnovers: number
+  plusMinus: number
+  fieldGoalPct: number
+  threePointPct: number
+  freeThrowPct: number
+  efgPct: number | null
+  tsPct: number | null
+  netRating: number | null
+  usgPct: number | null
+  astPct: number | null
+  rebPct: number | null
+  pie: number | null
+}
+
+export interface PlayerHistorySeasonDatum extends PlayerHistoryAverages {
   seasonYear: number
   seasonLabel: string
-  gamesPlayed: number
-  minutes: number
-  points: number
-  rebounds: number
-  assists: number
-  steals: number
-  blocks: number
-  turnovers: number
-  plusMinus: number
-  fieldGoalPct: number
-  threePointPct: number
-  freeThrowPct: number
-  efgPct: number | null
-  tsPct: number | null
-  netRating: number | null
-  usgPct: number | null
-  astPct: number | null
-  rebPct: number | null
-  pie: number | null
 }
 
-export interface PlayerHistorySplit {
+export interface PlayerHistorySplit extends PlayerHistoryAverages {
   key: string
   label: string
-  gamesPlayed: number
-  minutes: number
-  points: number
-  rebounds: number
-  assists: number
-  steals: number
-  blocks: number
-  turnovers: number
-  plusMinus: number
-  fieldGoalPct: number
-  threePointPct: number
-  freeThrowPct: number
-  efgPct: number | null
-  tsPct: number | null
-  netRating: number | null
-  usgPct: number | null
-  astPct: number | null
-  rebPct: number | null
-  pie: number | null
-}
-
-export interface PlayerHistoryHighlightGame {
-  gameId: string
-  date: string
-  seasonYear: number
-  teamId: number
-  opponentTeamId: number
-  isHome: boolean
-  won: boolean
-  homeTeamId: number
-  awayTeamId: number
-  homeScore: number
-  awayScore: number
-  minutes: number
-  points: number
-  rebounds: number
-  assists: number
-  plusMinus: number
-  fieldGoalsMade: number
-  fieldGoalsAttempted: number
-  fieldGoalPct: number
-  tsPct: number | null
 }
 
 export interface PlayerHistoryHighlights {
-  highestPoints: PlayerHistoryHighlightGame | null
-  highestRebounds: PlayerHistoryHighlightGame | null
-  highestAssists: PlayerHistoryHighlightGame | null
-  bestEfficiency: PlayerHistoryHighlightGame | null
-  worstShooting: PlayerHistoryHighlightGame | null
-  bestPlusMinus: PlayerHistoryHighlightGame | null
-  worstPlusMinus: PlayerHistoryHighlightGame | null
+  highestPoints: PlayerHistoryGame | null
+  highestRebounds: PlayerHistoryGame | null
+  highestAssists: PlayerHistoryGame | null
+  bestEfficiency: PlayerHistoryGame | null
+  worstShooting: PlayerHistoryGame | null
+  bestPlusMinus: PlayerHistoryGame | null
+  worstPlusMinus: PlayerHistoryGame | null
 }
 
 export interface PlayerHistoryResponse {

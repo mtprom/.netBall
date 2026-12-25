@@ -11,10 +11,10 @@ import type { MatchupGame, MatchupHistory, OutperformingPlayer, PlayerSeasonAvg 
 
 const SHORT_LIST = 5
 
-type Props = { matchup: MatchupHistory; seasonAverages: Record<number, PlayerSeasonAvg> }
+type Props = { matchup: MatchupHistory; seasonAverages: Partial<Record<number, PlayerSeasonAvg>> }
 
 /** Players who beat their current season average the last time these teams met. */
-function computeOutperformers(game: MatchupGame, seasonAverages: Record<number, PlayerSeasonAvg>) {
+function computeOutperformers(game: MatchupGame, seasonAverages: Partial<Record<number, PlayerSeasonAvg>>) {
   const lines = [
     ...game.homePlayerStats.map(line => ({ line, teamId: game.homeTeam.id })),
     ...game.visitorPlayerStats.map(line => ({ line, teamId: game.visitorTeam.id })),
@@ -49,7 +49,7 @@ function computeOutperformers(game: MatchupGame, seasonAverages: Record<number, 
 
 export default function PlayersToWatch({ matchup, seasonAverages }: Props) {
   const [all, setAll] = useState(false)
-  const last = matchup.games[0]
+  const last = matchup.games.at(0)
   if (!last) return null
   const day = formatDay(last.game.date)
   const thisSeason = last.game.date.slice(0, 10) >= `${seasonOf()}-10-01`

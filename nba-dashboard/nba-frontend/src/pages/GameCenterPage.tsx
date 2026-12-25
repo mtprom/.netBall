@@ -66,8 +66,8 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
   const ids: [number, number] = [visitorTeamId, homeTeamId]
   const ahead = !["live", "delayed", "final"].includes(stage), over = stage === "final"
   const standings = useRequest(ahead ? "standings" : null, getStandings)
-  const averages = useRequest(ahead ? `averages-${ids}` : null, () => getTeamAverages(ids))
-  const matchup = useRequest(`matchup-${ids}`, () => getMatchupHistory(homeTeamId, visitorTeamId))
+  const averages = useRequest(ahead ? `averages-${ids.join()}` : null, () => getTeamAverages(ids))
+  const matchup = useRequest(`matchup-${ids.join()}`, () => getMatchupHistory(homeTeamId, visitorTeamId))
   const paperDay = new Date(Date.parse(game.gameDate) + (over ? 864e5 : 0)).toISOString().slice(0, 10)
   const edition = useRequest(paperDay <= chicagoDate() ? `edition-${paperDay}` : null, () => loadEdition(paperDay, false))
 
@@ -184,8 +184,8 @@ function Center({ game, stage, failed, retry, refreshing }: Props) {
   }
 
   function action() {
-    const [away, home] = leaders.map(list => list[0])
-    if (!ahead && away?.playerId > 0 && home?.playerId > 0) {
+    const [away, home] = leaders.map(list => list.at(0))
+    if (!ahead && away && home && away.playerId > 0 && home.playerId > 0) {
       return <Link className="primary" to={`/compare?a=${playerKey(away.playerId, away.playerName)}&b=${playerKey(home.playerId, home.playerName)}`}>Compare top scorers <Icon name="right" /></Link>
     }
     if (ahead && game.gameDate === easternToday()) return <Link className="primary" to={`/games?game=${game.id}`}>Full preview <Icon name="right" /></Link>

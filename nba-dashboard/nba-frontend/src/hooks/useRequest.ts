@@ -30,12 +30,15 @@ export function useRequest<T>(key: string | null, load: () => Promise<T>, every?
     }
   }, [])
 
+  // Leaves any answer still on its way unread.
+  const forget = useCallback(() => { turn.current++ }, [])
+
   useEffect(() => {
     if (key === null) return
     void run(key)
     const timer = every ? window.setInterval(() => { if (!document.hidden) void run(key) }, every) : undefined
-    return () => { turn.current++; window.clearInterval(timer) }
-  }, [key, run, every])
+    return () => { forget(); window.clearInterval(timer) }
+  }, [key, run, forget, every])
 
   const failed = snapshot.state === "error"
   useEffect(() => {

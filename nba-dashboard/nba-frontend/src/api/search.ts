@@ -1,17 +1,15 @@
-import { TEAM_INFO } from "../data/teams"
+import { TEAMS } from "../data/teams"
 import { fold } from "../lib/format"
 import type { PlayerHistorySearchResult } from "../types/player-history"
 import { searchPlayers } from "./player-history"
 
-const TEAMS = Object.entries(TEAM_INFO)
-  .map(([id, info]) => ({ id: Number(id), ...info, key: fold(`${info.city} ${info.fullName} ${info.abbreviation}`) }))
-  .sort((a, b) => a.fullName.localeCompare(b.fullName))
+const KEYED = TEAMS.map(team => ({ ...team, key: fold(`${team.city} ${team.fullName} ${team.abbreviation}`) }))
 
 export function findTeams(query: string) {
   const words = fold(query).split(" ").filter(Boolean)
   if (!words.length) return []
-  const exact = TEAMS.filter(team => team.abbreviation.toLowerCase() === words.join(""))
-  return exact.length ? exact : TEAMS.filter(team => words.every(word => team.key.split(" ").some(part => part.startsWith(word))))
+  const exact = KEYED.filter(team => team.abbreviation.toLowerCase() === words.join(""))
+  return exact.length ? exact : KEYED.filter(team => words.every(word => team.key.split(" ").some(part => part.startsWith(word))))
 }
 
 function matches(player: PlayerHistorySearchResult, words: string[]) {

@@ -77,12 +77,15 @@ export function readPublished(data: unknown, source: "nba" | "fictional", day?: 
     && (schedule === "played" || schedule === "confirmedEmpty" || schedule === "unconfirmed"))
   check((reason === null || text(reason)) && (note === null || text(note)) && typeof reconstructed === "boolean")
   check(Array.isArray(stories) && list(finals))
-  for (const story of stories) published(story, gameDate)
-  const ids = stories.map(story => story.id)
-  check(new Set(ids).size === ids.length && stories.every(story => story.related.every((other: string) => other !== story.id && ids.includes(other))))
+  const read = stories.map((story: unknown) => {
+    published(story, gameDate)
+    return story
+  })
+  const ids = read.map(story => story.id)
+  check(new Set(ids).size === ids.length && read.every(story => story.related.every(other => other !== story.id && ids.includes(other))))
   // The states cannot contradict each other. Only a missing schedule is limited without a reason.
   check(status === "limited" ? stories.length === 0 && (schedule === "unconfirmed" || reason !== null)
     : reason === null && schedule !== "unconfirmed")
   check(schedule === "played" || (stories.length === 0 && finals.length === 0))
-  return { edition, gameDate, status, schedule, reason, reconstructed, note, stories, finals }
+  return { edition, gameDate, status, schedule, reason, reconstructed, note, stories: read, finals }
 }

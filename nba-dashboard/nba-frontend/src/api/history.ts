@@ -1,4 +1,4 @@
-import { apiClient } from "./client"
+import { getJson } from "./client"
 import type {
   HistoryMetrics,
   SeasonBarDatum,
@@ -20,13 +20,5 @@ export interface HistoryResponse {
   leaguePlacement: LeaguePlacement | null
 }
 
-export async function getHistory(
-  teamId: number | null,
-  fromSeason: number,
-  toSeason: number
-): Promise<HistoryResponse> {
-  const params: Record<string, number> = { fromSeason, toSeason }
-  if (teamId !== null) params.teamId = teamId
-  const { data } = await apiClient.get<HistoryResponse>("/api/history", { params })
-  return data
-}
+export const getHistory = (teamId: number | null, fromSeason: number, toSeason: number) =>
+  getJson<HistoryResponse>("/api/history", { ...(teamId !== null && { teamId }), fromSeason, toSeason })

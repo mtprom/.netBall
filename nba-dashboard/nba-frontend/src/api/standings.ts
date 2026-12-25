@@ -1,7 +1,4 @@
-import { apiClient } from "./client"
+import { getJson } from "./client"
 import type { StandingsEntry } from "@/types"
 
-export async function getStandings(): Promise<StandingsEntry[]> {
-  const { data } = await apiClient.get<StandingsEntry[]>("/api/standings")
-  return data
-}
+export const getStandings = () => getJson<StandingsEntry[]>("/api/standings")

@@ -1,4 +1,4 @@
-import { TEAM_INFO } from "../data/teams"
+import { TEAM_INFO, TEAMS } from "../data/teams"
 import { slug } from "./format"
 
 // Readable, shareable addresses. The trailing number is the stable identity; the name is for people.
@@ -14,10 +14,9 @@ export function parsePlayer(value: string | null): number | null {
 
 export const teamPath = (id: number) => `/history?team=${TEAM_INFO[id]?.abbreviation ?? id}`
 
-export function parseTeam(value: string | null): number | null {
+export function parseTeam(value: string | null | undefined): number | null {
   if (!value) return null
-  const found = Object.entries(TEAM_INFO).find(([id, info]) => id === value || info.abbreviation === value.toUpperCase())
-  return found ? Number(found[0]) : null
+  return TEAMS.find(team => String(team.id) === value || team.abbreviation === value.toUpperCase())?.id ?? null
 }
 
 type Fixture = { id: string; visitorTeamId: number; homeTeamId: number }
@@ -28,7 +27,7 @@ export const gamePath = ({ id, visitorTeamId, homeTeamId }: Fixture) =>
 
 export function parseGame(value: string | undefined): { id: string; visitorTeamId: number | null; homeTeamId: number | null } | null {
   const match = value?.match(/^(?:([a-z0-9]+)-at-([a-z0-9]+)-)?(\d{10})$/i)
-  return match ? { id: match[3], visitorTeamId: parseTeam(match[1] ?? null), homeTeamId: parseTeam(match[2] ?? null) } : null
+  return match ? { id: match[3], visitorTeamId: parseTeam(match[1]), homeTeamId: parseTeam(match[2]) } : null
 }
 
 export function readerPath(date: string, story?: string) {

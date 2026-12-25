@@ -95,9 +95,9 @@ function Preview({ entry, standings, featureRef, children }: PreviewProps) {
   const { game, homeTeam, visitorTeam } = entry
   const day = slateDay(entry)
   const ids = [visitorTeam.id, homeTeam.id]
-  const averages = useRequest(`averages-${ids}`, () => getTeamAverages(ids))
-  const matchup = useRequest(`matchup-${ids}`, () => getMatchupHistory(homeTeam.id, visitorTeam.id))
-  const players = useRequest(`players-${ids}`, () => getSeasonAverages(ids))
+  const averages = useRequest(`averages-${ids.join()}`, () => getTeamAverages(ids))
+  const matchup = useRequest(`matchup-${ids.join()}`, () => getMatchupHistory(homeTeam.id, visitorTeam.id))
+  const players = useRequest(`players-${ids.join()}`, () => getSeasonAverages(ids))
   const paperDay = chicagoDate()
   const edition = useRequest(`edition-${paperDay}`, () => loadEdition(paperDay, false))
   const dayBefore = day && new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10)

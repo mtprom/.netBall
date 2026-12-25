@@ -22,7 +22,7 @@ export function readEdition(data: unknown, demo: boolean, date: string): Paper {
 }
 
 // Only the offline sample site may show made-up editions as the daily paper.
-const SOURCE = import.meta.env?.VITE_FIXTURES ? "fictional" : "nba"
+const SOURCE = import.meta.env.VITE_FIXTURES ? "fictional" : "nba"
 
 /** Loads one edition. Null means none exists for the date; an unreadable or rejected edition throws. */
 export async function loadEdition(date: string, demo: boolean): Promise<Paper | null> {
