@@ -54,7 +54,7 @@ sql 'INSERT INTO "Seasons" ("Year") VALUES (2024)' >/dev/null
 dump=$(mktemp)
 dc exec -T db sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dump"
 docker run -d --name netball-restore-test -e POSTGRES_PASSWORD=test postgres:16 >/dev/null
-sleep 15
+sleep 8
 docker exec -i netball-restore-test pg_restore -U postgres -d postgres --no-owner --exit-on-error < "$dump"
 [[ $(docker exec netball-restore-test psql -U postgres -Atc 'SELECT count(*) FROM "Seasons"') == 1 ]] || fail "restore"
 docker rm -f -v netball-restore-test >/dev/null
@@ -65,7 +65,11 @@ docker network connect --alias db offline "$(dc ps -q db)"
 docker run -d --name worker-test --network offline \
   -e ConnectionStrings__Default="Host=db;Database=nba_dashboard;Username=nba_user;Password=changeme" \
   nba-dashboard-worker >/dev/null
-sleep 25
+for _ in {1..30}; do
+  sleep 1
+  [[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'" 2>/dev/null) == 4 ]] && break
+done
+sleep 5
 [[ $(docker inspect -f '{{.State.Running}}' worker-test) == true ]] || { docker logs worker-test; fail "worker exited"; }
 [[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'") == 4 ]] || fail "nightly jobs"
 if docker logs worker-test 2>&1 | grep -i "historical backfill"; then fail "catch-up ran at startup"; fi
