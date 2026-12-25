@@ -48,9 +48,9 @@ public class DeskTests : IDisposable
         Assert.Null(list.Blocker);
         Assert.Equal(new Story[]
         {
-            new("002demo001", "share", "Sam Rivers outscored his teammates 54–48", "OAK 98 · FOX 102", 206, 10, 54, 48),
-            new("002demo002", "scoring", "Alex Lake scored 51", "BAY 107 · ELM 116", 151, 30, 51, 65),
-            new("002demo003", "finish", "SEA won by a single point", "SEA 109 · ASH 108", 100)
+            new("002demo001", "share", "Sam Rivers outscored his teammates 54–48", "OAK 98 · FOX 102", 206, 10, 54, 48, 1, "Sam Rivers"),
+            new("002demo002", "scoring", "Alex Lake scored 51", "BAY 107 · ELM 116", 151, 30, 51, 65, 3, "Alex Lake"),
+            new("002demo003", "finish", "SEA won by a single point", "SEA 109 · ASH 108", 100, TeamId: 6)
         }, list.Stories);
         Assert.Equal("published", demo.GetProperty("status").GetString());
         Assert.Equal(list.Stories[0], demo.GetProperty("lead").Deserialize<Story>(EditionStore.Json));

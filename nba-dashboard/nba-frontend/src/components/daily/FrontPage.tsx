@@ -101,7 +101,9 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               <span>
                 <span className="kicker">{story.place}</span>
                 <span className="brief-title" role="heading" aria-level={2}>{story.headline}</span>
-                {story.game && <small>{abbr(story.game.visitorTeamId)} {story.game.visitorScore}, {abbr(story.game.homeTeamId)} {story.game.homeScore}</small>}
+                {story.game
+                  ? <small>{abbr(story.game.visitorTeamId)} {story.game.visitorScore}, {abbr(story.game.homeTeamId)} {story.game.homeScore}</small>
+                  : story.resultText && <small>{story.resultText}</small>}
               </span>
             </button>
           ))}

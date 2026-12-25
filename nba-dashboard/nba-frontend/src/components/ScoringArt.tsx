@@ -65,7 +65,7 @@ export function ScoringArt({ graphic, evidence }: { graphic: Graphic; evidence: 
           <p>Previous {earlier.length} games · {mean.toFixed(1)} average
             {graphic === "breakout" && <> · High of {Math.max(...earlier)}</>}
           </p>
-          <p><strong>{recent === 3 ? "Last three" : "Final game"} · {scores.slice(-recent).join(" / ")} pts</strong></p>
+          <p><strong>{recent === 3 ? "Last three" : "This game"} · {scores.slice(-recent).join(" / ")} pts</strong></p>
         </>}
       <figcaption>{player} · {team} · {date}</figcaption>
     </figure>

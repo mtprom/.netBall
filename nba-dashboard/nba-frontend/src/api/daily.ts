@@ -1,9 +1,15 @@
-type Lead = {
+export type Lead = {
   headline: string
   result: string
   gameId: string
   points: number | null
   teammates: number | null
+  /** Present in files the desk writes. Older files may lack the later ones. */
+  angle?: string
+  playerId?: number | null
+  player?: string | null
+  teamId?: number | null
+  scores?: number[] | null
 }
 
 export type Edition = { edition: string; reconstructed?: boolean; gameDate: string; tagline?: string | null } & (
@@ -146,5 +152,10 @@ function printed(story: unknown): Lead {
   const { headline, result, gameId, points, teammates } = story
   check(text(headline) && text(result) && text(gameId) && (points === null || count(points))
     && (teammates === null || count(teammates)))
-  return { headline, result, gameId, points, teammates }
+  const { angle, playerId = null, player = null, teamId = null, scores = null } = story
+  check((angle === undefined || text(angle)) && (playerId === null || count(playerId))
+    && (player === null || text(player)) && (teamId === null || count(teamId)))
+  // A chart must end on the score in the headline.
+  check(scores === null || (Array.isArray(scores) && scores.every(count) && scores[scores.length - 1] === points))
+  return { headline, result, gameId, points, teammates, angle, playerId, player, teamId, scores }
 }

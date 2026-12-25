@@ -1,29 +1,48 @@
-import { readDaily, type Edition } from "./daily"
+import { readDaily, type Edition, type Lead } from "./daily"
 import { getEdition, PROPOSED } from "./pending"
+import { TEAM_INFO } from "../data/teams"
 import type { Paper, Story } from "../types/daily"
+
+const GRAPHICS: Record<string, NonNullable<Story["art"]>["graphic"]> = { "season-high": "breakout", slump: "drop", streak: "run" }
+
+/** The one number a story is about. A one-point win has no featured player. */
+function figure({ angle, points }: Lead): Story["figure"] {
+  if (points !== null) return { value: String(points), label: "Points" }
+  return angle === "finish" ? { value: "1", label: "Point margin" } : null
+}
+
+function art({ angle, scores }: Lead): Story["art"] {
+  const graphic = GRAPHICS[angle ?? ""]
+  return graphic && scores ? { graphic, scores } : null
+}
 
 /** Presents a published edition file through the same page as a full edition. */
 export function toPaper(edition: Edition): Paper {
   const { lead } = edition
   const printed = lead === null ? [] : [lead, ...(edition.briefs ?? [])]
-  const stories = printed.map((lead, i): Story => ({
-    id: `${edition.edition}-${i === 0 ? "lead" : `brief-${i}`}`,
-    place: "",
-    headline: lead.headline,
-    deck: i === 0 ? edition.tagline ?? "" : lead.result,
-    body: [],
-    game: null,
-    resultText: lead.result,
-    gameId: lead.gameId,
-    teamId: null,
-    playerId: null,
-    playerName: null,
-    figure: lead.points === null ? null : { value: String(lead.points), label: "Points" },
-    split: lead.points === null || lead.teammates === null ? null : [{ label: "Featured player", value: lead.points }, { label: "Teammates", value: lead.teammates }],
-    evidence: null,
-    related: [],
-    sources: [],
-  }))
+  const stories = printed.map((lead, i): Story => {
+    // Fictional demo teams and players have no page or color.
+    const known = lead.teamId != null && lead.teamId in TEAM_INFO
+    return {
+      id: `${edition.edition}-${i === 0 ? "lead" : `brief-${i}`}`,
+      place: "",
+      headline: lead.headline,
+      deck: i === 0 ? edition.tagline ?? "" : lead.result,
+      body: [],
+      game: null,
+      resultText: lead.result,
+      gameId: lead.gameId,
+      teamId: known ? lead.teamId! : null,
+      playerId: known ? lead.playerId ?? null : null,
+      playerName: lead.player ?? null,
+      figure: figure(lead),
+      art: art(lead),
+      split: lead.points === null || lead.teammates === null ? null : [{ label: "Featured player", value: lead.points }, { label: "Teammates", value: lead.teammates }],
+      evidence: null,
+      related: [],
+      sources: [],
+    }
+  })
   return {
     edition: edition.edition,
     gameDate: edition.gameDate,
