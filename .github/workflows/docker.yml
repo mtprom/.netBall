@@ -1,0 +1,29 @@
+# Builds the real images and rehearses a launch with an empty database. Never contacts the NBA.
+name: Docker stack
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/docker.yml
+      - nba-dashboard/ops/test-stack
+      - nba-dashboard/docker-compose.yml
+      - nba-dashboard/compose.desk.yml
+      - nba-dashboard/**/Dockerfile
+      - nba-dashboard/**/.dockerignore
+      - nba-dashboard/**/Program.cs
+      - nba-dashboard/NbaDashboard.Api/PrivateTrainer.cs
+      - nba-dashboard/NbaDashboard.Worker/Jobs/**
+      - nba-dashboard/**/*.csproj
+      - nba-dashboard/NbaDashboard.Infrastructure/Migrations/**
+      - nba-dashboard/nba-frontend/nginx.conf
+      - nba-dashboard/nba-frontend/package*.json
+      - nba-dashboard/nba-frontend/vite.config.ts
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: nba-dashboard/ops/test-stack

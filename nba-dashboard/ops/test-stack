@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Rehearses a launch with real containers and an empty database. For a disposable machine such as CI.
+# Refuses to run where a .env or the database volume already exists.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+volume=nba-dashboard_postgres_data
+if [[ -e .env ]] || docker volume inspect $volume >/dev/null 2>&1; then
+  echo "Found an existing .env or database volume. Not running here." >&2; exit 1
+fi
+step() { echo "== $*"; }
+fail() { echo "FAILED: $*" >&2; docker compose logs --tail=60 >&2 || true; exit 1; }
+dc() { docker compose -f docker-compose.yml -f compose.desk.yml "$@"; }
+sql() { dc exec -T db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sql "$1"; }
+site=http://127.0.0.1:5173
+status() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
+cp .env.example .env
+sudo install -d -m 0755 /var/lib/netball/desk/public
+echo '{"edition":"2026-01-01"}' | sudo tee /var/lib/netball/desk/public/2026-01-01.json >/dev/null
+
+step "A missing database volume stops startup"
+if dc up -d db 2>/dev/null; then fail "started without the volume"; fi
+docker volume create $volume >/dev/null
+
+step "Build and start the public stack"
+dc build
+dc up -d --wait db api
+dc up -d frontend
+sleep 3
+
+step "Site, app routes, papers and API"
+[[ $(status $site/) == 200 && $(status $site/standings) == 200 ]] || fail "site"
+[[ $(status $site/editions/2026-01-01.json) == 200 ]] || fail "published paper"
+[[ $(status $site/editions/2026-01-02.json) == 404 ]] || fail "missing paper"
+[[ $(status $site/api/standings) == 200 ]] || fail "API through the site"
+for path in private/trainer Private/trainer %50rivate/trainer; do
+  # The nginx error page proves the request never reached the API.
+  [[ $(curl -s $site/api/$path) == *nginx* ]] || fail "trainer endpoint $path"
+done
+dc exec -T frontend sh -c '! find /usr/share/nginx/html | grep -i trainer' || fail "trainer files"
+
+step "Only loopback ports"
+ports=$(docker ps --format '{{.Ports}}')
+if grep -E '0\.0\.0\.0|\[::\]|5432->' <<< "$ports"; then fail "public port"; fi
+
+step "The site follows a recreated API"
+dc up -d --force-recreate --wait api
+sleep 11
+[[ $(status $site/api/standings) == 200 ]] || fail "recreated API"
+
+step "A failed migration stops the API"
+if timeout 60 docker compose run --rm --no-deps -e ConnectionStrings__Default="Host=db;Database=nba_dashboard;Username=nba_user;Password=wrong" api; then
+  fail "API started without a database"
+elif [[ $? == 124 ]]; then fail "API kept running"; fi
+
+step "Backup and restore from RESTORE.md"
+sql 'INSERT INTO "Seasons" ("Year", "CreatedAt") VALUES (2024, now())' >/dev/null
+dump=$(mktemp)
+dc exec -T db sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dump"
+docker run -d --name netball-restore-test -e POSTGRES_PASSWORD=test postgres:16 >/dev/null
+sleep 8
+docker exec -i netball-restore-test pg_restore -U postgres -d postgres --no-owner --exit-on-error < "$dump"
+[[ $(docker exec netball-restore-test psql -U postgres -Atc 'SELECT count(*) FROM "Seasons"') == 1 ]] || fail "restore"
+docker rm -f -v netball-restore-test >/dev/null
+
+step "The worker schedules jobs, stays up and skips the catch-up (no internet)"
+docker network create --internal offline >/dev/null
+docker network connect --alias db offline "$(dc ps -q db)"
+docker run -d --name worker-test --network offline \
+  -e ConnectionStrings__Default="Host=db;Database=nba_dashboard;Username=nba_user;Password=changeme" \
+  nba-dashboard-worker >/dev/null
+for _ in {1..30}; do
+  sleep 1
+  [[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'" 2>/dev/null) == 4 ]] && break
+done
+sleep 5
+[[ $(docker inspect -f '{{.State.Running}}' worker-test) == true ]] || { docker logs worker-test; fail "worker exited"; }
+[[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'") == 4 ]] || fail "nightly jobs"
+if docker logs worker-test 2>&1 | grep -i "historical backfill"; then fail "catch-up ran at startup"; fi
+docker rm -f worker-test >/dev/null
+
+step "backfill runs the catch-up and reports failure (no internet)"
+if timeout 90 docker run --name backfill-test --network offline \
+  -e ConnectionStrings__Default="Host=db;Database=nba_dashboard;Username=nba_user;Password=changeme" \
+  nba-dashboard-worker backfill >/dev/null 2>&1; then fail "failed catch-up exited 0"; fi
+log=$(docker logs backfill-test 2>&1)
+[[ $log == *"Fetching standings"* ]] || { tail -40 <<< "$log"; fail "catch-up did not run"; }
+grep -m2 -E "Fetching standings|curl failed" <<< "$log"
+docker rm -f backfill-test >/dev/null
+
+step "down -v keeps the database"
+dc down -v
+docker volume inspect $volume >/dev/null || fail "volume deleted"
+dc up -d --wait db api
+[[ $(sql 'SELECT count(*) FROM "Seasons"') == 1 ]] || fail "data lost"
+echo "All stack checks passed."

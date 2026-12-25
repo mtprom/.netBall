@@ -49,47 +49,25 @@ builder.ConfigureServices((context, services) =>
 
 var host = builder.Build();
 
-using (var scope = host.Services.CreateScope())
+// One-off catch-up after an outage. Can take hours, so it only runs when asked for and then exits.
+// Hangfire never starts here. Completed seasons and stored games are skipped, so it can be rerun.
+if (args is ["backfill"])
 {
-    // Run standings replay first on startup so historical season comparisons
-    // have populated team advanced metrics across the configured range.
-    var standings = scope.ServiceProvider.GetRequiredService<SyncStandingsJob>();
-    await standings.RunBackfillRangeAsync();
+    using var scope = host.Services.CreateScope();
 
-    // Run historical backfill (resumes from cursor if interrupted, can take hours)
-    var backfill = scope.ServiceProvider.GetRequiredService<HistoricalBackfillJob>();
-    await backfill.RunAsync();
-
-    // Run season averages after historical backfill so player/team rows already exist.
-    var seasonAvg = scope.ServiceProvider.GetRequiredService<SyncSeasonAveragesJob>();
-    await seasonAvg.RunAsync();
-
-    // Schedule nightly recurring jobs. Late West Coast games can end after 1 AM Eastern, and the Daily
-    // desk starts at 6 AM Chicago time (7 AM Eastern). Eastern time keeps both gaps the same all year.
-    var eastern = new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York") };
-
-    RecurringJob.AddOrUpdate<SyncBoxScoresJob>(
-        "sync-box-scores",
-        job => job.RunAsync(null, CancellationToken.None),
-        "0 5 * * *",
-        eastern);
-
-    RecurringJob.AddOrUpdate<SyncSeasonAveragesJob>(
-        "sync-season-averages",
-        job => job.SyncCurrentSeasonAsync(CancellationToken.None),
-        "30 5 * * *",
-        eastern);
-
-    RecurringJob.AddOrUpdate<SyncStandingsJob>(
-        "sync-standings",
-        job => job.RunAsync(CancellationToken.None),
-        "0 6 * * *",
-        eastern);
-
-    RecurringJob.AddOrUpdate<PreWarmScoreboardJob>(
-        "prewarm-scoreboard",
-        job => job.RunAsync(CancellationToken.None),
-        "*/15 * * * *");
+    // Standings first so season comparisons have team metrics, averages last because they need player rows.
+    await scope.ServiceProvider.GetRequiredService<SyncStandingsJob>().RunBackfillRangeAsync();
+    await scope.ServiceProvider.GetRequiredService<HistoricalBackfillJob>().RunAsync();
+    await scope.ServiceProvider.GetRequiredService<SyncSeasonAveragesJob>().RunAsync();
+    return;
+}
+if (args.Length > 0)
+{
+    Console.Error.WriteLine("Expected no arguments, backfill or desk.");
+    Environment.ExitCode = 64;
+    return;
 }
 
+// The static RecurringJob class throws until the host has started, so use the registered manager.
+JobSchedule.Register(host.Services.GetRequiredService<IRecurringJobManager>());
 host.Run();
