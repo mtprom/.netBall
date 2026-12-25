@@ -312,6 +312,26 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Equal("limited", EditionStore.Public(new(list, "A", "auto", "waiting"), EditionSource.Nba).Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StoredFinalsRuleOutAnEditionWithNoResults(bool syncedLater)
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var today = Night.AddDays(1);
+        var nba = new ListClient(http, log) { Extra = ["PPD"], ExtraId = Scores[0].Id };
+        if (syncedLater)
+        {
+            // The draft was saved before the games were stored, and the last request fails.
+            store.Tick(today.ToDateTime(new(6, 30)), MorningPaper.AllCalledOff(today, false));
+            nba.Down = true;
+        }
+        var list = store.Tick(today.ToDateTime(new(8, 30)), await Run(nba, store, today, 8)).List;
+        Assert.Equal(("played", "The list of games didn’t pass our checks by the morning cutoff, so this edition has no verified finals.", null),
+            (list.Schedule, list.Reason, list.Note));
+    }
+
     [Fact]
     public async Task AGameBothPostponedAndStoredBlocksTheStories()
     {
@@ -320,6 +340,7 @@ public class SeasonDeskTests : IAsyncLifetime
         var list = await Run(new(http, log) { Board = Scores[1..], Extra = ["PPD"], ExtraId = Scores[0].Id }, store, Night.AddDays(1));
         Assert.Empty(list.Stories);
         Assert.Contains("didn’t pass our checks", list.Reason);
+        Assert.Null(list.Note);
     }
 
     [Fact]

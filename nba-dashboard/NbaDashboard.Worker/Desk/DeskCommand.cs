@@ -103,7 +103,9 @@ public static class DeskCommand
             });
             finals = ParseBoard(board, yesterday);
             note = await CalledOff(db, board!);
-            if (finals.Length == 0 && note != null) return MorningPaper.AllCalledOff(today) with { Note = note };
+            // Every listed game was called off, because any other unfinished game stops the parse.
+            if (finals.Length == 0 && Listed(board))
+                return MorningPaper.AllCalledOff(today, await SeasonDesk.AnyStored(db, yesterday)) with { Note = note };
             if (finals.Length == 0)
                 return await SeasonDesk.NoGames(nba, db, yesterday) ? Shortlist.Quiet(today)
                     : throw new InvalidDataException("The scoreboard is empty and nothing confirms a day off. Retry later.");
@@ -139,9 +141,8 @@ public static class DeskCommand
         if (kept == null) return Shortlist.Unconfirmed(today);
         if (!lastCall) return null;
         // Out of retries. Use what an earlier run confirmed, if it still holds.
-        var listed = board?.ResultSets.FirstOrDefault(s => s.Name == "GameHeader")?.RowSet.Count > 0;
         if (kept.Schedule == EditionSchedule.ConfirmedEmpty)
-            return listed || await SeasonDesk.AnyStored(db, today.AddDays(-1)) ? Shortlist.Unconfirmed(today) : kept;
+            return Listed(board) || await SeasonDesk.AnyStored(db, today.AddDays(-1)) ? Shortlist.Unconfirmed(today) : kept;
         return kept.Finals == null ? kept : await Recheck(nba, db, kept, today, root);
     }
 
@@ -150,6 +151,7 @@ public static class DeskCommand
     private static async Task<Shortlist> Recheck(NbaStatsClient nba, AppDbContext db, Shortlist kept, DateOnly today, string root)
     {
         var games = await SeasonDesk.Slate(db, today.AddDays(-1));
+        if (kept.Reason == MorningPaper.NoResults && games.Count > 0) return MorningPaper.AllCalledOff(today, true);
         var slate = games.Select(g => new FinalScore(g.Id, g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore)).ToArray();
         var plain = MorningPaper.Select(today, slate, games);
         var still = kept.Finals!.Intersect(plain.Finals ?? []).ToArray();
@@ -167,11 +169,18 @@ public static class DeskCommand
         return MorningPaper.Changed(today, still) with { Note = kept.Note };
     }
 
-    // A sentence for the reader, or null when every listed game went ahead.
+    private static bool Listed(ScoreboardV2Response? board) =>
+        board?.ResultSets.FirstOrDefault(s => s.Name == "GameHeader")?.RowSet.Count > 0;
+
+    // A sentence for the reader, or null when every listed game went ahead. A game that is also
+    // stored as played is left out, because the two sources disagree about it.
     private static async Task<string?> CalledOff(AppDbContext db, ScoreboardV2Response board)
     {
         var games = board.ResultSets.Single(s => s.Name == "GameHeader");
         var off = games.RowSet.Where(row => OffStatus(games, row)).ToArray();
+        var ids = off.Select(row => Cell(games, row, "GAME_ID")).ToArray();
+        var stored = await db.Games.Where(g => ids.Contains(g.Id)).Select(g => g.Id).ToListAsync();
+        off = off.Where(row => !stored.Contains(Cell(games, row, "GAME_ID"))).ToArray();
         if (off.Length == 0) return null;
         var names = await db.Teams.Where(t => t.Name != "").ToDictionaryAsync(t => t.Id, t => t.Name);
         string? Name(List<JsonElement> row, string column) =>

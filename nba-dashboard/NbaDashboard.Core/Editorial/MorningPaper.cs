@@ -87,8 +87,12 @@ public static class MorningPaper
     }
 
     // Nothing was played, but games had been scheduled, so this is not a quiet day.
-    public static Shortlist AllCalledOff(DateOnly edition) => new(edition, "Every game was called off.", [], Finals: [],
-        Reason: "Every game on the schedule was called off, so there are no results.");
+    // A game stored for the date contradicts that, so then the edition claims nothing about results.
+    public static Shortlist AllCalledOff(DateOnly edition, bool anyStored) => anyStored
+        ? new(edition, "Every game was called off, but games are stored. Check yesterday's sync.", [], Finals: [],
+            Reason: "The list of games didn’t pass our checks by the morning cutoff, " + Carries([]))
+        : new(edition, "Every game was called off.", [], Finals: [], Reason: NoResults);
+    public const string NoResults = "Every game on the schedule was called off, so there are no results.";
 
     // Stored facts no longer match a draft, and there is no scoreboard to settle it.
     public static Shortlist Changed(DateOnly edition, string[] finals) => new(edition, "Stored results changed after the draft was saved.", [],
