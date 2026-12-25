@@ -50,7 +50,7 @@ if timeout 60 docker compose run --rm --no-deps -e ConnectionStrings__Default="H
 elif [[ $? == 124 ]]; then fail "API kept running"; fi
 
 step "Backup and restore from RESTORE.md"
-sql 'INSERT INTO "Seasons" ("Year") VALUES (2024)' >/dev/null
+sql 'INSERT INTO "Seasons" ("Year", "CreatedAt") VALUES (2024, now())' >/dev/null
 dump=$(mktemp)
 dc exec -T db sh -c 'exec pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$dump"
 docker run -d --name netball-restore-test -e POSTGRES_PASSWORD=test postgres:16 >/dev/null
