@@ -11,10 +11,20 @@ import { chicagoDate, editionDate, formatDay, prose } from "../lib/format"
 import { identityIn } from "../lib/franchise"
 import { comparePath, gamePath, playerPath } from "../lib/links"
 import { FIRST_SEASON, seasonOf } from "../lib/season"
+import { readTeamEdition, teamStory } from "../lib/team-edition"
 import type { Paper } from "../types/daily"
 
-export function publishedIssue(paper: Paper): Issue {
-  const articles = allStories(paper).map(story => {
+/** The issue's stories, with the opened team story or the followed team's one last. */
+function readerStories(paper: Paper, selected: string | null) {
+  const team = readTeamEdition()
+  const stories = allStories(paper)
+  const own = team === null ? null : teamStory(paper, team)
+  const extra = paper.teamStories?.filter(story => story.id === selected || story === own) ?? []
+  return [...stories, ...extra]
+}
+
+export function publishedIssue(paper: Paper, selected: string | null = null): Issue {
+  const articles = readerStories(paper, selected).map(story => {
     const { playerId, playerName, game, teamId } = story
     const day = game?.gameDate ?? paper.gameDate
     const season = seasonOf(new Date(day + "T12:00:00Z"))
@@ -58,7 +68,7 @@ export default function ReadingRoomPage() {
   const selected = params.get("story")
   const edition = useRequest(`edition-${date}`, () => loadEdition(date, false))
   const paper = edition.data
-  const story = paper && allStories(paper).find(item => item.id === selected)
+  const story = paper && readerStories(paper, selected).find(item => item.id === selected)
   usePageTitle(story?.headline ?? "Reading Room")
 
   function go(day: string, id: string | null) {
@@ -81,7 +91,7 @@ export default function ReadingRoomPage() {
         {allStories(paper).some(item => !item.body.length && !item.evidence) &&
           <p className="copy my-4">This edition includes headlines without article text or evidence. Only published details are shown.</p>}
         {selected !== null && !story && <p role="status">This story is unavailable in this edition.</p>}
-        <ReadingRoom issue={publishedIssue(paper)} selected={selected} select={id => go(date, id)} />
+        <ReadingRoom issue={publishedIssue(paper, selected)} selected={selected} select={id => go(date, id)} />
       </>}
     <Link className="link my-6" to={`/daily?date=${date}`}>Back to Daily</Link>
   </div>

@@ -138,22 +138,35 @@ public static class SeasonDesk
     public static async Task<Shortlist> LastTimes(AppDbContext db, Shortlist list, string root, IReadOnlyList<PlayerLine>? season = null)
     {
         var day = list.Edition.AddDays(-1);
-        var stories = list.Stories.Select(s => s with { LastTime = null }).ToArray();
+        var plain = list with { Stories = [.. list.Stories.Select(Without)], Teams = list.Teams?.Select(Without).ToArray() };
         try
         {
-            if (stories.Length == 0 || (season == null && !File.Exists(SeasonFile(root, day)))) return list with { Stories = stories };
+            if ((plain.Stories.Length == 0 && plain.Teams is null or []) || (season == null && !File.Exists(SeasonFile(root, day)))) return plain;
             season ??= JsonSerializer.Deserialize<PlayerLine[]>(await File.ReadAllTextAsync(SeasonFile(root, day)))!;
             var logs = new Dictionary<int, PlayerLine[]> { [SeasonOf(day)] = season.Where(l => l.Date <= day).ToArray() };
-            for (var i = 0; i < stories.Length; i++)
-                if (stories[i] is { PlayerId: { } player, Angle: not "slump" } story)
-                    stories[i] = story with { LastTime = await LastTimeLike(db, day, story.GameId, player, logs, root) };
+            // A team's story is often the paper's own, so each performance is looked up once.
+            var told = new Dictionary<(string, int), string?>();
+            async Task<Story[]> Tell(Story[] stories)
+            {
+                var done = new List<Story>();
+                foreach (var story in stories)
+                {
+                    if (story is not { PlayerId: { } player, Angle: not "slump" }) { done.Add(story); continue; }
+                    if (!told.TryGetValue((story.GameId, player), out var line))
+                        told[(story.GameId, player)] = line = await LastTimeLike(db, day, story.GameId, player, logs, root);
+                    done.Add(story with { LastTime = line });
+                }
+                return [.. done];
+            }
+            return plain with { Stories = await Tell(plain.Stories), Teams = plain.Teams is { } teams ? await Tell(teams) : null };
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Last time skipped ({ex.GetType().Name}).");
-            return list with { Stories = list.Stories.Select(s => s with { LastTime = null }).ToArray() };
+            return plain;
         }
-        return list with { Stories = stories };
+
+        static Story Without(Story story) => story with { LastTime = null };
     }
 
     // Walks back one season at a time from the night in question and stops at the first night anyone matched it.

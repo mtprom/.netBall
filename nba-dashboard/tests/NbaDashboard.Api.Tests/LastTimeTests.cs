@@ -241,6 +241,21 @@ public class LastTimeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TeamStoriesAreLookedUpEvenWithoutALeadAndOrdinaryOnesSayNothing()
+    {
+        Play(new(2023, 3, 5), Line(Lake, 40));
+        Play(Night, Line(Rivers, 41), Line(Park, 24, team: Celtics));
+        Assert.NotNull(await Told());
+        Story Report(int? player) => new(tonight, "report", "Headline", "Result", 0, player, LastTime: "stale");
+        var list = new Shortlist(Night.AddDays(1), "No lead.", [], Teams: [Report(Rivers), Report(Park), Report(null)]);
+        var teams = (await SeasonDesk.LastTimes(db, list, dir.FullName)).Teams!;
+        Assert.Contains("40-point game for Oklahoma City since March 5, 2023", teams[0].LastTime);
+        Assert.Equal([null, null], teams[1..].Select(t => t.LastTime));
+        File.Delete(Path.Combine(dir.FullName, $"season-{Night:yyyy-MM-dd}.json"));
+        Assert.All((await SeasonDesk.LastTimes(db, list, dir.FullName)).Teams!, t => Assert.Null(t.LastTime));
+    }
+
+    [Fact]
     public void TheLineIsPrintedWithItsSourceAndIsNotNewEvidence()
     {
         var article = new StoryArticle("Boston", "Summary.", [], null, new("T", "S", ["A"], [["x"]], null), false);

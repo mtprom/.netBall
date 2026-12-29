@@ -58,6 +58,11 @@ export type Paper = {
   finals: string[]
   /** One big game from this date in an earlier year. It can come with any edition. */
   onThisDay: Story | null
+  /**
+   * One story for each team that played and has none in `stories`. Null when the slate wasn't fully
+   * checked, or in a file from before team editions, so a missing team proves nothing.
+   */
+  teamStories: Story[] | null
 }
 
 export type SlateResults = {

@@ -57,6 +57,17 @@ public class SeasonPicksTests
         Assert.Empty(picks.Briefs);
     }
 
+    [Fact]
+    public void ATeamKeepsAStoryTheCrowdedPaperHadNoRoomFor()
+    {
+        // The helper gives each player a team with the same number.
+        var picks = SeasonPicks.From(Enumerable.Range(1, 12).Select(id => Story(id, [17, 0, 4, 5, 4], 39)));
+        Assert.DoesNotContain(picks.Briefs, s => s.Featured.TeamId == 9);
+        Assert.Equal(9, picks.For(9).Lead!.Featured.PlayerId);
+        Assert.Empty(picks.For(9).Briefs);
+        Assert.Null(picks.For(99).Lead);
+    }
+
     // A one-player night: team score 100, opponent 120, and the opponent's first game.
     private static SeasonStory Story(int id, int[] prior, int points)
     {

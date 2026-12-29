@@ -42,6 +42,8 @@ test("front page keeps quiet days, outages, and charts distinct", async t => {
   assert.doesNotMatch(both, /Last time this happened/)
   const like = "This was the first regular-season 50-point game since February 3, 2019."
   assert.match(front({ stories: [{ ...story, lastTime: like }] }), /Last time this happened<\/b> This was the first/)
+  // A followed team's story leads the same way, line included.
+  assert.match(html(createElement(FrontPage, { demo: false, edition: "Celtics edition", paper: { ...base, stories: [{ ...story, lastTime: like }] } })), /Celtics edition.*Last time this happened<\/b> This was the first/)
   // A brief is too small for it. The Reading Room prints it there.
   assert.doesNotMatch(front({ stories: [story, { ...story, id: "b", lastTime: like }] }), /Last time/)
 

@@ -55,10 +55,13 @@ public class EditionStore(string root, string source)
                         .. story.LastTime == null ? Array.Empty<string>() : ["Last time: every regular-season game in between, checked against the NBA’s season player logs."]],
                 story.LastTime);
         }
+        // A team whose story is already in the paper has no second copy here.
+        var printed = stories.Select(Id).ToHashSet();
         var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
         return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,
             limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, list.Note,
-            stories.Select(Print).ToArray(), list.Finals ?? [], list.OnThisDay is { } past ? Print(past, 1) : null);
+            stories.Select(Print).ToArray(), list.Finals ?? [], list.OnThisDay is { } past ? Print(past, 1) : null,
+            list.Teams?.Where(s => !printed.Contains(Id(s))).Select(s => Print(s, 1)).ToArray());
     }
 
     // Names what an editor chose from. It covers the claims and not the file's layout, so adding a

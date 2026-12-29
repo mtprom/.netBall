@@ -37,7 +37,7 @@ function sides({ gameDate, ...game }: Result) {
 
 const shortDay = (day: string) => formatDay(day, { month: "short", day: "numeric", year: "numeric" })
 
-export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean }) {
+export default function FrontPage({ paper, demo, edition }: { paper: Paper; demo: boolean; edition?: string }) {
   const { stories, onThisDay } = paper
   // The demo has no edition bar, so its label carries the date.
   const label = demo ? `${["Fictional demo", paper.reconstructed && "Reconstructed"].filter(Boolean).join(" · ")} / ${paper.edition}` : ""
@@ -80,7 +80,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
   return (
     <>
       <section className={briefs.length ? "front" : "front solo"} aria-label="Front page">
-        <Lead story={lead} kicker={[label, "The lead", lead.place]} path={path(lead.id)} day={paper.gameDate}>{note}</Lead>
+        <Lead story={lead} kicker={[label, edition ?? "The lead", lead.place]} path={path(lead.id)} day={paper.gameDate}>{note}</Lead>
         {briefs.length > 0 && (
           <aside className="briefs" aria-label="Also in this edition">
             {briefs.map(story => (

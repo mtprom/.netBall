@@ -40,10 +40,10 @@ test("made-up editions never reach a reader and real ones never pose as the demo
 })
 
 test("quiet, limited and unconfirmed editions read, and contradictions do not", () => {
-  const empty = { ...nba, stories: [], finals: [] }
+  const empty = { ...nba, stories: [], finals: [], teamStories: null }
   const quiet = { ...empty, schedule: "confirmedEmpty" }
   const unconfirmed = { ...empty, status: "limited", schedule: "unconfirmed" }
-  const limited = { ...nba, stories: [], status: "limited", reason: "One of 3 box scores is still being checked." }
+  const limited = { ...nba, stories: [], teamStories: null, status: "limited", reason: "One of 3 box scores is still being checked." }
   assert.equal(readPublished(quiet, "nba", day).schedule, "confirmedEmpty")
   assert.equal(readPublished(unconfirmed, "nba", day).status, "limited")
   assert.equal(readPublished(limited, "nba", day).finals.length, 3)
@@ -56,7 +56,7 @@ test("quiet, limited and unconfirmed editions read, and contradictions do not", 
 test("a game from an earlier year comes with any edition and must match the date", () => {
   const { game, ...rest } = nba.stories[0]
   const onThisDay = { ...rest, id: "old", related: [], game: { ...game, gameDate: "2006-03-01" } }
-  const quiet = { ...nba, stories: [], finals: [], schedule: "confirmedEmpty" }
+  const quiet = { ...nba, stories: [], finals: [], teamStories: null, schedule: "confirmedEmpty" }
   for (const file of [nba, quiet]) assert.equal(readPublished({ ...file, onThisDay }, "nba", day).onThisDay.id, "old")
   assert.equal(readPublished({ ...nba, onThisDay: { ...onThisDay, game: null } }, "nba", day).onThisDay.game, null)
   for (const bad of ["old", { ...onThisDay, game: { ...game, gameDate: "2006-03-02" } }, { ...onThisDay, game: { ...game, gameDate: day } },
@@ -101,15 +101,23 @@ test("a story with broken facts is refused", () => {
 test("season and career editions written by the worker read with their charts and tables", t => {
   const dir = mkdtempSync(join(tmpdir(), "season-replay-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const file = join(dir, "edition.json"), careerFile = join(dir, "career.json")
+  const file = join(dir, "edition.json"), careerFile = join(dir, "career.json"), teamFile = join(dir, "team.json")
   execFileSync("dotnet", [
     "test", "tests/NbaDashboard.Api.Tests", "--no-restore", "-m:1",
-    "--filter", "FullyQualifiedName~ReplayPrintsALabeledPaper|FullyQualifiedName~ACareerHighLeads",
-  ], { cwd: fileURLToPath(new URL("../../", import.meta.url)), stdio: "ignore", env: { ...process.env, SEASON_REPLAY_OUTPUT: file, PAST_SEASONS_OUTPUT: careerFile } })
+    "--filter", "FullyQualifiedName~ReplayPrintsALabeledPaper|FullyQualifiedName~ACareerHighLeads|FullyQualifiedName~ATeamsReportNames",
+  ], { cwd: fileURLToPath(new URL("../../", import.meta.url)), stdio: "ignore", env: { ...process.env, SEASON_REPLAY_OUTPUT: file, PAST_SEASONS_OUTPUT: careerFile, TEAM_LAST_OUTPUT: teamFile } })
   const career = readPublished(JSON.parse(readFileSync(careerFile, "utf8")), "fictional", "2023-12-10")
   assert.match(career.stories[0].headline, /nearly doubled his regular-season career high, from 28 to 54/)
   assert.equal(career.onThisDay.game.gameDate, "2001-12-10")
   assert.match(career.stories[0].lastTime, /^This was the first regular-season 50-point game since February 3, 2019/)
+  const teams = JSON.parse(readFileSync(teamFile, "utf8"))
+  assert.match(readPublished(teams, "fictional", "2023-12-10").teamStories[0].lastTime, /^This was the first regular-season 40-point game for Boston/)
+  // A paper from before team editions and the "last time" line has neither field.
+  delete teams.teamStories
+  for (const story of [...teams.stories, teams.onThisDay]) if (story) delete story.lastTime
+  const older = readPublished(teams, "fictional", "2023-12-10")
+  assert.equal(older.teamStories, null)
+  assert.equal(older.stories[0].lastTime, undefined)
   const raw = JSON.parse(readFileSync(file, "utf8"))
   const paper = readPublished(raw, "fictional", "2023-12-10")
   assert.deepEqual(paper.stories.map(s => s.art.graphic).sort(), ["breakout", "drop", "run"])

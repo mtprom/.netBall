@@ -11,10 +11,11 @@ public record Story(string GameId, string Angle, string Headline, string Result,
     int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null,
     string? LastTime = null);
 // Blocker is for the editor. Reason is what a reader may see when the edition runs without stories.
+// Teams has one story for each team that played, or null when the slate wasn't fully checked.
 // OnThisDay comes from an earlier year, so it can run with any edition and nobody has to choose it.
 public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories,
     string Schedule = EditionSchedule.Played, string? Reason = null, string[]? Finals = null, string? Note = null,
-    Story? OnThisDay = null)
+    Story? OnThisDay = null, Story[]? Teams = null)
 {
     // Only for a date that the scoreboard, the league schedule and stored games all show as empty.
     public static Shortlist Quiet(DateOnly edition) => new(edition, null, [], EditionSchedule.ConfirmedEmpty);
@@ -80,14 +81,16 @@ public static class MorningPaper
         }
 
         var picks = new List<Story>();
-        foreach (var story in candidates.OrderByDescending(c => c.Priority)
-                     .ThenBy(c => c.GameId, StringComparer.Ordinal).ThenBy(c => c.PlayerId))
+        var ordered = candidates.OrderByDescending(c => c.Priority)
+            .ThenBy(c => c.GameId, StringComparer.Ordinal).ThenBy(c => c.PlayerId).ToArray();
+        foreach (var story in ordered)
             if (!picks.Any(p => p.GameId == story.GameId || p.Angle == story.Angle))
                 picks.Add(story);
         if (season != null) picks = AddSeason(picks, season, games);
+        var teams = TeamStories.From(games, ordered, season);
         // Nothing wrong with the slate, so a reader sees a complete edition without a lead.
-        return picks.Count == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals)
-            : new(edition, null, picks.Take(3).ToArray(), Finals: finals);
+        return picks.Count == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals, Teams: teams)
+            : new(edition, null, picks.Take(3).ToArray(), Finals: finals, Teams: teams);
     }
 
     // One big game from an earlier year. The caller has checked it against that season's log.
@@ -128,7 +131,7 @@ public static class MorningPaper
     private static string Carries(string[] finals) => finals.Length > 0
         ? "so this edition carries verified finals only." : "so this edition has no verified finals.";
 
-    private static string Line(Game g) =>
+    internal static string Line(Game g) =>
         $"{g.VisitorTeam.Abbreviation} {g.VisitorScore} · {g.HomeTeam.Abbreviation} {g.HomeScore}";
 
     // Null when the box score covers both teams and adds up to the scoreboard.
@@ -155,7 +158,7 @@ public static class MorningPaper
 
     // A ranked story strong enough to lead goes first, then the single-game rules' first pick,
     // then the best quieter story. Ranked briefs follow, and single-game picks fill what is left.
-    private static List<Story> AddSeason(List<Story> picks, SeasonPicks season, IReadOnlyList<Game> games)
+    internal static List<Story> AddSeason(List<Story> picks, SeasonPicks season, IReadOnlyList<Game> games)
     {
         var briefs = season.Briefs.Select((s, i) => Describe(s, games, i + 1)).OfType<Story>().ToArray();
         var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault()
