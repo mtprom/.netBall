@@ -28,6 +28,17 @@ test("front page keeps quiet days, outages, and charts distinct", async t => {
   assert.doesNotMatch(outage, /Quiet day|No NBA games/)
   assert.match(front({}), /No lead story/)
 
+  // A game from an earlier year leads when last night has nothing, under the team names of its day.
+  const onThisDay = { ...story, id: "old", headline: "Sam Rivers scored 52 on this day in 2000", teamId: 1610612760, figure: { value: "52", label: "Points" },
+    game: { id: "0029900401", gameDate: "2000-03-01", status: "Final", homeTeamId: 1610612760, visitorTeamId: 1610612738, homeScore: 101, visitorScore: 90, overtimes: 0 } }
+  const history = front({ schedule: "confirmedEmpty", onThisDay })
+  assert.match(history, /No NBA games were scheduled.*On this day \/ Boston.*<h1>Sam Rivers scored 52.*SEA <b>101<\/b>.*Final · Mar 1, 2000.*class="poster"/)
+  assert.doesNotMatch(history, /Quiet day|OKC/)
+  assert.match(front({ status: "limited", reason: "One box score is missing.", finals: ["OAK 98 · FOX 102"], onThisDay }), /One box score is missing.*<h1>Sam Rivers.*OAK 98/)
+  // Otherwise it is one line under the front page.
+  const both = front({ stories: [story], onThisDay })
+  assert.match(both, /<h1>Rivers scores 39.*class="this-day".*story=old.*scored 52.*BOS 90, SEA 101/)
+
   const scores = [17, 0, 4, 5, 4, 6, 6, 39]
   const chart = front({ stories: [{ ...story, art: { graphic: "breakout", scores } }] })
   assert.match(chart, /class="poster"/)

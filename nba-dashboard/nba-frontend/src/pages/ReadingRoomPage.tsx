@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom"
 import { ReadingRoom, type Issue } from "../ReadingRoom"
+import { allStories } from "../api/daily"
 import { loadEdition } from "../api/editions"
 import { EvidenceTable } from "../components/daily/StoryDialogs"
 import EditionBar from "../components/daily/EditionBar"
@@ -13,7 +14,7 @@ import { FIRST_SEASON, seasonOf } from "../lib/season"
 import type { Paper } from "../types/daily"
 
 export function publishedIssue(paper: Paper): Issue {
-  const articles = paper.stories.map(story => {
+  const articles = allStories(paper).map(story => {
     const { playerId, playerName, game, teamId } = story
     const day = game?.gameDate ?? paper.gameDate
     const season = seasonOf(new Date(day + "T12:00:00Z"))
@@ -45,7 +46,7 @@ export function publishedIssue(paper: Paper): Issue {
     date: paper.edition, articles,
     empty: paper.schedule === "confirmedEmpty"
       ? `No NBA games were scheduled for ${formatDay(paper.gameDate, { month: "long", day: "numeric", year: "numeric" })}.` : undefined,
-    finals: { date: paper.gameDate, lines: paper.finals },
+    finals: { date: paper.gameDate, lines: paper.stories.length ? [] : paper.finals },
   }
 }
 
@@ -56,7 +57,7 @@ export default function ReadingRoomPage() {
   const selected = params.get("story")
   const edition = useRequest(`edition-${date}`, () => loadEdition(date, false))
   const paper = edition.data
-  const story = paper?.stories.find(item => item.id === selected)
+  const story = paper && allStories(paper).find(item => item.id === selected)
   usePageTitle(story?.headline ?? "Reading Room")
 
   function go(day: string, id: string | null) {
@@ -76,7 +77,7 @@ export default function ReadingRoomPage() {
             {paper.status === "limited" && <>Limited edition. {paper.reason ?? (paper.schedule === "unconfirmed" ? "The schedule could not be confirmed." : "")}</>}
           </Notice>}
         {paper.status !== "limited" && paper.reason && <p>{paper.reason}</p>}
-        {paper.stories.some(item => !item.body.length && !item.evidence) &&
+        {allStories(paper).some(item => !item.body.length && !item.evidence) &&
           <p className="copy my-4">This edition includes headlines without article text or evidence. Only published details are shown.</p>}
         {selected !== null && !story && <p role="status">This story is unavailable in this edition.</p>}
         <ReadingRoom issue={publishedIssue(paper)} selected={selected} select={id => go(date, id)} />

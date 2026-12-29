@@ -45,6 +45,9 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
             $"{Math.Max(result.Points, result.OpponentPoints)}–{Math.Min(result.Points, result.OpponentPoints)}.";
         var (comparison, detail) = season.Angle switch
         {
+            SeasonAngle.Career => (
+                $"The previous high was {Count(window.PriorHigh)}, first reached on {Day(window.Baseline.First(g => g.Points == window.PriorHigh).Date)}, in {count} regular-season games.",
+                $"{name} averaged {Average(window.Average)} per game in those {count} appearances."),
             SeasonAngle.High or SeasonAngle.Volume => (
                 $"In the previous {count} regular-season appearances, {name} topped out at {Count(window.PriorHigh)}.",
                 $"{name} averaged {Average(window.Average)} per game across those {count} appearances."),
@@ -82,13 +85,15 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
                 latest.Take(6)),
             SeasonAngle.Streak => ($"Every game in {name}’s run", $"Latest first, from {games}",
                 latest.TakeWhile(g => g.Points >= season.Run!.Floor)),
+            SeasonAngle.Career => ($"{name}’s best regular-season scoring games", $"From {games}",
+                latest.OrderByDescending(g => g.Points).Take(5)),
             SeasonAngle.High or SeasonAngle.Volume => ($"{name}’s best scoring games this season", $"From {games}",
                 latest.OrderByDescending(g => g.Points).Take(5).Union(latest.Take(1))),
             _ => throw new ArgumentOutOfRangeException(nameof(season))
         };
         return new(title, sample, ["Date", "Opp.", "PTS", "Result"], rows.Select(g => new object[]
         {
-            g.Date.ToString("MMM d", CultureInfo.InvariantCulture), g.Home ? g.Opponent : $"at {g.Opponent}", g.Points,
+            g.Date.ToString(season.Angle == SeasonAngle.Career ? "MMM d, yyyy" : "MMM d", CultureInfo.InvariantCulture), g.Home ? g.Opponent : $"at {g.Opponent}", g.Points,
             $"{(g.TeamPoints > g.OpponentPoints ? "W" : "L")} {g.TeamPoints}–{g.OpponentPoints}"
         }).ToArray(), 2);
     }
@@ -120,7 +125,7 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
             ? new(g.Id, DateOnly.FromDateTime(g.Date), "Final", g.HomeTeamId, g.VisitorTeamId,
                 Points(g, g.HomeTeamId), Points(g, g.VisitorTeamId), overtimes) : null;
 
-    internal static string Name(PlayerGameStats p) => $"{p.Player.FirstName} {p.Player.LastName}".Trim();
+    public static string Name(PlayerGameStats p) => $"{p.Player.FirstName} {p.Player.LastName}".Trim();
     internal static int Points(Game game, int team) => game.PlayerGameStats.Where(p => p.TeamId == team).Sum(p => p.Points);
     private static decimal Minutes(Game game, int team) => game.PlayerGameStats.Where(p => p.TeamId == team).Sum(p => p.Minutes);
     private static string Day(DateOnly day) => day.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);

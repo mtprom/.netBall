@@ -14,7 +14,7 @@ export type Issue = {
   date: string
   /** Why there is nothing to read, when the schedule explains it. */
   empty?: string
-  /** Final scores for an issue without articles. */
+  /** Final scores, when last night brought no article. */
   finals: { date: string; lines: string[] }
   articles: Article[]
 }
@@ -69,9 +69,10 @@ export function ReadingRoom({ issue, selected, select }: RoomProps) {
     <header>
       <time dateTime={issue.date}>{issue.date}</time>
       <h1 tabIndex={-1} id="issue">Reading Room</h1>
+      {issue.empty && <p>{issue.empty}</p>}
       {articles.length > 0
         ? <p>{articles.length} {articles.length === 1 ? "article" : "articles"} · Select a headline to read</p>
-        : <p>{issue.empty ?? "No qualifying articles for this issue."}</p>}
+        : !issue.empty && <p>No qualifying articles for this issue.</p>}
       {bookmarks.length > 0 && <nav aria-label="Saved articles">
         <strong>Saved in this issue</strong>
         {bookmarks.map(story => <button key={story.id} onClick={() => select(story.id)}>{story.headline}</button>)}
@@ -101,7 +102,7 @@ export function ReadingRoom({ issue, selected, select }: RoomProps) {
         }}>Back to {issue.date} issue</a>
       </details>)}
     </div>
-    {articles.length === 0 && finals.lines.length > 0 && <div className="limited">
+    {finals.lines.length > 0 && <div className="limited">
       <h2>Final scores · {finals.date}</h2>
       <ul>{finals.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
     </div>}

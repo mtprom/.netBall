@@ -14,6 +14,7 @@ One file per morning at `/editions/YYYY-MM-DD.json`, written once by the desk an
 | `reconstructed` | True when rebuilt later from stored games |
 | `note` | A sentence naming any game postponed or canceled that night, or saying that season stories couldn’t be checked, or null. Print it with any edition. |
 | `stories` | The lead first, then up to two more |
+| `onThisDay` | One story from the same month and day in an earlier year, or null. It can come with any state. Its `game.gameDate` is that game's own date and its `related` is empty. |
 | `finals` | Score lines the scoreboard and the stored game agree on, such as `MIN 123 · SAS 126`, visitor first |
 
 ## States
@@ -39,12 +40,12 @@ A published file never changes, so an edition without stories waits for the last
 | `place` | The featured team's city, or empty |
 | `game` | The final, with team IDs, scores and overtimes. Null when stored minutes can't prove the number of overtimes. Print `resultText` then. |
 | `figure`, `split` | The number on the poster, and the player's points against the rest of the team |
-| `art` | Set for season highs, slumps and streaks: `breakout`, `drop` or `run`, with every score this season, oldest first |
+| `art` | Set for career highs (with every score of the career), season highs, slumps and streaks: `breakout`, `drop` or `run`, with every score this season, oldest first |
 | `evidence` | A titled table. `strong` is the column to emphasize, counted from zero. |
 | `related` | IDs of stories here that share a game or team |
 | `sources` | Sentences to print with the evidence |
 
-Text comes from fixed sentences filled with checked numbers. Season stories use [ScoringCopy](../NbaDashboard.Core/Editorial/ScoringCopy.cs), and single-game stories use [StoryArticle](../NbaDashboard.Core/Editorial/StoryArticle.cs). A sentence without support is left out. Rebounds and assists don't appear because nothing checks them yet.
+Text comes from fixed sentences filled with checked numbers. They live in [MorningPaper](../NbaDashboard.Core/Editorial/MorningPaper.cs) and [StoryArticle](../NbaDashboard.Core/Editorial/StoryArticle.cs). A sentence without support is left out. Rebounds and assists don't appear because nothing checks them yet.
 
 The reader refuses a file whose states contradict each other, whose chart doesn't end on the story's number, or whose links and table rows don't line up. It can't tell whether a sentence is true.
 

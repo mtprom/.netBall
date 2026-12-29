@@ -50,7 +50,7 @@ public static class DeskCommand
                 if (!DateOnly.TryParseExact(args[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var past) ||
                     past >= today)
                     throw new InvalidOperationException("Use desk replay YYYY-MM-DD with a past edition date.");
-                return Print(await SeasonDesk.Replay(db, await SeasonDesk.Log(nba, past.AddDays(-1)), past, EditionSource.Nba));
+                return Print(await SeasonDesk.Replay(db, await SeasonDesk.Log(nba, past.AddDays(-1)), past, EditionSource.Nba, root));
             }
             if (args.Length == 2)
             {
@@ -68,7 +68,10 @@ public static class DeskCommand
             {
                 using var logs = LoggerFactory.Create(b => b.AddSimpleConsole());
                 await new SyncBoxScoresJob(nba, db, logs.CreateLogger<SyncBoxScoresJob>()).RunAsync(yesterday);
-                return Print(new { attempted = yesterday, verify = "desk tick" });
+                // A past season arriving after the first draft would turn a season high into a career high
+                // and hold the paper, so once there is a draft it waits for tomorrow.
+                int? missing = store.Read(today) == null ? await SeasonDesk.KeepPastLogs(nba, yesterday, root) : null;
+                return Print(new { attempted = yesterday, pastSeasonsMissing = missing, verify = "desk tick" });
             }
 
             if (store.Read(today) is { Status: "published" } done) return Print(done);
@@ -85,8 +88,13 @@ public static class DeskCommand
         }
     }
 
-    // This morning's shortlist from the scoreboard, stored games and season log.
+    // This morning's shortlist, with a game from an earlier year whatever last night brought.
     public static async Task<Shortlist> Morning(NbaStatsClient nba, AppDbContext db, EditionStore store,
+        DateOnly today, TimeSpan time, string root) =>
+        await LastNight(nba, db, store, today, time, root) with { OnThisDay = await SeasonDesk.OnThisDay(db, today, root) };
+
+    // From the scoreboard, stored games and season log.
+    private static async Task<Shortlist> LastNight(NbaStatsClient nba, AppDbContext db, EditionStore store,
         DateOnly today, TimeSpan time, string root)
     {
         var yesterday = today.AddDays(-1);

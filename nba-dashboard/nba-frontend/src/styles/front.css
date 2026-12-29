@@ -52,6 +52,11 @@
   .brief-title { display: block; margin-bottom: 5px; font: 800 clamp(20px, 1.75vw, 25px)/1.04 var(--serif); letter-spacing: -0.03em; text-wrap: pretty; }
   .brief:hover .brief-title { color: var(--rust); }
 
+  .this-day { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 22px; padding: 16px 0; border-top: 1px solid var(--rule); }
+  .this-day .brief-title { margin: 0; }
+  .this-day small { margin-left: auto; }
+  .this-day:hover .brief-title { color: var(--rust); }
+
   .scores { display: flex; align-items: center; gap: 22px; padding: 13px 0; border-top: 2px solid; border-bottom: 1px solid; }
   .scores .scores-title { font: 700 11px/1.4 var(--sans); letter-spacing: 0.13em; text-transform: uppercase; text-align: left; }
   .scores .scores-title:hover { color: var(--rust); }

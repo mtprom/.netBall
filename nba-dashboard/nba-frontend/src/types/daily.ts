@@ -54,6 +54,8 @@ export type Paper = {
   stories: Story[]
   /** Printed finals for a limited edition. */
   finals: string[]
+  /** One big game from this date in an earlier year. It can come with any edition. */
+  onThisDay: Story | null
 }
 
 export type SlateResults = {
