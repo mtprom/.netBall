@@ -50,8 +50,10 @@ public class EditionStore(string root, string source)
                 // A game from an earlier year has nothing to do with last night, even with the same team.
                 ReferenceEquals(story, list.OnThisDay) ? [] : stories.Where(s => !ReferenceEquals(s, story) && (s.GameId == story.GameId || (s.TeamId != null && s.TeamId == story.TeamId))).Select(Id).ToArray(),
                 source == EditionSource.Fictional ? ["Fictional sample data."] : article == null ? []
-                    : article.SeasonChecked || reconstructed ? ["NBA box scores, checked against the NBA’s season player log."]
-                    : ["NBA box score, checked against the final score."]);
+                    : [article.SeasonChecked || reconstructed ? "NBA box scores, checked against the NBA’s season player log."
+                        : "NBA box score, checked against the final score.",
+                        .. story.LastTime == null ? Array.Empty<string>() : ["Last time: every regular-season game in between, checked against the NBA’s season player logs."]],
+                story.LastTime);
         }
         var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
         return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,

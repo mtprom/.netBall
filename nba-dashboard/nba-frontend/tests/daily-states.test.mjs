@@ -39,6 +39,12 @@ test("front page keeps quiet days, outages, and charts distinct", async t => {
   const both = front({ stories: [story], onThisDay })
   assert.match(both, /<h1[^>]*>Rivers scores 39.*class="this-day".*story=old.*scored 52.*BOS 90, SEA 101/)
 
+  assert.doesNotMatch(both, /Last time this happened/)
+  const like = "This was the first regular-season 50-point game since February 3, 2019."
+  assert.match(front({ stories: [{ ...story, lastTime: like }] }), /Last time this happened<\/b> This was the first/)
+  // A brief is too small for it. The Reading Room prints it there.
+  assert.doesNotMatch(front({ stories: [story, { ...story, id: "b", lastTime: like }] }), /Last time/)
+
   const scores = [17, 0, 4, 5, 4, 6, 6, 39]
   const chart = front({ stories: [{ ...story, art: { graphic: "breakout", scores } }] })
   assert.match(chart, /class="poster"/)

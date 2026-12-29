@@ -5,9 +5,11 @@ namespace NbaDashboard.Core.Editorial;
 
 public record FinalScore(string Id, int HomeId, int Home, int AwayId, int Away);
 // Scores are every appearance this season, oldest first and ending with this game.
+// LastTime is an extra sentence, not part of the claim an editor chose.
 public record Story(string GameId, string Angle, string Headline, string Result, int Priority,
     int? PlayerId = null, int? Points = null, int? Teammates = null,
-    int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null);
+    int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null,
+    string? LastTime = null);
 // Blocker is for the editor. Reason is what a reader may see when the edition runs without stories.
 // OnThisDay comes from an earlier year, so it can run with any edition and nobody has to choose it.
 public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories,

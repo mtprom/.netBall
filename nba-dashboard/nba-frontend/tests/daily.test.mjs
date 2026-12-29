@@ -69,6 +69,9 @@ test("a story with broken facts is refused", () => {
   const charted = structuredClone(nba)
   charted.stories[0].art = art
   assert.deepEqual(readPublished(charted, "nba", day).stories[0].art, art)
+  // Editions published before the "last time" line existed have no such field.
+  delete charted.stories[0].lastTime
+  assert.equal(readPublished(charted, "nba", day).stories[0].lastTime, undefined)
   for (const change of [
     s => { s.art = { ...art, scores: [54, 10] } },
     s => { s.art = { ...art, scores: [] } },
@@ -86,6 +89,8 @@ test("a story with broken facts is refused", () => {
     s => { s.evidence.strong = 2 },
     s => { s.related = ["elsewhere"] },
     s => { s.id = nba.stories[1].id },
+    s => { s.lastTime = "" },
+    s => { s.lastTime = 5 },
   ]) {
     const altered = structuredClone(nba)
     change(altered.stories[0])
@@ -104,6 +109,7 @@ test("season and career editions written by the worker read with their charts an
   const career = readPublished(JSON.parse(readFileSync(careerFile, "utf8")), "fictional", "2023-12-10")
   assert.match(career.stories[0].headline, /nearly doubled his regular-season career high, from 28 to 54/)
   assert.equal(career.onThisDay.game.gameDate, "2001-12-10")
+  assert.match(career.stories[0].lastTime, /^This was the first regular-season 50-point game since February 3, 2019/)
   const raw = JSON.parse(readFileSync(file, "utf8"))
   const paper = readPublished(raw, "fictional", "2023-12-10")
   assert.deepEqual(paper.stories.map(s => s.art.graphic).sort(), ["breakout", "drop", "run"])

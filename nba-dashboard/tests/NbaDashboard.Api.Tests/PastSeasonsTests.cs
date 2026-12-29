@@ -83,6 +83,9 @@ public class PastSeasonsTests : IAsyncLifetime
     public async Task ACareerHighLeadsWithTheOldHighAndEveryGameBehindIt()
     {
         Add(new(2001, 12, 10), 61, Elder);
+        Add(new(2019, 2, 3), 52, Elder);
+        // A season without a single game would be a gap, so the last time could not be proven.
+        foreach (var year in new[] { 2019, 2020 }) Add(new(year, 12, 2), 11, Elder);
         var paper = await Paper(54);
         if (Environment.GetEnvironmentVariable("PAST_SEASONS_OUTPUT") is { Length: > 0 } path)
             await File.WriteAllTextAsync(path, JsonSerializer.Serialize(paper, EditionStore.Json));
@@ -93,6 +96,8 @@ public class PastSeasonsTests : IAsyncLifetime
         Assert.Equal("Sam Rivers nearly doubled his regular-season career high, from 28 to 54", story.Headline);
         Assert.Contains("The previous high was 28 points, first reached on January 10, 2022, in 96 regular-season games.", story.Deck);
         Assert.EndsWith("-career-high-7", story.Id);
+        Assert.Equal("This was the first regular-season 50-point game since February 3, 2019, when Lou Marsh had 52 points for Oklahoma City against Boston.", story.LastTime);
+        Assert.Null(paper.OnThisDay.LastTime);
         Assert.Equal(("breakout", 97, 54), (story.Art!.Graphic, story.Art.Scores.Length, story.Art.Scores[^1]));
         Assert.Equal(new object[] { "Dec 9, 2023", "BOS", 54, "W 130–76" }, story.Evidence!.Rows[0]);
         Assert.Equal(new object[] { "Jan 10, 2022", "BOS", 28, "W 104–76" }, story.Evidence.Rows[1]);

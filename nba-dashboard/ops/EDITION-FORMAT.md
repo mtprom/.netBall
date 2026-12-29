@@ -44,8 +44,9 @@ A published file never changes, so an edition without stories waits for the last
 | `evidence` | A titled table. `strong` is the column to emphasize, counted from zero. |
 | `related` | IDs of stories here that share a game or team |
 | `sources` | Sentences to print with the evidence |
+| `lastTime` | A sentence naming the most recent earlier regular-season game like this one, or null. Files from before this field existed don't have it. See [Last time this happened](README.md#last-time-this-happened). |
 
-Text comes from fixed sentences filled with checked numbers. They live in [MorningPaper](../NbaDashboard.Core/Editorial/MorningPaper.cs) and [StoryArticle](../NbaDashboard.Core/Editorial/StoryArticle.cs). A sentence without support is left out. Rebounds and assists don't appear because nothing checks them yet.
+Text comes from fixed sentences filled with checked numbers. They live in [MorningPaper](../NbaDashboard.Core/Editorial/MorningPaper.cs) and [StoryArticle](../NbaDashboard.Core/Editorial/StoryArticle.cs). A sentence without support is left out. Rebounds and assists appear only in `lastTime`, which checks them against the season logs.
 
 The reader refuses a file whose states contradict each other, whose chart doesn't end on the story's number, or whose links and table rows don't line up. It can't tell whether a sentence is true.
 

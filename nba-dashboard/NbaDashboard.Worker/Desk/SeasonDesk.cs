@@ -23,7 +23,7 @@ public static class SeasonDesk
     {
         try
         {
-            var kept = Path.Combine(root, $"season-{day:yyyy-MM-dd}.json");
+            var kept = SeasonFile(root, day);
             IReadOnlyList<PlayerLine> log;
             if (File.Exists(kept))
                 log = JsonSerializer.Deserialize<PlayerLine[]>(await File.ReadAllTextAsync(kept))!;
@@ -133,12 +133,80 @@ public static class SeasonDesk
         return null;
     }
 
+    // Adds the most recent earlier game like it under each big scoring game. A failure leaves the
+    // paper as it was. A wrong "first since" is worse than none, so any gap or disagreement drops it.
+    public static async Task<Shortlist> LastTimes(AppDbContext db, Shortlist list, string root, IReadOnlyList<PlayerLine>? season = null)
+    {
+        var day = list.Edition.AddDays(-1);
+        var stories = list.Stories.Select(s => s with { LastTime = null }).ToArray();
+        try
+        {
+            if (stories.Length == 0 || (season == null && !File.Exists(SeasonFile(root, day)))) return list with { Stories = stories };
+            season ??= JsonSerializer.Deserialize<PlayerLine[]>(await File.ReadAllTextAsync(SeasonFile(root, day)))!;
+            var logs = new Dictionary<int, PlayerLine[]> { [SeasonOf(day)] = season.Where(l => l.Date <= day).ToArray() };
+            for (var i = 0; i < stories.Length; i++)
+                if (stories[i] is { PlayerId: { } player, Angle: not "slump" } story)
+                    stories[i] = story with { LastTime = await LastTimeLike(db, day, story.GameId, player, logs, root) };
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Last time skipped ({ex.GetType().Name}).");
+            return list with { Stories = list.Stories.Select(s => s with { LastTime = null }).ToArray() };
+        }
+        return list with { Stories = stories };
+    }
+
+    // Walks back one season at a time from the night in question and stops at the first night anyone matched it.
+    private static async Task<string?> LastTimeLike(AppDbContext db, DateOnly day, string gameId, int player, Dictionary<int, PlayerLine[]> logs, string root)
+    {
+        if (logs[SeasonOf(day)].SingleOrDefault(l => l.GameId == gameId && l.PlayerId == player) is not { } featured ||
+            Milestone.Of(featured) is not { } milestone) return null;
+        bool Counts(PlayerLine l) => (!milestone.OneTeam || l.TeamId == featured.TeamId) && milestone.ReachedBy(l);
+        var tonight = logs[SeasonOf(day)].Count(l => l.Date == day && Counts(l));
+        PlayerLine[] last = [];
+        for (var year = SeasonOf(day); year >= FirstSeason && last.Length == 0; year--)
+        {
+            if (!logs.TryGetValue(year, out var log))
+            {
+                if (!File.Exists(PastFile(root, year))) return null;
+                logs[year] = log = await Past(root, year);
+            }
+            var before = log.Where(l => l.Date < day && Counts(l)).ToArray();
+            if (before.Length > 0) last = before.Where(l => l.Date == before.Max(b => b.Date)).ToArray();
+            var from = last.Length > 0 ? last[0].Date : DateOnly.MinValue;
+            var span = log.Where(l => l.Date >= from).ToArray();
+            if (span.Length == 0 || span.Any(milestone.Unknown) || !await Agrees(db, year, from, day, span, milestone)) return null;
+        }
+        var ids = last.Select(l => l.GameId).Append(gameId).ToArray();
+        var games = await db.Games.AsNoTracking().Where(g => ids.Contains(g.Id)).Include(g => g.HomeTeam).Include(g => g.VisitorTeam)
+            .Include(g => g.PlayerGameStats).ThenInclude(p => p.Player).AsSplitQuery().ToDictionaryAsync(g => g.Id);
+        foreach (var game in games.Values) NameTeams(game);
+        return LastTime.Tell(milestone, featured, tonight, games[gameId], last.Select(l => (l, games[l.GameId])).ToArray());
+    }
+
+    // Whether the database holds exactly the games in this part of a season's log, and the same big nights in them.
+    private static async Task<bool> Agrees(AppDbContext db, int year, DateOnly from, DateOnly through, PlayerLine[] log, Milestone milestone)
+    {
+        var (start, end) = (from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), through.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var prefix = IdPrefix(year);
+        var games = await db.Games.Where(g => g.Id.StartsWith(prefix) && g.Date >= start && g.Date <= end)
+            .Select(g => new { g.Id, g.Date, Whole = g.Status == "Final" && !g.Postseason }).ToListAsync();
+        if (games.Any(g => !g.Whole) || !games.Select(g => (g.Id, DateOnly.FromDateTime(g.Date))).ToHashSet().SetEquals(log.Select(l => (l.GameId, l.Date)))) return false;
+        var big = await db.PlayerGameStats.Where(p => p.GameId.StartsWith(prefix) && p.Game.Date >= start && p.Game.Date <= end &&
+                p.Points >= milestone.Points && p.Rebounds >= milestone.Rebounds && p.Assists >= milestone.Assists)
+            .Select(p => new { p.GameId, p.TeamId, p.PlayerId, p.Points, p.Rebounds, p.Assists }).ToListAsync();
+        // Rebounds and assists count only when the sentence will print them.
+        return big.Select(p => (p.GameId, p.TeamId, p.PlayerId, p.Points, milestone.PointsOnly ? 0 : p.Rebounds, milestone.PointsOnly ? 0 : p.Assists)).Order()
+            .SequenceEqual(log.Where(milestone.ReachedBy).Select(l => (l.GameId, l.TeamId, l.PlayerId, l.Points, milestone.PointsOnly ? 0 : l.Rebounds!.Value, milestone.PointsOnly ? 0 : l.Assists!.Value)).Order());
+    }
+
     private static void NameTeams(Game game)
     {
         var season = SeasonOf(DateOnly.FromDateTime(game.Date));
         (game.HomeTeam, game.VisitorTeam) = (Franchise.In(season, game.HomeTeam), Franchise.In(season, game.VisitorTeam));
     }
 
+    private static string SeasonFile(string root, DateOnly day) => Path.Combine(root, $"season-{day:yyyy-MM-dd}.json");
     private static string PastFile(string root, int year) => Path.Combine(root, $"log-{year}.json");
     private static string IdPrefix(int year) => $"002{year % 100:D2}";
     private static async Task<PlayerLine[]> Past(string root, int year) =>
@@ -149,7 +217,7 @@ public static class SeasonDesk
     public static async Task<int> KeepPastLogs(NbaStatsClient nba, DateOnly today, string root)
     {
         Directory.CreateDirectory(root);
-        var missing = Enumerable.Range(FirstSeason, SeasonOf(today) - FirstSeason).Reverse().Where(year => !File.Exists(PastFile(root, year))).ToArray();
+        var missing = Enumerable.Range(FirstSeason, SeasonOf(today) - FirstSeason).Reverse().Where(year => !HasRebounds(PastFile(root, year))).ToArray();
         for (var i = 0; i < missing.Length; i++)
         {
             try
@@ -167,6 +235,15 @@ public static class SeasonDesk
             }
         }
         return 0;
+    }
+
+    // A log kept by an earlier release has points only. It stays in use until its replacement arrives.
+    private static bool HasRebounds(string file)
+    {
+        if (!File.Exists(file)) return false;
+        using var reader = new StreamReader(file);
+        var start = new char[400];
+        return new string(start, 0, reader.ReadBlock(start)).Contains($"\"{nameof(PlayerLine.Rebounds)}\":", StringComparison.Ordinal);
     }
 
     private static async Task Keep(string file, IReadOnlyList<PlayerLine> log)
@@ -233,7 +310,7 @@ public static class SeasonDesk
         int Points(string game, int team) => tonight[game].Where(l => l.TeamId == team).Sum(l => l.Points);
         var scores = slate.Select(g => new FinalScore(g.Id, g.HomeTeamId, Points(g.Id, g.HomeTeamId),
             g.VisitorTeamId, Points(g.Id, g.VisitorTeamId))).ToArray();
-        var list = MorningPaper.Select(edition, scores, slate, await Picks(db, day, log, root)) with { OnThisDay = await OnThisDay(db, edition, root) };
+        var list = await LastTimes(db, MorningPaper.Select(edition, scores, slate, await Picks(db, day, log, root)), root, log) with { OnThisDay = await OnThisDay(db, edition, root) };
         // A finished season has nothing left to wait for, so a gap is an error and not a limited edition.
         if (list.Reason != null) throw new InvalidDataException(list.Blocker);
         var issue = new Edition(list, EditionStore.VersionOf(list), "auto", "reconstructed");
@@ -265,6 +342,9 @@ public static class SeasonDesk
             : throw new InvalidDataException($"Missing {name}.");
         var (game, date, team, player, pts) =
             (Column("GAME_ID"), Column("GAME_DATE"), Column("TEAM_ID"), Column("PLAYER_ID"), Column("PTS"));
+        // Only the "last time" line needs these, and it is left out without them.
+        var (reb, ast) = (set.Headers.IndexOf("REB"), set.Headers.IndexOf("AST"));
+        int? Extra(List<JsonElement> row, int at) => at >= 0 && at < row.Count && row[at].ValueKind == JsonValueKind.Number ? row[at].GetInt32() : null;
         var log = new List<PlayerLine>();
         foreach (var row in set.RowSet)
         {
@@ -272,7 +352,7 @@ public static class SeasonDesk
             var id = row[game].GetString()!;
             if (!id.StartsWith("002", StringComparison.Ordinal)) continue;
             if (row[pts].ValueKind != JsonValueKind.Number) throw new InvalidDataException($"Missing points in {id}.");
-            log.Add(new(id, day, row[team].GetInt32(), row[player].GetInt32(), row[pts].GetInt32()));
+            log.Add(new(id, day, row[team].GetInt32(), row[player].GetInt32(), row[pts].GetInt32(), Extra(row, reb), Extra(row, ast)));
         }
         return log;
     }

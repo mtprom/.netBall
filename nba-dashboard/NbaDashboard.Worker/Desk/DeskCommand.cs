@@ -91,7 +91,8 @@ public static class DeskCommand
     // This morning's shortlist, with a game from an earlier year whatever last night brought.
     public static async Task<Shortlist> Morning(NbaStatsClient nba, AppDbContext db, EditionStore store,
         DateOnly today, TimeSpan time, string root) =>
-        await LastNight(nba, db, store, today, time, root) with { OnThisDay = await SeasonDesk.OnThisDay(db, today, root) };
+        await SeasonDesk.LastTimes(db, await LastNight(nba, db, store, today, time, root), root)
+            with { OnThisDay = await SeasonDesk.OnThisDay(db, today, root) };
 
     // From the scoreboard, stored games and season log.
     private static async Task<Shortlist> LastNight(NbaStatsClient nba, AppDbContext db, EditionStore store,

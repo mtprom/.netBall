@@ -40,6 +40,8 @@ export type Story = {
   evidence: Evidence | null
   related: string[]
   sources: string[]
+  /** The most recent earlier regular-season game like this one. Editions from before this line existed have none. */
+  lastTime?: string | null
 }
 
 export type Paper = {

@@ -27,6 +27,7 @@ export function publishedIssue(paper: Paper): Issue {
         <p className="kicker">{[place, day].filter(Boolean).join(" / ")}</p>
         {[story.deck, ...story.body, story.resultText !== story.deck && story.resultText].map((line, i) =>
           line && <p key={i}>{prose(line)}</p>)}
+        {story.lastTime && <p className="last-time"><b className="kicker">Last time this happened</b> {prose(story.lastTime)}</p>}
         {story.evidence && <details className="plot-data">
           <summary>See the evidence</summary>
           <EvidenceTable story={story} />

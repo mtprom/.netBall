@@ -143,6 +143,7 @@ function Lead({ story, kicker, path, day, children }: LeadProps) {
             <small className="kicker quiet">{day ? finalLabel(game) : `${finalLabel(game)} · ${shortDay(game.gameDate)}`}</small>
           </p>
         ) : story.resultText && <p className="lead-result"><b>{story.resultText}</b></p>}
+        {story.lastTime && <p className="last-time"><b className="kicker">Last time this happened</b> {prose(story.lastTime)}</p>}
         {children}
         {path && (
           <div className="lead-actions">

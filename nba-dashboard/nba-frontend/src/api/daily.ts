@@ -62,6 +62,7 @@ function published(story: unknown, gameDate: string): asserts story is Story {
       && art.scores.every(count) && figure !== null && String(art.scores[art.scores.length - 1]) === figure.value)
   }
   if (story.evidence !== null) evidence(story.evidence)
+  check(story.lastTime === undefined || story.lastTime === null || text(story.lastTime))
 }
 
 /**

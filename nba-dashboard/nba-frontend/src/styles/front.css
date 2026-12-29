@@ -25,6 +25,8 @@
   .lead-result span + span { border-left: 1px solid var(--rule); padding-left: 16px; }
   .lead-result b { font-size: 20px; }
   .lead-result .kicker { margin: 0 0 0 auto; }
+  .last-time { margin: 0 0 20px; padding-left: 14px; border-left: 3px solid var(--rust); max-width: 60ch; }
+  .last-time .kicker { display: block; margin: 0 0 4px; }
   .lead-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
   /* The number is sized in cqh, which is zero when the height comes from the poster's own minimum.
