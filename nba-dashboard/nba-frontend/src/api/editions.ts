@@ -1,25 +1,6 @@
-import { readDaily, readPublished, type Edition } from "./daily"
-import { getEdition, PROPOSED } from "./pending"
+import { readPublished } from "./daily"
 import { TEAM_INFO } from "../data/teams"
 import type { Paper } from "../types/daily"
-
-/** Presents a version 1 example, which carries one bare headline, through the same page. */
-export function toPaper({ edition, gameDate, lead, reason, results }: Edition): Paper {
-  return {
-    edition, gameDate, reconstructed: true, note: null,
-    status: lead === null ? "limited" : "complete",
-    reason: reason ?? null,
-    finals: results ?? [],
-    stories: lead === null ? [] : [{
-      id: `${edition}-lead`, place: "", headline: lead.headline, deck: "", body: [], game: null,
-      resultText: lead.result, gameId: lead.gameId, teamId: null, playerId: null, playerName: null,
-      figure: lead.points === null ? null : { value: String(lead.points), label: "Points" },
-      split: lead.points === null || lead.teammates === null ? null
-        : [{ label: "Featured player", value: lead.points }, { label: "Teammates", value: lead.teammates }],
-      evidence: null, related: [], sources: [],
-    }],
-  }
-}
 
 /** Made-up teams have no page, color or label, so a sample prints its own score line instead. */
 function withoutUnknownTeams(paper: Paper): Paper {
@@ -34,17 +15,17 @@ function withoutUnknownTeams(paper: Paper): Paper {
 
 /** The demo takes only files marked fictional. Every other page takes only real editions for the day. */
 export function readEdition(data: unknown, demo: boolean, date: string): Paper {
-  if (!demo) return readPublished(data, "nba", date)
-  const sample = data as { schemaVersion?: number; paper?: unknown } | null
+  if (!demo) return readPublished(data, SOURCE, date)
   // `desk demo` wraps the published file with the private draft it came from.
-  if (sample?.paper) return withoutUnknownTeams(readPublished(sample.paper, "fictional"))
-  return sample?.schemaVersion === 1 ? toPaper(readDaily(data, demo)) : withoutUnknownTeams(readPublished(data, "fictional"))
+  const wrapped = data as { paper?: unknown } | null
+  return withoutUnknownTeams(readPublished(wrapped?.paper ?? data, "fictional"))
 }
 
+// Only the offline sample site may show made-up editions as the daily paper.
+const SOURCE = import.meta.env.VITE_FIXTURES ? "fictional" : "nba"
+
 /** Loads one edition. Null means none exists for the date; an unreadable or rejected edition throws. */
-export async function loadEdition(date: string, demo: boolean, revision: number | null = null): Promise<Paper | null> {
-  if (PROPOSED && !demo) return getEdition(date, revision)
-  if (revision !== null) return null // Published files keep one version.
+export async function loadEdition(date: string, demo: boolean): Promise<Paper | null> {
   const response = await fetch(demo ? "/desk-demo.json" : `/editions/${date}.json`, { cache: "no-store" })
   // A static host answers a missing file with 404 or with the application page.
   if (response.status === 404 || response.headers.get("content-type")?.includes("text/html")) return null

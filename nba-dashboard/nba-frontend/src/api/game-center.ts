@@ -2,8 +2,7 @@ import { slateDay, tipInstant } from "@/lib/slate"
 import type { MatchupGame, UpcomingGame } from "@/types"
 import type { GameDetail } from "@/types/game"
 import { getMatchupHistory, getUpcomingGames } from "./games"
-import axios from "axios"
-import { apiClient } from "./client"
+import { getJson, HttpError } from "./client"
 
 type Address = { id: string; visitorTeamId: number | null; homeTeamId: number | null }
 
@@ -35,10 +34,9 @@ function fromMeeting({ game, homePlayerStats, visitorPlayerStats }: MatchupGame)
 /** Only a missing final warrants checking the slate and recent meetings. */
 export async function loadGame({ id, visitorTeamId, homeTeamId }: Address): Promise<GameDetail | null> {
   try {
-    const { data } = await apiClient.get<GameDetail>(`/api/games/${id}`)
-    return data
+    return await getJson<GameDetail>(`/api/games/${id}`)
   } catch (error) {
-    if (!axios.isAxiosError(error) || error.response?.status !== 404) throw error
+    if (!(error instanceof HttpError) || error.status !== 404) throw error
   }
 
   const [slate, meetings] = await Promise.allSettled([

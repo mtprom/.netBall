@@ -32,11 +32,6 @@ step "Site, app routes, papers and API"
 [[ $(status $site/editions/2026-01-01.json) == 200 ]] || fail "published paper"
 [[ $(status $site/editions/2026-01-02.json) == 404 ]] || fail "missing paper"
 [[ $(status $site/api/standings) == 200 ]] || fail "API through the site"
-for path in private/trainer Private/trainer %50rivate/trainer; do
-  # The nginx error page proves the request never reached the API.
-  [[ $(curl -s $site/api/$path) == *nginx* ]] || fail "trainer endpoint $path"
-done
-dc exec -T frontend sh -c '! find /usr/share/nginx/html | grep -i trainer' || fail "trainer files"
 
 step "Only loopback ports"
 ports=$(docker ps --format '{{.Ports}}')

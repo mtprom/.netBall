@@ -1,13 +1,13 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { getTeamTone, TEAM_INFO } from "../../data/teams"
+import { abbr, getTeamTone, TEAM_INFO } from "../../data/teams"
 import { formatDay, prose } from "../../lib/format"
-import type { Paper, Story } from "../../types/daily"
+import type { Paper } from "../../types/daily"
 import { canDraw, ScoringArt } from "../ScoringArt"
 import Icon from "../paper/Icon"
 import Poster from "../paper/Poster"
 import TeamMark from "../paper/TeamMark"
-import { abbr, finalLabel } from "../results/results"
+import { finalLabel } from "../results/results"
 import { readerPath } from "../../lib/links"
 import { EvidenceDialog } from "./StoryDialogs"
 
@@ -18,15 +18,14 @@ function Headline({ text }: { text: string }) {
   return <>{text.slice(0, at + 2)}<em>{text.slice(at + 2)}</em></>
 }
 
-const caption = (story: Story) => [story.playerName, story.figure?.line].filter(Boolean).join("  ·  ")
-
 export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean }) {
   const [open, setOpen] = useState(false)
-  const [lead, ...rest] = paper.stories
+  const lead = paper.stories.at(0)
+  const rest = paper.stories.slice(1)
   const briefs = rest.slice(0, 2)
   // The demo has no edition bar, so its label carries the date.
   const label = demo ? `${["Fictional demo", paper.reconstructed && "Reconstructed"].filter(Boolean).join(" · ")} / ${paper.edition}` : ""
-  const path = (id: string) => readerPath(paper.edition, id, paper.revision?.number)
+  const path = (id: string) => readerPath(paper.edition, id)
 
   if (!lead && (paper.schedule === "confirmedEmpty" || paper.schedule === "unconfirmed")) {
     const quiet = paper.schedule === "confirmedEmpty"
@@ -57,7 +56,13 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
   }
 
   const { game, art } = lead
-  const chart = art && lead.playerName && lead.teamId !== null && canDraw(art.graphic, art.scores) ? art : null
+  const chart = art && lead.playerName && lead.teamId !== null && canDraw(art.graphic, art.scores) ? {
+    graphic: art.graphic,
+    evidence: {
+      player: lead.playerName, team: TEAM_INFO[lead.teamId]?.abbreviation ?? "", color: getTeamTone(lead.teamId).ground,
+      date: formatDay(paper.gameDate, { month: "short", day: "numeric", year: "numeric" }), scores: art.scores,
+    },
+  } : null
   const sides = game && [{ id: game.visitorTeamId, score: game.visitorScore }, { id: game.homeTeamId, score: game.homeScore }].sort((a, b) => b.score - a.score)
   return (
     <section className={briefs.length ? "front" : "front solo"} aria-label="Front page">
@@ -79,18 +84,11 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
               {lead.evidence && <button type="button" className="secondary" onClick={() => setOpen(true)}>See the evidence</button>}
             </div>
           )}
-          {!lead.evidence && lead.split && (
-            <details className="plot-data">
-              <summary>Behind the headline</summary>
-              <p>{lead.split[0].value} points by the featured player + {lead.split[1].value} by teammates = {lead.split[0].value + lead.split[1].value} team points.</p>
-              <p><small>{paper.gameDate} · Game {lead.gameId}</small></p>
-            </details>
-          )}
         </div>
         {lead.figure && (
           <div className="lead-art">
-            <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={caption(lead)} split={lead.split} />
-            {chart && <ScoringArt graphic={chart.graphic} evidence={{ player: lead.playerName!, team: TEAM_INFO[lead.teamId!]?.abbreviation ?? "", date: formatDay(paper.gameDate, { month: "short", day: "numeric", year: "numeric" }), color: getTeamTone(lead.teamId!).ground, scores: chart.scores }} />}
+            <Poster teamId={lead.teamId} value={lead.figure.value} label={lead.figure.label} caption={lead.playerName ?? ""} split={lead.split} />
+            {chart && <ScoringArt {...chart} />}
           </div>
         )}
       </article>

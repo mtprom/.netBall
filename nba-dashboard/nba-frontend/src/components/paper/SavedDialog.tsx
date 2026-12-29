@@ -25,7 +25,6 @@ export default function SavedDialog({ onClose }: { onClose: () => void }) {
         ))}</ul>
       )}
       <ClearSaved />
-      <p className="mt-4"><small>Older bookmarks join this list when you open their edition in the Reading Room.</small></p>
     </Dialog>
   )
 }

@@ -16,28 +16,3 @@ export function restoreStories(current: SavedStory[], cleared: SavedStory[]) {
 }
 
 export const useSavedStories = list.useList
-
-// P7 stored only a flag. Resolve it against published stories before importing the title.
-function legacyKey(item: SavedStory) {
-  return `netball:reading-room:${item.edition}:${item.id}`
-}
-
-export function legacyStories(items: SavedStory[]) {
-  try {
-    return items.filter(item => localStorage.getItem(legacyKey(item)) === "1")
-  } catch {
-    return []
-  }
-}
-
-export function importStories(items: SavedStory[]) {
-  const legacy = legacyStories(items)
-  if (!legacy.length) return true
-  if (!writeSaved(restoreStories(readSaved(), legacy))) return false
-  try {
-    for (const item of legacy) localStorage.removeItem(legacyKey(item))
-    return true
-  } catch {
-    return false
-  }
-}

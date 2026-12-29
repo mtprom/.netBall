@@ -412,12 +412,12 @@ public class SeasonDeskTests : IAsyncLifetime
     {
         using var http = new HttpClient();
         var nba = new ListClient(http, log);
-        Assert.Equal(1, (await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Lead!.Evidence.Featured.PlayerId);
+        Assert.Equal(1, (await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Lead!.Featured.PlayerId);
         (await db.PlayerGameStats.FirstAsync(p => p.PlayerId == 1)).Points++;
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         var next = await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName);
-        Assert.DoesNotContain(next!.Decisions, d => d.Candidate.Evidence.Featured.PlayerId == 1);
+        Assert.DoesNotContain(next!.Briefs.Append(next.Lead), s => s?.Featured.PlayerId == 1);
     }
 
     [Fact]
@@ -440,11 +440,10 @@ public class SeasonDeskTests : IAsyncLifetime
         var edition = Night.AddDays(1);
         // Player 3's 39 after a steady run of 29s is worth a brief and not a lead.
         var game = slate.Single(g => g.HomeTeamId == 3);
-        ScoringRow Row(string id, DateOnly day, int points) => new(id, day, 3, 3, points, id);
+        PlayerLine Row(string id, DateOnly day, int points) => new(id, day, 3, 3, points);
         var window = ScoringWindow.Measure(Enumerable.Range(0, 5).Select(i => Row($"{i}", Night.AddDays(i - 5), 29))
             .Append(Row(game.Id, Night, 39)), game.Id)!;
-        var brief = ScoringSelection.Select([new SeasonClaim(SeasonAngle.High, window,
-            new(new(game.Id, Night, 3, game.HomeScore, 4, game.VisitorScore, ""), []))]);
+        var brief = SeasonPicks.From([new(SeasonAngle.High, window, new(game.HomeScore, 4, game.VisitorScore), null, null, [])]);
         Assert.Null(brief.Lead);
         Assert.Single(brief.Briefs);
 
@@ -463,7 +462,7 @@ public class SeasonDeskTests : IAsyncLifetime
         Move(2, 202, 25);
         Assert.Equal("Complete slate, no qualifying story.", MorningPaper.Select(edition, scores, slate).Blocker);
         Assert.Equal("Complete slate, no qualifying story.",
-            MorningPaper.Select(edition, scores, slate, ScoringSelection.Select([])).Blocker);
+            MorningPaper.Select(edition, scores, slate, SeasonPicks.From([])).Blocker);
         var quiet = MorningPaper.Select(edition, scores, slate, brief);
         Assert.Null(quiet.Blocker);
         Assert.Equal("Player 3 scored 39, topping a personal season high of 29", Assert.Single(quiet.Stories).Headline);

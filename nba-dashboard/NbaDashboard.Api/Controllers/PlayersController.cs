@@ -3,27 +3,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
 using NbaDashboard.Api.Queries;
+using NbaDashboard.Core;
+using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
 
 namespace NbaDashboard.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class PlayersController : ControllerBase
+public class PlayersController(AppDbContext db, IMemoryCache cache) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly IMapper _mapper;
-    private readonly IMemoryCache _cache;
-    private readonly ILogger<PlayersController> _logger;
-
-    public PlayersController(AppDbContext db, IMapper mapper, IMemoryCache cache, ILogger<PlayersController> logger)
-    {
-        _db = db;
-        _mapper = mapper;
-        _cache = cache;
-        _logger = logger;
-    }
-
     [HttpGet("season-averages")]
     public async Task<ActionResult<Dictionary<int, PlayerSeasonAvgDto>>> GetSeasonAverages(
         [FromQuery] string? teamIds, CancellationToken ct)
@@ -35,34 +24,23 @@ public class PlayersController : ControllerBase
         // One entry for the whole league. An entry per combination of teams would have no useful limit.
         var cacheKey = $"season_avg_{seasonYear}";
 
-        if (_cache.TryGetValue(cacheKey, out List<(int TeamId, PlayerSeasonAvgDto Average)>? cached))
+        if (cache.TryGetValue(cacheKey, out List<(int TeamId, PlayerSeasonAvgDto Average)>? cached))
             return Ok(ForTeams(cached!));
 
-        try
-        {
-            var season = await _db.Seasons.FirstOrDefaultAsync(s => s.Year == seasonYear, ct);
-            if (season == null)
-                return Ok(new Dictionary<int, PlayerSeasonAvgDto>());
+        var season = await db.Seasons.FirstOrDefaultAsync(s => s.Year == seasonYear, ct);
+        if (season == null)
+            return Ok(new Dictionary<int, PlayerSeasonAvgDto>());
 
-            var stats = await _db.PlayerSeasonStats
-                .Where(s => s.SeasonId == season.Id)
-                .Include(s => s.Player)
-                .ToListAsync(ct);
+        var stats = await db.PlayerSeasonStats
+            .Where(s => s.SeasonId == season.Id)
+            .Include(s => s.Player)
+            .ToListAsync(ct);
 
-            var league = StoredGames.LatestPerPlayer(stats).Select(s => (s.TeamId, Average: _mapper.Map<PlayerSeasonAvgDto>(s))).ToList();
+        var league = StoredGames.LatestPerPlayer(stats).Select(s => (s.TeamId, Average: s.ToDto())).ToList();
 
-            _cache.Set(cacheKey, league, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1),
-            });
+        cache.Set(cacheKey, league, TimeSpan.FromHours(1));
 
-            return Ok(ForTeams(league));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to load season averages for teams {TeamIds}", teamIds);
-            return StatusCode(500, new { error = "Failed to load season averages" });
-        }
+        return Ok(ForTeams(league));
 
         Dictionary<int, PlayerSeasonAvgDto> ForTeams(List<(int TeamId, PlayerSeasonAvgDto Average)> rows) =>
             rows.Where(r => ids.Contains(r.TeamId)).ToDictionary(r => r.Average.PlayerId, r => r.Average);
@@ -79,59 +57,51 @@ public class PlayersController : ControllerBase
             return Ok(new List<PlayerSearchResultDto>());
 
         var cacheKey = $"player_search_{normalized}";
-        if (_cache.TryGetValue(cacheKey, out List<PlayerSearchResultDto>? cached))
+        if (cache.TryGetValue(cacheKey, out List<PlayerSearchResultDto>? cached))
             return Ok(cached);
 
-        try
-        {
-            var todayUtc = DateTime.UtcNow.Date;
+        var todayUtc = DateTime.UtcNow.Date;
 
-            var results = await ValidPlayerGames(todayUtc)
-                .Where(s => (s.Player.FirstName + " " + s.Player.LastName).ToLower().Contains(normalized))
-                .GroupBy(s => new
-                {
-                    s.PlayerId,
-                    s.Player.FirstName,
-                    s.Player.LastName,
-                    s.Player.Position,
-                    s.Player.JerseyNumber,
-                    s.Player.IsActive,
-                    CurrentTeamId = s.Player.TeamId,
-                    CurrentTeamName = s.Player.Team.FullName,
-                    CurrentTeamAbbreviation = s.Player.Team.Abbreviation,
-                })
-                .Select(g => new PlayerSearchResultDto
-                {
-                    PlayerId = g.Key.PlayerId,
-                    PlayerName = g.Key.FirstName + " " + g.Key.LastName,
-                    Position = g.Key.Position,
-                    JerseyNumber = g.Key.JerseyNumber,
-                    CurrentTeamId = g.Key.CurrentTeamId,
-                    CurrentTeamName = g.Key.CurrentTeamName,
-                    CurrentTeamAbbreviation = g.Key.CurrentTeamAbbreviation,
-                    IsActive = g.Key.IsActive,
-                    FirstSeasonYear = g.Min(s => s.Game.Season.Year),
-                    LastSeasonYear = g.Max(s => s.Game.Season.Year),
-                    GamesPlayed = g.Count(),
-                })
-                .OrderByDescending(p => p.IsActive)
-                .ThenByDescending(p => p.LastSeasonYear)
-                .ThenBy(p => p.PlayerName)
-                .Take(20)
-                .AsNoTracking()
-                .ToListAsync(ct);
+        var results = await ValidPlayerGames(todayUtc)
+            .Where(s => (s.Player.FirstName + " " + s.Player.LastName).ToLower().Contains(normalized))
+            .GroupBy(s => new
+            {
+                s.PlayerId,
+                s.Player.FirstName,
+                s.Player.LastName,
+                s.Player.Position,
+                s.Player.JerseyNumber,
+                s.Player.IsActive,
+                CurrentTeamId = s.Player.TeamId,
+                CurrentTeamName = s.Player.Team.FullName,
+                CurrentTeamAbbreviation = s.Player.Team.Abbreviation,
+            })
+            .Select(g => new PlayerSearchResultDto
+            {
+                PlayerId = g.Key.PlayerId,
+                PlayerName = g.Key.FirstName + " " + g.Key.LastName,
+                Position = g.Key.Position,
+                JerseyNumber = g.Key.JerseyNumber,
+                CurrentTeamId = g.Key.CurrentTeamId,
+                CurrentTeamName = g.Key.CurrentTeamName,
+                CurrentTeamAbbreviation = g.Key.CurrentTeamAbbreviation,
+                IsActive = g.Key.IsActive,
+                FirstSeasonYear = g.Min(s => s.Game.Season.Year),
+                LastSeasonYear = g.Max(s => s.Game.Season.Year),
+                GamesPlayed = g.Count(),
+            })
+            .OrderByDescending(p => p.IsActive)
+            .ThenByDescending(p => p.LastSeasonYear)
+            .ThenBy(p => p.PlayerName)
+            .Take(20)
+            .AsNoTracking()
+            .ToListAsync(ct);
 
-            // Misses are not kept. Only parts of real names can fill the cache.
-            if (results.Count > 0)
-                _cache.Set(cacheKey, results, TimeSpan.FromMinutes(15));
+        // Misses are not kept. Only parts of real names can fill the cache.
+        if (results.Count > 0)
+            cache.Set(cacheKey, results, TimeSpan.FromMinutes(15));
 
-            return Ok(results);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to search players for query {Query}", query);
-            return StatusCode(500, new { error = "Failed to search players" });
-        }
+        return Ok(results);
     }
 
     [HttpGet("history")]
@@ -149,407 +119,189 @@ public class PlayersController : ControllerBase
             return BadRequest(new { error });
 
         var cacheKey = $"player_history_{playerId}_{fromSeason}_{toSeason}";
-        if (_cache.TryGetValue(cacheKey, out PlayerHistoryResponseDto? cached))
+        if (cache.TryGetValue(cacheKey, out PlayerHistoryResponseDto? cached))
             return Ok(cached);
 
-        try
+        var todayUtc = DateTime.UtcNow.Date;
+
+        var player = await db.Players
+            .Include(p => p.Team)
+            .FirstOrDefaultAsync(p => p.Id == playerId, ct);
+
+        if (player == null)
+            return NotFound();
+
+        var availableSeasonYears = await ValidPlayerGames(todayUtc)
+            .Where(s => s.PlayerId == playerId)
+            .Select(s => s.Game.Season.Year)
+            .Distinct()
+            .OrderBy(y => y)
+            .ToListAsync(ct);
+
+        if (availableSeasonYears.Count == 0)
+            return NotFound();
+
+        var rows = await (
+            from stats in ValidPlayerGames(todayUtc).Include(s => s.Game).ThenInclude(g => g.Season)
+            where stats.PlayerId == playerId && stats.Game.Season.Year >= fromSeason && stats.Game.Season.Year <= toSeason
+            join row in db.PlayerGameAdvanced
+                on new { stats.GameId, stats.PlayerId } equals new { row.GameId, row.PlayerId } into found
+            from advanced in found.DefaultIfEmpty()
+            orderby stats.Game.Date descending, stats.GameId descending
+            select new Line(stats, advanced)).AsNoTracking().ToListAsync(ct);
+
+        PlayerHistoryGameDto? Top(IEnumerable<Line> ranked) => ranked.Select(ToGameDto).FirstOrDefault();
+        var result = new PlayerHistoryResponseDto
         {
-            var todayUtc = DateTime.UtcNow.Date;
-
-            var player = await _db.Players
-                .Include(p => p.Team)
-                .FirstOrDefaultAsync(p => p.Id == playerId, ct);
-
-            if (player == null)
-                return NotFound();
-
-            var availableSeasonYears = await ValidPlayerGames(todayUtc)
-                .Where(s => s.PlayerId == playerId)
-                .Select(s => s.Game.Season.Year)
-                .Distinct()
-                .OrderBy(y => y)
-                .ToListAsync(ct);
-
-            if (availableSeasonYears.Count == 0)
-                return NotFound();
-
-            var rows = await (
-                from trad in ValidPlayerGames(todayUtc)
-                where trad.PlayerId == playerId
-                   && trad.Game.Season.Year >= fromSeason
-                   && trad.Game.Season.Year <= toSeason
-                join advRow in _db.PlayerGameAdvanced.AsNoTracking()
-                    on new { trad.GameId, trad.PlayerId } equals new { advRow.GameId, advRow.PlayerId } into advGroup
-                from adv in advGroup.DefaultIfEmpty()
-                orderby trad.Game.Date descending, trad.GameId descending
-                select new PlayerHistoryRow
-                {
-                    GameId = trad.GameId,
-                    Date = trad.Game.Date,
-                    SeasonYear = trad.Game.Season.Year,
-                    TeamId = trad.TeamId,
-                    OpponentTeamId = trad.TeamId == trad.Game.HomeTeamId ? trad.Game.VisitorTeamId : trad.Game.HomeTeamId,
-                    IsHome = trad.TeamId == trad.Game.HomeTeamId,
-                    Won = (trad.TeamId == trad.Game.HomeTeamId && trad.Game.HomeScore > trad.Game.VisitorScore)
-                        || (trad.TeamId == trad.Game.VisitorTeamId && trad.Game.VisitorScore > trad.Game.HomeScore),
-                    HomeTeamId = trad.Game.HomeTeamId,
-                    AwayTeamId = trad.Game.VisitorTeamId,
-                    HomeScore = trad.Game.HomeScore,
-                    AwayScore = trad.Game.VisitorScore,
-                    StartPosition = trad.StartPosition,
-                    Minutes = trad.Minutes,
-                    Points = trad.Points,
-                    Rebounds = trad.Rebounds,
-                    Assists = trad.Assists,
-                    Steals = trad.Steals,
-                    Blocks = trad.Blocks,
-                    Turnovers = trad.Turnovers,
-                    PersonalFouls = trad.PersonalFouls,
-                    PlusMinus = trad.PlusMinus,
-                    FieldGoalsMade = trad.FieldGoalsMade,
-                    FieldGoalsAttempted = trad.FieldGoalsAttempted,
-                    FieldGoalPct = trad.FieldGoalPct,
-                    ThreePointersMade = trad.ThreePointersMade,
-                    ThreePointersAttempted = trad.ThreePointersAttempted,
-                    ThreePointPct = trad.ThreePointPct,
-                    FreeThrowsMade = trad.FreeThrowsMade,
-                    FreeThrowsAttempted = trad.FreeThrowsAttempted,
-                    FreeThrowPct = trad.FreeThrowPct,
-                    OffensiveRebounds = trad.OffensiveRebounds,
-                    DefensiveRebounds = trad.DefensiveRebounds,
-                    OffRating = adv != null ? adv.OffRating : null,
-                    DefRating = adv != null ? adv.DefRating : null,
-                    NetRating = adv != null ? adv.NetRating : null,
-                    AstPct = adv != null ? adv.AstPct : null,
-                    OrebPct = adv != null ? adv.OrebPct : null,
-                    DrebPct = adv != null ? adv.DrebPct : null,
-                    RebPct = adv != null ? adv.RebPct : null,
-                    EfgPct = adv != null ? adv.EfgPct : null,
-                    TsPct = adv != null ? adv.TsPct : null,
-                    UsgPct = adv != null ? adv.UsgPct : null,
-                    Pace = adv != null ? adv.Pace : null,
-                    Pie = adv != null ? adv.Pie : null,
-                })
-                .ToListAsync(ct);
-
-            var metrics = new PlayerHistoryMetricsDto
+            Player = new PlayerHistoryPlayerDto
+            {
+                PlayerId = player.Id,
+                PlayerName = $"{player.FirstName} {player.LastName}",
+                Position = player.Position,
+                JerseyNumber = player.JerseyNumber,
+                IsActive = player.IsActive,
+                CurrentTeamId = player.TeamId,
+                CurrentTeamName = player.Team.FullName,
+                CurrentTeamAbbreviation = player.Team.Abbreviation,
+                FirstSeasonYear = availableSeasonYears[0],
+                LastSeasonYear = availableSeasonYears[^1],
+            },
+            AvailableSeasonYears = availableSeasonYears,
+            Metrics = new PlayerHistoryMetricsDto
             {
                 TotalGames = rows.Count,
-                SeasonsCovered = rows.Select(r => r.SeasonYear).Distinct().Count(),
-                AvgMinutes = RoundAverage(rows, r => r.Minutes),
-                AvgPoints = RoundAverage(rows, r => r.Points),
-                AvgRebounds = RoundAverage(rows, r => r.Rebounds),
-                AvgAssists = RoundAverage(rows, r => r.Assists),
-            };
-
-            var seasonStats = rows
-                .GroupBy(r => r.SeasonYear)
-                .OrderBy(g => g.Key)
-                .Select(g => BuildSeasonDatum(g.Key, g.ToList()))
-                .ToList();
-
-            var gameLog = rows
-                .Select(ToGameDto)
-                .ToList();
-
-            var homeAwaySplits = new List<PlayerHistorySplitDto>
+                SeasonsCovered = rows.Select(r => r.Season).Distinct().Count(),
+                AvgMinutes = Average(rows, r => r.Stats.Minutes),
+                AvgPoints = Average(rows, r => r.Stats.Points),
+                AvgRebounds = Average(rows, r => r.Stats.Rebounds),
+                AvgAssists = Average(rows, r => r.Stats.Assists),
+            },
+            GameLog = rows.Select(ToGameDto).ToList(),
+            SeasonStats = rows.GroupBy(r => r.Season).OrderBy(g => g.Key).Select(g => Summarize(new PlayerHistorySeasonDatumDto
             {
-                BuildSplit("home", "Home", rows.Where(r => r.IsHome).ToList()),
-                BuildSplit("away", "Away", rows.Where(r => !r.IsHome).ToList()),
-            };
-
-            var winLossSplits = new List<PlayerHistorySplitDto>
+                SeasonYear = g.Key,
+                SeasonLabel = NbaCalendar.SeasonLabel(g.Key),
+            }, g)).ToList(),
+            HomeAwaySplits = [Split("home", "Home", r => r.IsHome), Split("away", "Away", r => !r.IsHome)],
+            WinLossSplits = [Split("wins", "Wins", r => r.Won), Split("losses", "Losses", r => !r.Won)],
+            // The rows are newest first, so the latest game wins a tie.
+            Highlights = new PlayerHistoryHighlightsDto
             {
-                BuildSplit("wins", "Wins", rows.Where(r => r.Won).ToList()),
-                BuildSplit("losses", "Losses", rows.Where(r => !r.Won).ToList()),
-            };
+                HighestPoints = Top(rows.OrderByDescending(r => r.Stats.Points)),
+                HighestRebounds = Top(rows.OrderByDescending(r => r.Stats.Rebounds)),
+                HighestAssists = Top(rows.OrderByDescending(r => r.Stats.Assists)),
+                BestEfficiency = Top(rows.Where(r => r.Advanced != null).OrderByDescending(r => r.Advanced!.TsPct)
+                    .ThenByDescending(r => r.Stats.FieldGoalsAttempted + r.Stats.FreeThrowsAttempted)),
+                WorstShooting = Top(rows.Where(r => r.Stats.FieldGoalsAttempted > 0).OrderBy(r => r.Stats.FieldGoalPct)
+                    .ThenByDescending(r => r.Stats.FieldGoalsAttempted)),
+                BestPlusMinus = Top(rows.OrderByDescending(r => r.Stats.PlusMinus)),
+                WorstPlusMinus = Top(rows.OrderBy(r => r.Stats.PlusMinus)),
+            },
+        };
+        PlayerHistorySplitDto Split(string key, string label, Func<Line, bool> part) =>
+            Summarize(new PlayerHistorySplitDto { Key = key, Label = label }, rows.Where(part));
 
-            var highlights = new PlayerHistoryHighlightsDto
-            {
-                HighestPoints = rows
-                    .OrderByDescending(r => r.Points)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-                HighestRebounds = rows
-                    .OrderByDescending(r => r.Rebounds)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-                HighestAssists = rows
-                    .OrderByDescending(r => r.Assists)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-                BestEfficiency = rows
-                    .Where(r => r.TsPct.HasValue)
-                    .OrderByDescending(r => r.TsPct)
-                    .ThenByDescending(r => r.FieldGoalsAttempted + r.FreeThrowsAttempted)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-                WorstShooting = rows
-                    .Where(r => r.FieldGoalsAttempted > 0)
-                    .OrderBy(r => r.FieldGoalPct)
-                    .ThenByDescending(r => r.FieldGoalsAttempted)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-                BestPlusMinus = rows
-                    .OrderByDescending(r => r.PlusMinus)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-                WorstPlusMinus = rows
-                    .OrderBy(r => r.PlusMinus)
-                    .ThenByDescending(r => r.Date)
-                    .Select(ToHighlightDto)
-                    .FirstOrDefault(),
-            };
+        cache.Set(cacheKey, result, TimeSpan.FromMinutes(5));
+        return Ok(result);
+    }
 
-            var result = new PlayerHistoryResponseDto
-            {
-                Player = new PlayerHistoryPlayerDto
-                {
-                    PlayerId = player.Id,
-                    PlayerName = $"{player.FirstName} {player.LastName}",
-                    Position = player.Position,
-                    JerseyNumber = player.JerseyNumber,
-                    IsActive = player.IsActive,
-                    CurrentTeamId = player.TeamId,
-                    CurrentTeamName = player.Team?.FullName ?? string.Empty,
-                    CurrentTeamAbbreviation = player.Team?.Abbreviation ?? string.Empty,
-                    FirstSeasonYear = availableSeasonYears.First(),
-                    LastSeasonYear = availableSeasonYears.Last(),
-                },
-                AvailableSeasonYears = availableSeasonYears,
-                Metrics = metrics,
-                GameLog = gameLog,
-                SeasonStats = seasonStats,
-                HomeAwaySplits = homeAwaySplits,
-                WinLossSplits = winLossSplits,
-                Highlights = highlights,
-            };
+    private IQueryable<PlayerGameStats> ValidPlayerGames(DateTime todayUtc) =>
+        StoredGames.Appearances(db).Where(s => !s.Game.Postseason && s.Game.Date.Date <= todayUtc);
 
-            _cache.Set(cacheKey, result, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
-            });
+    /// <summary>One game played. Advanced is null when that box score never arrived.</summary>
+    private sealed record Line(PlayerGameStats Stats, PlayerGameAdvanced? Advanced)
+    {
+        public Game Game => Stats.Game;
+        public int Season => Game.Season.Year;
+        public bool IsHome => Stats.TeamId == Game.HomeTeamId;
+        public bool Won => IsHome == Game.HomeScore > Game.VisitorScore;
+    }
 
-            return Ok(result);
-        }
-        catch (Exception ex)
+    private static PlayerHistoryGameDto ToGameDto(Line line)
+    {
+        var (stats, advanced, game) = (line.Stats, line.Advanced, line.Game);
+        return new PlayerHistoryGameDto
         {
-            _logger.LogError(ex, "Failed to load player history for player {PlayerId}, seasons {From}-{To}",
-                playerId, fromSeason, toSeason);
-            return StatusCode(500, new { error = "Failed to load player history" });
-        }
+            GameId = game.Id,
+            Date = StoredGames.Day(game.Date),
+            SeasonYear = line.Season,
+            TeamId = stats.TeamId,
+            OpponentTeamId = line.IsHome ? game.VisitorTeamId : game.HomeTeamId,
+            IsHome = line.IsHome,
+            Won = line.Won,
+            HomeTeamId = game.HomeTeamId,
+            AwayTeamId = game.VisitorTeamId,
+            HomeScore = game.HomeScore,
+            AwayScore = game.VisitorScore,
+            StartPosition = stats.StartPosition,
+            Minutes = Round(stats.Minutes, 1),
+            Points = stats.Points,
+            Rebounds = stats.Rebounds,
+            Assists = stats.Assists,
+            Steals = stats.Steals,
+            Blocks = stats.Blocks,
+            Turnovers = stats.Turnovers,
+            PersonalFouls = stats.PersonalFouls,
+            PlusMinus = stats.PlusMinus,
+            FieldGoalsMade = stats.FieldGoalsMade,
+            FieldGoalsAttempted = stats.FieldGoalsAttempted,
+            FieldGoalPct = Round(stats.FieldGoalPct, 3),
+            ThreePointersMade = stats.ThreePointersMade,
+            ThreePointersAttempted = stats.ThreePointersAttempted,
+            ThreePointPct = Round(stats.ThreePointPct, 3),
+            FreeThrowsMade = stats.FreeThrowsMade,
+            FreeThrowsAttempted = stats.FreeThrowsAttempted,
+            FreeThrowPct = Round(stats.FreeThrowPct, 3),
+            OffensiveRebounds = stats.OffensiveRebounds,
+            DefensiveRebounds = stats.DefensiveRebounds,
+            OffRating = Round(advanced?.OffRating, 1),
+            DefRating = Round(advanced?.DefRating, 1),
+            NetRating = Round(advanced?.NetRating, 1),
+            AstPct = Round(advanced?.AstPct, 3),
+            OrebPct = Round(advanced?.OrebPct, 3),
+            DrebPct = Round(advanced?.DrebPct, 3),
+            RebPct = Round(advanced?.RebPct, 3),
+            EfgPct = Round(advanced?.EfgPct, 3),
+            TsPct = Round(advanced?.TsPct, 3),
+            UsgPct = Round(advanced?.UsgPct, 3),
+            Pace = Round(advanced?.Pace, 1),
+            Pie = Round(advanced?.Pie, 3),
+        };
     }
 
-    private IQueryable<NbaDashboard.Core.Entities.PlayerGameStats> ValidPlayerGames(DateTime todayUtc) =>
-        StoredGames.Appearances(_db).Where(s => !s.Game.Postseason && s.Game.Date.Date <= todayUtc);
-
-    private static PlayerHistoryGameDto ToGameDto(PlayerHistoryRow row) => new()
+    private static T Summarize<T>(T dto, IEnumerable<Line> lines) where T : PlayerHistoryAveragesDto
     {
-        GameId = row.GameId,
-        Date = row.Date.ToString("yyyy-MM-dd"),
-        SeasonYear = row.SeasonYear,
-        TeamId = row.TeamId,
-        OpponentTeamId = row.OpponentTeamId,
-        IsHome = row.IsHome,
-        Won = row.Won,
-        HomeTeamId = row.HomeTeamId,
-        AwayTeamId = row.AwayTeamId,
-        HomeScore = row.HomeScore,
-        AwayScore = row.AwayScore,
-        StartPosition = row.StartPosition,
-        Minutes = Round(row.Minutes, 1),
-        Points = row.Points,
-        Rebounds = row.Rebounds,
-        Assists = row.Assists,
-        Steals = row.Steals,
-        Blocks = row.Blocks,
-        Turnovers = row.Turnovers,
-        PersonalFouls = row.PersonalFouls,
-        PlusMinus = row.PlusMinus,
-        FieldGoalsMade = row.FieldGoalsMade,
-        FieldGoalsAttempted = row.FieldGoalsAttempted,
-        FieldGoalPct = Round(row.FieldGoalPct, 3),
-        ThreePointersMade = row.ThreePointersMade,
-        ThreePointersAttempted = row.ThreePointersAttempted,
-        ThreePointPct = Round(row.ThreePointPct, 3),
-        FreeThrowsMade = row.FreeThrowsMade,
-        FreeThrowsAttempted = row.FreeThrowsAttempted,
-        FreeThrowPct = Round(row.FreeThrowPct, 3),
-        OffensiveRebounds = row.OffensiveRebounds,
-        DefensiveRebounds = row.DefensiveRebounds,
-        OffRating = RoundNullable(row.OffRating, 1),
-        DefRating = RoundNullable(row.DefRating, 1),
-        NetRating = RoundNullable(row.NetRating, 1),
-        AstPct = RoundNullable(row.AstPct, 3),
-        OrebPct = RoundNullable(row.OrebPct, 3),
-        DrebPct = RoundNullable(row.DrebPct, 3),
-        RebPct = RoundNullable(row.RebPct, 3),
-        EfgPct = RoundNullable(row.EfgPct, 3),
-        TsPct = RoundNullable(row.TsPct, 3),
-        UsgPct = RoundNullable(row.UsgPct, 3),
-        Pace = RoundNullable(row.Pace, 1),
-        Pie = RoundNullable(row.Pie, 3),
-    };
+        var games = lines.ToList();
+        var advanced = games.Where(g => g.Advanced != null).Select(g => g.Advanced!).ToList();
+        int Sum(Func<PlayerGameStats, int> stat) => games.Sum(g => stat(g.Stats));
+        double PerGame(Func<PlayerGameStats, int> stat) => Average(games, g => stat(g.Stats));
+        double? Advanced(Func<PlayerGameAdvanced, decimal> stat, int digits) => advanced.Count == 0 ? null : Round(advanced.Average(stat), digits);
+        static double Rate(int made, int attempted) => attempted == 0 ? 0 : Math.Round((double)made / attempted, 3);
+        var (shots, threes, freeThrows) = (Sum(s => s.FieldGoalsAttempted), Sum(s => s.ThreePointersMade), Sum(s => s.FreeThrowsAttempted));
 
-    private static PlayerHistoryHighlightGameDto ToHighlightDto(PlayerHistoryRow row) => new()
-    {
-        GameId = row.GameId,
-        Date = row.Date.ToString("yyyy-MM-dd"),
-        SeasonYear = row.SeasonYear,
-        TeamId = row.TeamId,
-        OpponentTeamId = row.OpponentTeamId,
-        IsHome = row.IsHome,
-        Won = row.Won,
-        HomeTeamId = row.HomeTeamId,
-        AwayTeamId = row.AwayTeamId,
-        HomeScore = row.HomeScore,
-        AwayScore = row.AwayScore,
-        Minutes = Round(row.Minutes, 1),
-        Points = row.Points,
-        Rebounds = row.Rebounds,
-        Assists = row.Assists,
-        PlusMinus = row.PlusMinus,
-        FieldGoalsMade = row.FieldGoalsMade,
-        FieldGoalsAttempted = row.FieldGoalsAttempted,
-        FieldGoalPct = Round(row.FieldGoalPct, 3),
-        TsPct = RoundNullable(row.TsPct, 3),
-    };
-
-    private static PlayerHistorySeasonDatumDto BuildSeasonDatum(int seasonYear, IReadOnlyList<PlayerHistoryRow> rows) => new()
-    {
-        SeasonYear = seasonYear,
-        SeasonLabel = FormatSeasonLabel(seasonYear),
-        GamesPlayed = rows.Count,
-        Minutes = RoundAverage(rows, r => r.Minutes),
-        Points = RoundAverage(rows, r => r.Points),
-        Rebounds = RoundAverage(rows, r => r.Rebounds),
-        Assists = RoundAverage(rows, r => r.Assists),
-        Steals = RoundAverage(rows, r => r.Steals),
-        Blocks = RoundAverage(rows, r => r.Blocks),
-        Turnovers = RoundAverage(rows, r => r.Turnovers),
-        PlusMinus = RoundAverage(rows, r => r.PlusMinus),
-        FieldGoalPct = Ratio(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.FieldGoalsAttempted)),
-        ThreePointPct = Ratio(rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.ThreePointersAttempted)),
-        FreeThrowPct = Ratio(rows.Sum(r => r.FreeThrowsMade), rows.Sum(r => r.FreeThrowsAttempted)),
-        EfgPct = RoundNullable(StoredGames.EffectiveFieldGoalPct(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.FieldGoalsAttempted)), 3),
-        TsPct = RoundNullable(StoredGames.TrueShooting(rows.Sum(r => r.Points), rows.Sum(r => r.FieldGoalsAttempted), rows.Sum(r => r.FreeThrowsAttempted)), 3),
-        NetRating = RoundAverageNullable(rows, r => r.NetRating, 1),
-        UsgPct = RoundAverageNullable(rows, r => r.UsgPct, 3),
-        AstPct = RoundAverageNullable(rows, r => r.AstPct, 3),
-        RebPct = RoundAverageNullable(rows, r => r.RebPct, 3),
-        Pie = RoundAverageNullable(rows, r => r.Pie, 3),
-    };
-
-    private static PlayerHistorySplitDto BuildSplit(string key, string label, IReadOnlyList<PlayerHistoryRow> rows) => new()
-    {
-        Key = key,
-        Label = label,
-        GamesPlayed = rows.Count,
-        Minutes = RoundAverage(rows, r => r.Minutes),
-        Points = RoundAverage(rows, r => r.Points),
-        Rebounds = RoundAverage(rows, r => r.Rebounds),
-        Assists = RoundAverage(rows, r => r.Assists),
-        Steals = RoundAverage(rows, r => r.Steals),
-        Blocks = RoundAverage(rows, r => r.Blocks),
-        Turnovers = RoundAverage(rows, r => r.Turnovers),
-        PlusMinus = RoundAverage(rows, r => r.PlusMinus),
-        FieldGoalPct = Ratio(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.FieldGoalsAttempted)),
-        ThreePointPct = Ratio(rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.ThreePointersAttempted)),
-        FreeThrowPct = Ratio(rows.Sum(r => r.FreeThrowsMade), rows.Sum(r => r.FreeThrowsAttempted)),
-        EfgPct = RoundNullable(StoredGames.EffectiveFieldGoalPct(rows.Sum(r => r.FieldGoalsMade), rows.Sum(r => r.ThreePointersMade), rows.Sum(r => r.FieldGoalsAttempted)), 3),
-        TsPct = RoundNullable(StoredGames.TrueShooting(rows.Sum(r => r.Points), rows.Sum(r => r.FieldGoalsAttempted), rows.Sum(r => r.FreeThrowsAttempted)), 3),
-        NetRating = RoundAverageNullable(rows, r => r.NetRating, 1),
-        UsgPct = RoundAverageNullable(rows, r => r.UsgPct, 3),
-        AstPct = RoundAverageNullable(rows, r => r.AstPct, 3),
-        RebPct = RoundAverageNullable(rows, r => r.RebPct, 3),
-        Pie = RoundAverageNullable(rows, r => r.Pie, 3),
-    };
-
-    private static string FormatSeasonLabel(int year) => $"{year}-{(year + 1) % 100:D2}";
-
-    private static double RoundAverage<T>(IEnumerable<T> rows, Func<T, decimal> selector, int digits = 1)
-    {
-        var list = rows.ToList();
-        if (list.Count == 0) return 0;
-        return Math.Round((double)list.Average(selector), digits);
+        dto.GamesPlayed = games.Count;
+        dto.Minutes = Average(games, g => g.Stats.Minutes);
+        dto.Points = PerGame(s => s.Points);
+        dto.Rebounds = PerGame(s => s.Rebounds);
+        dto.Assists = PerGame(s => s.Assists);
+        dto.Steals = PerGame(s => s.Steals);
+        dto.Blocks = PerGame(s => s.Blocks);
+        dto.Turnovers = PerGame(s => s.Turnovers);
+        dto.PlusMinus = PerGame(s => s.PlusMinus);
+        dto.FieldGoalPct = Rate(Sum(s => s.FieldGoalsMade), shots);
+        dto.ThreePointPct = Rate(threes, Sum(s => s.ThreePointersAttempted));
+        dto.FreeThrowPct = Rate(Sum(s => s.FreeThrowsMade), freeThrows);
+        dto.EfgPct = Round(StoredGames.EffectiveFieldGoalPct(Sum(s => s.FieldGoalsMade), threes, shots), 3);
+        dto.TsPct = Round(StoredGames.TrueShooting(Sum(s => s.Points), shots, freeThrows), 3);
+        dto.NetRating = Advanced(a => a.NetRating, 1);
+        dto.UsgPct = Advanced(a => a.UsgPct, 3);
+        dto.AstPct = Advanced(a => a.AstPct, 3);
+        dto.RebPct = Advanced(a => a.RebPct, 3);
+        dto.Pie = Advanced(a => a.Pie, 3);
+        return dto;
     }
 
-    private static double RoundAverage<T>(IEnumerable<T> rows, Func<T, int> selector, int digits = 1)
-    {
-        var list = rows.ToList();
-        if (list.Count == 0) return 0;
-        return Math.Round(list.Average(selector), digits);
-    }
-
-    private static double? RoundAverageNullable<T>(IEnumerable<T> rows, Func<T, decimal?> selector, int digits)
-    {
-        var values = rows.Select(selector).Where(v => v.HasValue).Select(v => v!.Value).ToList();
-        if (values.Count == 0) return null;
-        return Math.Round((double)values.Average(), digits);
-    }
-
-    private static double Ratio(int made, int attempted)
-    {
-        if (attempted <= 0) return 0;
-        return Math.Round((double)made / attempted, 3);
-    }
-
+    private static double Average(List<Line> games, Func<Line, decimal> stat) => games.Count == 0 ? 0 : Round(games.Average(stat), 1);
     private static double Round(decimal value, int digits) => Math.Round((double)value, digits);
-
-    private static double? RoundNullable(decimal? value, int digits) =>
-        value.HasValue ? Math.Round((double)value.Value, digits) : null;
-
-    private sealed class PlayerHistoryRow
-    {
-        public string GameId { get; init; } = string.Empty;
-        public DateTime Date { get; init; }
-        public int SeasonYear { get; init; }
-        public int TeamId { get; init; }
-        public int OpponentTeamId { get; init; }
-        public bool IsHome { get; init; }
-        public bool Won { get; init; }
-        public int HomeTeamId { get; init; }
-        public int AwayTeamId { get; init; }
-        public int HomeScore { get; init; }
-        public int AwayScore { get; init; }
-        public string StartPosition { get; init; } = string.Empty;
-        public decimal Minutes { get; init; }
-        public int Points { get; init; }
-        public int Rebounds { get; init; }
-        public int Assists { get; init; }
-        public int Steals { get; init; }
-        public int Blocks { get; init; }
-        public int Turnovers { get; init; }
-        public int PersonalFouls { get; init; }
-        public int PlusMinus { get; init; }
-        public int FieldGoalsMade { get; init; }
-        public int FieldGoalsAttempted { get; init; }
-        public decimal FieldGoalPct { get; init; }
-        public int ThreePointersMade { get; init; }
-        public int ThreePointersAttempted { get; init; }
-        public decimal ThreePointPct { get; init; }
-        public int FreeThrowsMade { get; init; }
-        public int FreeThrowsAttempted { get; init; }
-        public decimal FreeThrowPct { get; init; }
-        public int OffensiveRebounds { get; init; }
-        public int DefensiveRebounds { get; init; }
-        public decimal? OffRating { get; init; }
-        public decimal? DefRating { get; init; }
-        public decimal? NetRating { get; init; }
-        public decimal? AstPct { get; init; }
-        public decimal? OrebPct { get; init; }
-        public decimal? DrebPct { get; init; }
-        public decimal? RebPct { get; init; }
-        public decimal? EfgPct { get; init; }
-        public decimal? TsPct { get; init; }
-        public decimal? UsgPct { get; init; }
-        public decimal? Pace { get; init; }
-        public decimal? Pie { get; init; }
-    }
+    private static double? Round(decimal? value, int digits) => value is { } known ? Round(known, digits) : null;
 }

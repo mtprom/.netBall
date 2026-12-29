@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using NbaDashboard.Core;
 using NbaDashboard.Core.Editorial;
 using NbaDashboard.Core.Entities;
 using NbaDashboard.Infrastructure.Data;
@@ -17,7 +18,7 @@ public static class SeasonDesk
     // This morning's ranking. A failure returns null and the single-game rules carry the paper.
     // The log is kept in the private desk folder, so a later timeout cannot change the draft
     // under an editor's choice. Stored box scores are checked against it every time.
-    public static async Task<ScoringSelection?> Latest(NbaStatsClient nba, AppDbContext db, DateOnly day,
+    public static async Task<SeasonPicks?> Latest(NbaStatsClient nba, AppDbContext db, DateOnly day,
         IReadOnlyList<FinalScore> slate, string root)
     {
         try
@@ -81,7 +82,7 @@ public static class SeasonDesk
         return db.Games.AnyAsync(g => g.Date == midnight);
     }
 
-    private static string SeasonName(DateOnly day) => $"{SeasonOf(day)}-{(SeasonOf(day) + 1) % 100:D2}";
+    private static string SeasonName(DateOnly day) => NbaCalendar.SeasonLabel(SeasonOf(day));
 
     // The current team names are right back to this season. Earlier ones would print a renamed team.
     private const int FirstNamedSeason = 2015;

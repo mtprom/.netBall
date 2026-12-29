@@ -84,7 +84,9 @@ export function getTeamTone(teamId: number): { ground: string; detail: string; t
   return { ground: primary, detail: contrast(primary, secondary) >= 1.8 ? secondary : text, text }
 }
 
-export const TEAM_INFO: Record<number, { name: string; fullName: string; abbreviation: string; city: string; conference: string; division: string }> = {
+type TeamInfo = { name: string; fullName: string; abbreviation: string; city: string; conference: string; division: string }
+
+const INFO: Record<string, TeamInfo> = {
   1610612737: { name: "Hawks", fullName: "Atlanta Hawks", abbreviation: "ATL", city: "Atlanta", conference: "East", division: "Southeast" },
   1610612738: { name: "Celtics", fullName: "Boston Celtics", abbreviation: "BOS", city: "Boston", conference: "East", division: "Atlantic" },
   1610612751: { name: "Nets", fullName: "Brooklyn Nets", abbreviation: "BKN", city: "Brooklyn", conference: "East", division: "Atlantic" },
@@ -116,3 +118,12 @@ export const TEAM_INFO: Record<number, { name: string; fullName: string; abbrevi
   1610612759: { name: "Spurs", fullName: "San Antonio Spurs", abbreviation: "SAS", city: "San Antonio", conference: "West", division: "Southwest" },
   1610612762: { name: "Jazz", fullName: "Utah Jazz", abbreviation: "UTA", city: "Salt Lake City", conference: "West", division: "Northwest" },
 }
+
+/** Look a team up by id. An id from a game or a story may be a team we do not know. */
+export const TEAM_INFO: Partial<Record<number, TeamInfo>> = INFO
+
+/** All thirty teams by name. */
+export const TEAMS = Object.entries(INFO).map(([id, info]) => ({ id: Number(id), ...info }))
+  .sort((a, b) => a.fullName.localeCompare(b.fullName))
+
+export const abbr = (id: number) => TEAM_INFO[id]?.abbreviation ?? "NBA"

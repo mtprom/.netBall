@@ -16,7 +16,7 @@ import TeamTrajectoryChart from "@/components/history/TeamTrajectoryChart"
 import { PageHead } from "@/components/paper/controls"
 import Icon from "@/components/paper/Icon"
 import { Bones, Message, Notice } from "@/components/paper/States"
-import { getTeamInk, TEAM_INFO } from "@/data/teams"
+import { abbr, getTeamInk, TEAM_INFO } from "@/data/teams"
 import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRequest } from "@/hooks/useRequest"
 import { erasIn, headingFor } from "@/lib/franchise"
@@ -40,7 +40,7 @@ export default function HistoryPage() {
   // A new team or range starts again from its own best month.
   function setFilter(next: HistoryFilter) {
     const query = new URLSearchParams()
-    if (next.teamId !== null) query.set("team", TEAM_INFO[next.teamId].abbreviation)
+    if (next.teamId !== null) query.set("team", abbr(next.teamId))
     if (next.fromSeason !== FIRST_SEASON) query.set("from", String(next.fromSeason))
     if (next.toSeason !== latest) query.set("to", String(next.toSeason))
     update(query)
@@ -53,7 +53,7 @@ export default function HistoryPage() {
   }
 
   const words = heading?.name.split(" ") ?? []
-  const nickname = teamId === null ? 1 : (erasIn(teamId, fromSeason, toSeason).pop() ?? TEAM_INFO[teamId]).name.split(" ").length
+  const nickname = teamId === null ? 1 : (erasIn(teamId, fromSeason, toSeason).pop() ?? TEAM_INFO[teamId])?.name.split(" ").length ?? 1
 
   return (
     <>
@@ -71,7 +71,7 @@ export default function HistoryPage() {
         : data.metrics.totalGames === 0 ? (
           <div className="mt-8">
             <Message title="No games for these seasons">
-              {teamId !== null && !erasIn(teamId, fromSeason, toSeason).length ? `The ${TEAM_INFO[teamId].name} franchise had no team then. Choose later seasons.` : "The archive has no finished regular-season games in this range. That isn’t a record of zero wins."}
+              {teamId !== null && !erasIn(teamId, fromSeason, toSeason).length ? `The ${TEAM_INFO[teamId]?.name ?? "selected"} franchise had no team then. Choose later seasons.` : "The archive has no finished regular-season games in this range. That isn’t a record of zero wins."}
             </Message>
           </div>
         ) : <>

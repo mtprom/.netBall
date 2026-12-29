@@ -337,7 +337,7 @@ public class SyncSeasonAveragesJob
     }
 
     private static string SeasonString(int year) =>
-        $"{year}-{(year + 1) % 100:D2}";
+        NbaCalendar.SeasonLabel(year);
 
     private async Task<bool> SeasonHasAnyStatsAsync(int year, CancellationToken ct)
     {

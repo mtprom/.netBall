@@ -106,7 +106,7 @@ export default function Plot({ title, kind, labels, details = labels, labelHeadi
   const readout = active !== null && active < count ? (
     <>
       <b>{details[active]}</b>
-      {series.map(s => <span key={s.name}>{series.length > 1 && <i style={{ background: s.color }} />}<span>{s.name}{s.captions?.[active] && <small>{s.captions[active]}</small>}</span> <b>{s.values[active] === null ? "No data" : format(s.values[active]!)}</b></span>)}
+      {series.map(s => <span key={s.name}>{series.length > 1 && <i style={{ background: s.color }} />}<span>{s.name}{s.captions?.[active] && <small>{s.captions[active]}</small>}</span> <b>{s.values[active] === null ? "No data" : format(s.values[active])}</b></span>)}
     </>
   ) : null
 
@@ -204,7 +204,7 @@ export default function Plot({ title, kind, labels, details = labels, labelHeadi
             <tbody>{details.map((detail, i) => (
               <tr key={i}>
                 <th scope="row">{detail}{notes?.[i] && ` (${notes[i]})`}</th>
-                {series.map(s => <td key={s.name}>{s.values[i] === null ? "No data" : format(s.values[i]!)}{s.captions?.[i] && <small className="block">{s.captions[i]}</small>}</td>)}
+                {series.map(s => <td key={s.name}>{s.values[i] === null ? "No data" : format(s.values[i])}{s.captions?.[i] && <small className="block">{s.captions[i]}</small>}</td>)}
                 {onSelect && <td><button type="button" className="link" onClick={() => onSelect(i)}>{selectLabel}</button></td>}
               </tr>
             ))}</tbody>

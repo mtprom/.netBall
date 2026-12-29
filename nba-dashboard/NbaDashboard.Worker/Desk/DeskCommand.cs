@@ -19,13 +19,12 @@ public static class DeskCommand
         try
         {
             if (args is ["demo"] or ["demo", _]) return Print(DeskDemo.Run(args.ElementAtOrDefault(1)));
-            if (args is ["demo" or "contract", ..])
+            if (args is ["demo", ..])
             {
                 if (args is not [_, var day, var scenario] || scenario is not ("complete" or "incomplete") ||
                     !DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ||
                     date == DateOnly.MinValue)
-                    throw new InvalidOperationException($"Use desk {args[0]} YYYY-MM-DD complete|incomplete with a valid preceding day.");
-                if (args[0] == "contract") return Print(DailyExample.Build(date, scenario == "incomplete"));
+                    throw new InvalidOperationException("Use desk demo YYYY-MM-DD complete|incomplete with a valid preceding day.");
                 return Print(DeskDemo.Run(date, incomplete: scenario == "incomplete"));
             }
 
