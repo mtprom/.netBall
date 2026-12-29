@@ -58,8 +58,8 @@ export function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
-const PAPER = "#faf7ef"
-const INK = "#201e19"
+export const PAPER = "#faf7ef"
+export const INK = "#201e19"
 
 function darken(hex: string, amount: number): string {
   const channel = (at: number) => Math.round(parseInt(hex.slice(at, at + 2), 16) * (1 - amount)).toString(16).padStart(2, "0")
