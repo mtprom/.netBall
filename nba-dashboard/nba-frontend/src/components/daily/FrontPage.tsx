@@ -5,9 +5,11 @@ import { formatDay, longestWord, prose } from "../../lib/format"
 import type { Paper, Result, Story } from "../../types/daily"
 import { canDraw, ScoringArt } from "../ScoringArt"
 import Icon from "../paper/Icon"
+import PhotoCredit from "../paper/PhotoCredit"
 import Poster from "../paper/Poster"
 import TeamMark from "../paper/TeamMark"
 import { finalLabel } from "../results/results"
+import { usePortrait } from "../../hooks/usePortrait"
 import { identityIn } from "../../lib/franchise"
 import { readerPath } from "../../lib/links"
 import { seasonOf } from "../../lib/season"
@@ -83,18 +85,7 @@ export default function FrontPage({ paper, demo, edition }: { paper: Paper; demo
         <Lead story={lead} kicker={[label, edition ?? "The lead", lead.place]} path={path(lead.id)} day={paper.gameDate}>{note}</Lead>
         {briefs.length > 0 && (
           <aside className="briefs" aria-label="Also in this edition">
-            {briefs.map(story => (
-              <Opens key={story.id} className="brief" path={path(story.id)}>
-                {story.figure
-                  ? <Poster small teamId={story.teamId} value={story.figure.value} label={story.figure.label} />
-                  : <span className="brief-block" style={{ background: getTeamTone(story.teamId ?? 0).ground }} />}
-                <span>
-                  <span className="kicker">{story.place}</span>
-                  <span className="brief-title" role="heading" aria-level={2}>{story.headline}</span>
-                  <ScoreLine story={story} />
-                </span>
-              </Opens>
-            ))}
+            {briefs.map(story => <Brief key={story.id} story={story} path={path(story.id)} />)}
           </aside>
         )}
       </section>
@@ -106,6 +97,32 @@ export default function FrontPage({ paper, demo, edition }: { paper: Paper; demo
       )}
     </>
   )
+}
+
+/** A smaller story. The credit's links sit outside the card, which is itself a link. */
+function Brief({ story, path }: { story: Story; path: string | null }) {
+  const [portrait, dropPortrait] = useStoryPortrait(story)
+  return (
+    <div className="brief-item">
+      <Opens className="brief" path={path}>
+        {story.figure
+          ? <Poster small teamId={story.teamId} value={story.figure.value} label={story.figure.label} portrait={portrait} onLost={dropPortrait} />
+          : <span className="brief-block" style={{ background: getTeamTone(story.teamId ?? 0).ground }} />}
+        <span>
+          <span className="kicker">{story.place}</span>
+          <span className="brief-title" role="heading" aria-level={2}>{story.headline}</span>
+          <ScoreLine story={story} />
+        </span>
+      </Opens>
+      {portrait && <PhotoCredit portrait={portrait} />}
+    </div>
+  )
+}
+
+/** The portrait for a story's artwork. A story about no one player, or with no number to print, has none. */
+function useStoryPortrait({ figure, playerId }: Story): ReturnType<typeof usePortrait> {
+  const [portrait, onLost] = usePortrait(figure ? playerId : null)
+  return [figure && playerId !== null ? portrait : null, onLost]
 }
 
 /** The demo has no reader to open. */
@@ -123,6 +140,7 @@ type LeadProps = { story: Story; kicker: string[]; path: string | null; day?: st
 /** The big story. Without a `day` it is from an earlier year, and the score says when. */
 function Lead({ story, kicker, path, day, children }: LeadProps) {
   const [open, setOpen] = useState(false)
+  const [portrait, dropPortrait] = useStoryPortrait(story)
   const { game, art } = story
   const chart = day && art && story.playerName && story.teamId !== null && canDraw(art.graphic, art.scores) ? {
     graphic: art.graphic,
@@ -154,7 +172,8 @@ function Lead({ story, kicker, path, day, children }: LeadProps) {
       </div>
       {story.figure && (
         <div className="lead-art">
-          <Poster teamId={story.teamId} value={story.figure.value} label={story.figure.label} caption={story.playerName ?? ""} split={story.split} />
+          <Poster teamId={story.teamId} value={story.figure.value} label={story.figure.label} caption={story.playerName ?? ""} split={story.split} portrait={portrait} onLost={dropPortrait} />
+          {portrait && <PhotoCredit portrait={portrait} />}
           {chart && <ScoringArt {...chart} />}
         </div>
       )}

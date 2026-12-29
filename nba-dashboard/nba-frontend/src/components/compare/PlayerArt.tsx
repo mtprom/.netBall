@@ -1,4 +1,5 @@
 import Jersey from "@/components/paper/Jersey"
+import PhotoCredit from "@/components/paper/PhotoCredit"
 import type { Portrait } from "@/data/portraits"
 import { getTeamTone, INK, PAPER } from "@/data/teams"
 import type { PlayerHistoryPlayer } from "@/types/player-history"
@@ -28,11 +29,5 @@ export default function PlayerArt({ player, portrait, onLost }: Props) {
 export function ArtCredit({ portrait }: { portrait: Portrait | null | undefined }) {
   if (portrait === undefined) return <p className="art-credit">&nbsp;</p>
   if (portrait === null) return <p className="art-credit">Drawn jersey. No photo yet.</p>
-  const { author, year, licence, licenceUrl, sourceUrl } = portrait
-  return (
-    <p className="art-credit">
-      <a href={sourceUrl} target="_blank" rel="noreferrer">Photo{year && ` (${year})`}: {author}</a>,{" "}
-      {licenceUrl ? <a href={licenceUrl} target="_blank" rel="noreferrer">{licence}</a> : licence}. Cut out and printed as newsprint.
-    </p>
-  )
+  return <PhotoCredit portrait={portrait} />
 }

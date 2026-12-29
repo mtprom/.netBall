@@ -13,11 +13,13 @@ import MatchPoster from "@/components/games/MatchPoster"
 import PreviousMeetings from "@/components/games/PreviousMeetings"
 import { PageHead, SectionHead } from "@/components/paper/controls"
 import Icon from "@/components/paper/Icon"
+import PhotoCredit from "@/components/paper/PhotoCredit"
 import Poster from "@/components/paper/Poster"
 import { Bones, Message, Notice } from "@/components/paper/States"
 import { overtime } from "@/components/results/results"
 import { TEAM_INFO } from "@/data/teams"
 import { usePageTitle } from "@/hooks/usePageTitle"
+import { usePortrait } from "@/hooks/usePortrait"
 import { useRequest } from "@/hooks/useRequest"
 import { chicagoDate, formatDay, prose } from "@/lib/format"
 import { boxState, clockText, leaderText, periodsOf, scoreHeadline, stageOf, swingText, topScorers, type Stage } from "@/lib/game"
@@ -219,10 +221,20 @@ function Art({ game, leaders, place, team, over }: ArtProps) {
   if (best?.length === 1) {
     const [player] = best, atHome = best === home
     const total = (atHome ? game.homeScore : game.visitorScore)!
-    return <Poster teamId={atHome ? game.homeTeamId : game.visitorTeamId} value={String(player.points)} label="Points" caption={player.playerName} split={[{ label: player.playerName, value: player.points }, { label: "Teammates", value: total - player.points }]} />
+    return <ScorerArt teamId={atHome ? game.homeTeamId : game.visitorTeamId} player={player} teammates={total - player.points} />
   }
   const entry = { game: { ...game, date: game.gameDate, homeScore: game.homeScore ?? 0, visitorScore: game.visitorScore ?? 0, neutralSite: game.neutralSite ?? undefined }, homeTeam: team(game.homeTeamId), visitorTeam: team(game.visitorTeamId) }
   return <MatchPoster entry={entry} caption={place} />
+}
+
+function ScorerArt({ teamId, player, teammates }: { teamId: number; player: ReturnType<typeof topScorers>[number]; teammates: number }) {
+  const [portrait, dropPortrait] = usePortrait(player.playerId)
+  return (
+    <div className="scorer-art">
+      <Poster teamId={teamId} value={String(player.points)} label="Points" caption={player.playerName} split={[{ label: player.playerName, value: player.points }, { label: "Teammates", value: teammates }]} portrait={portrait} onLost={dropPortrait} />
+      {portrait && <PhotoCredit portrait={portrait} />}
+    </div>
+  )
 }
 
 function Meetings({ matchup, without, state, retry, busy }: { matchup: MatchupHistory | null; without: string; state: string; retry: () => void; busy: boolean }) {
