@@ -94,7 +94,21 @@ docker exec netball-restore-test psql -U postgres -Atc 'SELECT count(*) FROM "Ga
 docker rm -f -v netball-restore-test
 ```
 
-Both numbers must match. Then copy the `netball-backup` folder to another computer.
+Now do the same with the copy of the raw files.
+
+```bash
+dbuser=$(docker compose exec -T db printenv POSTGRES_USER)
+dbname=$(docker compose exec -T db printenv POSTGRES_DB)
+docker volume create netball-volume-test
+docker run --rm -v netball-volume-test:/data -v ~/netball-backup:/backup:ro postgres:16 tar xzf /backup/volume.tgz -C /data
+docker run -d --name netball-volume-test -v netball-volume-test:/var/lib/postgresql/data postgres:16
+sleep 15
+docker exec netball-volume-test psql -U "$dbuser" -d "$dbname" -Atc 'SELECT count(*) FROM "Games"'
+docker rm -f -v netball-volume-test
+docker volume rm netball-volume-test
+```
+
+All three numbers must match. Then copy the `netball-backup` folder to another computer.
 
 Now remove the old containers. This keeps the database. Never add `-v` here, because that deletes it.
 
@@ -120,7 +134,7 @@ dc config --quiet
 dc build
 ```
 
-If `git status` lists changed files, stop and look at them first. `.env` stays as it is. The old setup exposed the database port, so change its password after step 5 if it was simple or step 1 told you to. Run `dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password`, put the same password in `.env`, then run `dc up -d --wait db api`.
+If `git status` lists changed files, stop and look at them first. `.env` stays as it is.
 
 Define `dc` again whenever you open a new terminal.
 
@@ -133,6 +147,18 @@ curl -s http://localhost:5000/api/standings | head -c 300
 ```
 
 Expect the same number of games as step 3. If the API reports unhealthy, run `dc logs --tail=80 api`. It now refuses to start when a database update fails.
+
+The old setup exposed the database port. If the password was simple, or step 1 told you to change it, do that now. Open the database, type `\password`, enter the new password twice, then type `\q`.
+
+```bash
+dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Put the same password in `.env` as `DB_PASSWORD`, then restart both.
+
+```bash
+dc up -d --wait db api
+```
 
 ## 6. Start the website
 
@@ -197,3 +223,26 @@ docker compose up -d --build db api
 ```
 
 Never start `frontend` from the old version, and never run a plain `docker compose up`, which starts everything. Never run `docker compose down -v` from the old version either. That deletes the database. The new version is protected from it.
+
+To return to the new version, start its database and API again, then repeat steps 6 and 8.
+
+```bash
+docker compose down
+git switch master
+dc() { docker compose -f docker-compose.yml -f compose.desk.yml "$@"; }
+dc up -d --build --wait db api
+```
+
+## If the database is damaged
+
+Put the raw backup into a new volume and point the new version at it. The damaged volume is left alone. If you changed the password after the backup, put the old one back in `.env` first, then change it again as in step 5.
+
+```bash
+dc down
+docker volume create nba-dashboard_restored
+docker run --rm -v nba-dashboard_restored:/data -v ~/netball-backup:/backup:ro postgres:16 tar xzf /backup/volume.tgz -C /data
+printf '\nDB_VOLUME=nba-dashboard_restored\n' >> .env
+dc up -d --wait db api
+```
+
+Count the games as in step 5, then repeat steps 6 and 8. The old version ignores `DB_VOLUME` and would open the damaged volume, so don't go back to it after this.
