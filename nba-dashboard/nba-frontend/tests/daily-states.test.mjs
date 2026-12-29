@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { StaticRouter } from "react-router-dom/server.js"
+import { StaticRouter } from "react-router-dom"
 import { createServer } from "vite"
 
 const base = { edition: "2024-03-01", gameDate: "2024-02-29", status: "complete", reason: null, reconstructed: true, note: null, stories: [], finals: [] }
