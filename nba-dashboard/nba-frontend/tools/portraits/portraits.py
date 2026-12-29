@@ -160,7 +160,8 @@ def record(entry):
     author = re.fullmatch(r"Photo: (.+), " + re.escape(entry["licence"]) + r", via Wikimedia Commons.*", entry["credit"])
     if not author or not entry["sourceUrl"].startswith("https://commons.wikimedia.org/"):
         raise SystemExit(f"{entry['name']}: the credit or source link is not in the expected form")
-    return dict(name=entry["name"], author=author[1], year=entry.get("photoYear"), licence=entry["licence"],
+    licence = "CC0 1.0" if entry["licence"] == "CC0" else entry["licence"]
+    return dict(name=entry["name"], author=author[1], year=entry.get("photoYear"), licence=licence,
                 licenceUrl=entry.get("licenceUrl") or None, sourceUrl=entry["sourceUrl"])
 
 
