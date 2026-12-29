@@ -78,3 +78,12 @@ test("an address without a usable date opens today's paper", () => {
   assert.equal(editionDate("2026-12-20", today), "2026-12-20")
   for (const asked of [null, "", "bad", "2026-02-31", "2026-13-01", "2026-12-26"]) assert.equal(editionDate(asked, today), today)
 })
+
+test("a game from an earlier year is the last article", () => {
+  const old = { ...vale, id: "old", headline: "Marsh scored 52 on this day in 1997" }
+  const html = render({ ...paper, onThisDay: old }, "old")
+  assert.ok(html.indexOf("Vale scores 30") < html.indexOf(`id="story-old" open`))
+  // It never hides why last night has no story.
+  assert.match(render({ ...paper, stories: [], schedule: "confirmedEmpty", onThisDay: old }), /No NBA games were scheduled for March 1, 2007.*1 article/)
+  assert.match(render({ ...paper, stories: [], finals: ["OAK 98 · FOX 102"], onThisDay: old }), /1 article.*Final scores.*OAK 98/)
+})

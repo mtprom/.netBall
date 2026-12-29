@@ -26,7 +26,7 @@ export function editionFile({ league, result, chicago }: Input, date: string, st
   if (date > chicago || !season.length) return null
   const slate = season.filter(g => g.date === gameDate)
   const file = (paper: Pick<Paper, "status" | "schedule" | "reason" | "stories" | "finals">) => ({
-    schemaVersion: 2, source: "fictional", version: `sample-${date}`, edition: date, gameDate, reconstructed: false, note: null, ...paper,
+    schemaVersion: 2, source: "fictional", version: `sample-${date}`, edition: date, gameDate, reconstructed: false, note: null, onThisDay: thisDay(league, date, result), ...paper,
   })
   const finals = slate.map(line)
   if (state === "unconfirmed") return file({ status: "limited", schedule: "unconfirmed", reason: null, stories: [], finals: [] })
@@ -79,6 +79,25 @@ function playerStory(games: Appearance[], date: string, result: Input["result"])
     },
     related: [], sources: ["Fictional sample data."],
   } }]
+}
+
+/** The biggest game on this month and day in an earlier year, among games with a box score. */
+function thisDay({ games, players }: League, date: string, result: Input["result"]): Story | null {
+  const [top] = games.filter(g => g.box && g.date < date && g.date.slice(4) === date.slice(4))
+    .flatMap(game => game.box!.flat().map(row => ({ game, row }))).sort((a, b) => b.row.pts - a.row.pts)
+  const player = players.find(p => p.id === top?.row.playerId)
+  if (!top || !player || top.row.pts < 25) return null
+  const { game, row } = top, team = game.box![0].includes(row) ? game.home : game.away
+  const [own] = side(game, team), city = TEAM_INFO[team].city
+  return {
+    id: `${date}-${game.id}-on-this-day-${player.id}`, place: city, headline: `${player.name} scored ${row.pts} on this day in ${game.date.slice(0, 4)}`,
+    deck: `${outcome(game, team)} ${player.name} scored ${row.pts} points for ${city}, and the rest of the team combined for ${own - row.pts}.`, body: [],
+    game: result(game), resultText: line(game), gameId: game.id, teamId: team, playerId: player.id, playerName: player.name,
+    figure: { value: String(row.pts), label: "Points" }, split: [{ label: player.name, value: row.pts }, { label: "Teammates", value: own - row.pts }], art: null,
+    evidence: { title: `${city} scoring`, sample: `Every ${city} player who scored on ${day(game.date)}, ${game.date.slice(0, 4)}.`, columns: ["Player", "PTS"], strong: 1,
+      rows: [...game.box![team === game.home ? 0 : 1].filter(line => line.pts > 0).sort((a, b) => b.pts - a.pts).map(line => [players.find(p => p.id === line.playerId)!.name, line.pts]), ["Team total", own]] },
+    related: [], sources: ["Fictional sample data."],
+  }
 }
 
 function finish(game: SimGame, date: string, result: Input["result"]): Candidate {

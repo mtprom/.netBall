@@ -53,6 +53,17 @@ test("quiet, limited and unconfirmed editions read, and contradictions do not", 
     assert.throws(() => readPublished(bad, "nba", day))
 })
 
+test("a game from an earlier year comes with any edition and must match the date", () => {
+  const { game, ...rest } = nba.stories[0]
+  const onThisDay = { ...rest, id: "old", related: [], game: { ...game, gameDate: "2006-03-01" } }
+  const quiet = { ...nba, stories: [], finals: [], schedule: "confirmedEmpty" }
+  for (const file of [nba, quiet]) assert.equal(readPublished({ ...file, onThisDay }, "nba", day).onThisDay.id, "old")
+  assert.equal(readPublished({ ...nba, onThisDay: { ...onThisDay, game: null } }, "nba", day).onThisDay.game, null)
+  for (const bad of ["old", { ...onThisDay, game: { ...game, gameDate: "2006-03-02" } }, { ...onThisDay, game: { ...game, gameDate: day } },
+    { ...onThisDay, id: nba.stories[0].id }, { ...onThisDay, headline: "" }, { ...onThisDay, related: [nba.stories[0].id] }])
+    assert.throws(() => readPublished({ ...nba, onThisDay: bad }, "nba", day))
+})
+
 test("a story with broken facts is refused", () => {
   const art = { graphic: "breakout", scores: [10, 0, 54] }
   const charted = structuredClone(nba)
@@ -82,14 +93,17 @@ test("a story with broken facts is refused", () => {
   }
 })
 
-test("a season edition written by the worker reads with its charts and tables", t => {
+test("season and career editions written by the worker read with their charts and tables", t => {
   const dir = mkdtempSync(join(tmpdir(), "season-replay-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const file = join(dir, "edition.json")
+  const file = join(dir, "edition.json"), careerFile = join(dir, "career.json")
   execFileSync("dotnet", [
     "test", "tests/NbaDashboard.Api.Tests", "--no-restore", "-m:1",
-    "--filter", "FullyQualifiedName~ReplayPrintsALabeledPaper",
-  ], { cwd: fileURLToPath(new URL("../../", import.meta.url)), stdio: "ignore", env: { ...process.env, SEASON_REPLAY_OUTPUT: file } })
+    "--filter", "FullyQualifiedName~ReplayPrintsALabeledPaper|FullyQualifiedName~ACareerHighLeads",
+  ], { cwd: fileURLToPath(new URL("../../", import.meta.url)), stdio: "ignore", env: { ...process.env, SEASON_REPLAY_OUTPUT: file, PAST_SEASONS_OUTPUT: careerFile } })
+  const career = readPublished(JSON.parse(readFileSync(careerFile, "utf8")), "fictional", "2023-12-10")
+  assert.match(career.stories[0].headline, /nearly doubled his regular-season career high, from 28 to 54/)
+  assert.equal(career.onThisDay.game.gameDate, "2001-12-10")
   const raw = JSON.parse(readFileSync(file, "utf8"))
   const paper = readPublished(raw, "fictional", "2023-12-10")
   assert.deepEqual(paper.stories.map(s => s.art.graphic).sort(), ["breakout", "drop", "run"])

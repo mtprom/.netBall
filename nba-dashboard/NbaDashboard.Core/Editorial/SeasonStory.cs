@@ -1,7 +1,7 @@
 namespace NbaDashboard.Core.Editorial;
 
 // Ties between two angles on one performance go to the first listed.
-public enum SeasonAngle { High, Slump, Streak, Volume }
+public enum SeasonAngle { Career, High, Slump, Streak, Volume }
 
 public sealed record TeamResult(int Points, int OpponentId, int OpponentPoints)
 {
@@ -10,22 +10,26 @@ public sealed record TeamResult(int Points, int OpponentId, int OpponentPoints)
 
 public sealed record SeasonGame(DateOnly Date, bool Home, string Opponent, int Points, int TeamPoints, int OpponentPoints);
 
-// One player's night compared with the same regular season. OpponentWins is the opponent's share of
-// wins before tonight, or null in its first game. Games is every appearance through tonight for the
-// evidence table, or empty when a team has no stored label.
+// One player's night compared with the same regular season, or for Career with every one he played. OpponentWins is the opponent's share of
+// wins this season before tonight, or null in its first game. Games is every appearance through
+// tonight for the evidence table, or empty when a team has no stored label.
 public sealed record SeasonStory(SeasonAngle Angle, ScoringWindow Window, TeamResult Result,
     decimal? OpponentWins, ScoringRun? Run, IReadOnlyList<SeasonGame> Games)
 {
     public PlayerLine Featured => Window.Featured;
 
+    // What the same night scored as another story. A career high is never worth less than the season high it replaces.
+    public decimal AtLeast { get; init; }
+    public decimal Score => Math.Max(AtLeast, OwnScore);
+
     // From 0 to 100. Each part is on the same scale.
-    public decimal Score
+    private decimal OwnScore
     {
         get
         {
             var (rarity, departure, magnitude, record, narrative) = Angle switch
             {
-                SeasonAngle.High or SeasonAngle.Volume => BigGame(),
+                SeasonAngle.Career or SeasonAngle.High or SeasonAngle.Volume => BigGame(),
                 SeasonAngle.Slump => Slump(),
                 SeasonAngle.Streak => Streak(Run!),
                 _ => throw new ArgumentOutOfRangeException(nameof(Angle), Angle, null)
@@ -45,7 +49,8 @@ public sealed record SeasonStory(SeasonAngle Angle, ScoringWindow Window, TeamRe
     private static decimal Record(int points, int previous) => points > previous ? 100 : points == previous ? 50 : 0;
 
     private (decimal, decimal, decimal, decimal, decimal) BigGame() => (
-        Share(Window.Baseline, g => g.Points < Points / 10 * 10), // how rarely he reaches 30, 40 or 50
+        // How rarely he reaches 30, 40 or 50. Nothing in a career came close enough to count against its high.
+        Angle == SeasonAngle.Career ? 100 : Share(Window.Baseline, g => g.Points < Points / 10 * 10),
         Math.Clamp((Points - Window.Average) * 100m / 30, 0, 100),
         Math.Min(100m, Points * 100m / 60),
         Record(Points, Window.PriorHigh),
@@ -75,7 +80,9 @@ public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> B
     public static SeasonPicks From(IEnumerable<SeasonStory> stories)
     {
         var ranked = stories.GroupBy(s => (s.Featured.GameId, s.Featured.PlayerId))
-            .Select(angles => angles.OrderBy(s => s.Angle).MaxBy(s => s.Score)!)
+            // A career high is the whole story of a performance, whatever else it was.
+            .Select(angles => angles.FirstOrDefault(s => s.Angle == SeasonAngle.Career) is { } career
+                ? career with { AtLeast = angles.Max(s => s.Score) } : angles.OrderBy(s => s.Angle).MaxBy(s => s.Score)!)
             .Where(s => s.Score >= PrintScore)
             .OrderByDescending(s => s.Score).ThenByDescending(s => s.Window.Baseline.Count)
             .ThenBy(s => $"{s.Featured.GameId}:{s.Featured.PlayerId}", StringComparer.Ordinal).ToArray();

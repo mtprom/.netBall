@@ -7,25 +7,16 @@ namespace NbaDashboard.Api.Tests;
 public class ScoringHighTests
 {
     [Theory]
-    [InlineData(53, 30, "Sam scored 53 points, beating his previous high of 30 by 23.")]
-    [InlineData(54, 30, "Sam nearly doubled his previous high, jumping from 30 to 54 points.")]
-    [InlineData(59, 30, "Sam nearly doubled his previous high, jumping from 30 to 59 points.")]
-    [InlineData(60, 30, "Sam doubled his previous high, jumping from 30 to 60 points.")]
-    [InlineData(61, 30, "Sam more than doubled his previous high, jumping from 30 to 61 points.")]
-    [InlineData(55, 31, "Sam scored 55 points, beating his previous high of 31 by 24.")]
-    [InlineData(56, 31, "Sam nearly doubled his previous high, jumping from 31 to 56 points.")]
-    public void ExactThresholdsKeepBothNumbers(int points, int prior, string expected) =>
-        Assert.Equal(expected, ScoringHigh.Describe("Sam", points, prior, verified: true));
-
-    [Theory]
-    [InlineData(54, 30, false)]
-    [InlineData(54, null, true)]
-    [InlineData(54, 0, true)]
-    [InlineData(54, -1, true)]
-    [InlineData(30, 30, true)]
-    [InlineData(29, 30, true)]
-    public void RequiresVerifiedPositiveBaselineAndNewHigh(int points, int? prior, bool verified) =>
-        Assert.Null(ScoringHigh.Describe("Sam", points, prior, verified));
+    [InlineData(53, 30, null)]
+    [InlineData(54, 30, "nearly doubled")]
+    [InlineData(59, 30, "nearly doubled")]
+    [InlineData(60, 30, "doubled")]
+    [InlineData(61, 30, "more than doubled")]
+    [InlineData(55, 31, null)]
+    [InlineData(56, 31, "nearly doubled")]
+    [InlineData(20, 0, null)]
+    public void ExactThresholdsNameTheLeap(int points, int previous, string? expected) =>
+        Assert.Equal(expected, ScoringHigh.Leap(points, previous));
 
     [Theory]
     [InlineData(null, "Sam Rivers nearly doubled his previous high, jumping from 30 to 54 points.")]

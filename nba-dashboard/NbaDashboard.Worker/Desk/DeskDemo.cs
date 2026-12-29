@@ -64,12 +64,10 @@ public static class DeskDemo
             var list = MorningPaper.Select(date, scores, games);
             var draft = desk.Tick(morning, list);
             if (choice != null) draft = desk.Choose(morning, draft.Version, choice);
-            // Only this fictional player has a known pregame high in the demo.
-            if (draft.Lead is { GameId: "002demo001", PlayerId: 10, Points: int points })
-            {
-                var tagline = ScoringHigh.Describe("Sam Rivers", points, previousHigh: 30, verified: true);
-                draft = desk.SetTagline(morning, draft.Version, draft.Revision, tagline);
-            }
+            // What an editor might write. Only this fictional lead has one.
+            if (draft.Lead is { GameId: "002demo001", PlayerId: 10 })
+                draft = desk.SetTagline(morning, draft.Version, draft.Revision,
+                    "Sam Rivers nearly doubled his previous high, jumping from 30 to 54 points.");
             var published = desk.Tick(morning.AddMinutes(30), list);
             return new { synthetic = true, edition = date, gameDate = date.AddDays(-1), draft,
                 published.Status, published.Lead, published.Tagline,

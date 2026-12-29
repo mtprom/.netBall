@@ -54,7 +54,7 @@ public class SeasonDeskTests : IAsyncLifetime
     [Fact]
     public async Task ReplayPrintsALabeledPaperWithSlumpsAndStreaks()
     {
-        var page = JsonSerializer.SerializeToElement(await SeasonDesk.Replay(db, log, Night.AddDays(1), EditionSource.Fictional), EditionStore.Json);
+        var page = JsonSerializer.SerializeToElement(await SeasonDesk.Replay(db, log, Night.AddDays(1), EditionSource.Fictional, dir.FullName), EditionStore.Json);
         if (Environment.GetEnvironmentVariable("SEASON_REPLAY_OUTPUT") is { Length: > 0 } path)
             await File.WriteAllTextAsync(path, page.GetRawText());
         Assert.True(page.GetProperty("reconstructed").GetBoolean());
@@ -94,7 +94,7 @@ public class SeasonDeskTests : IAsyncLifetime
 
     [Fact]
     public async Task ReplayRefusesSeasonsWithRenamedTeams() =>
-        await Assert.ThrowsAsync<InvalidDataException>(() => SeasonDesk.Replay(db, log, new(2008, 1, 2), EditionSource.Nba));
+        await Assert.ThrowsAsync<InvalidDataException>(() => SeasonDesk.Replay(db, log, new(2008, 1, 2), EditionSource.Nba, dir.FullName));
 
     private Task<Shortlist> Run(ListClient nba, EditionStore store, DateOnly today, int hour = 7) =>
         DeskCommand.Morning(nba, db, store, today, new(hour, 30, 0), dir.FullName);
@@ -359,9 +359,9 @@ public class SeasonDeskTests : IAsyncLifetime
         var edition = Night.AddDays(1);
         var last = games[^1].Id;
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            SeasonDesk.Replay(db, log.Where(l => l.GameId != last).ToArray(), edition, EditionSource.Fictional));
+            SeasonDesk.Replay(db, log.Where(l => l.GameId != last).ToArray(), edition, EditionSource.Fictional, dir.FullName));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            SeasonDesk.Replay(db, log.Where(l => l.GameId != last || l.PlayerId != 3).ToArray(), edition, EditionSource.Fictional));
+            SeasonDesk.Replay(db, log.Where(l => l.GameId != last || l.PlayerId != 3).ToArray(), edition, EditionSource.Fictional, dir.FullName));
     }
 
     [Fact]

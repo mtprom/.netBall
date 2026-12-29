@@ -9,8 +9,10 @@ public record Story(string GameId, string Angle, string Headline, string Result,
     int? PlayerId = null, int? Points = null, int? Teammates = null,
     int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null);
 // Blocker is for the editor. Reason is what a reader may see when the edition runs without stories.
+// OnThisDay comes from an earlier year, so it can run with any edition and nobody has to choose it.
 public record Shortlist(DateOnly Edition, string? Blocker, Story[] Stories,
-    string Schedule = EditionSchedule.Played, string? Reason = null, string[]? Finals = null, string? Note = null)
+    string Schedule = EditionSchedule.Played, string? Reason = null, string[]? Finals = null, string? Note = null,
+    Story? OnThisDay = null)
 {
     // Only for a date that the scoreboard, the league schedule and stored games all show as empty.
     public static Shortlist Quiet(DateOnly edition) => new(edition, null, [], EditionSchedule.ConfirmedEmpty);
@@ -84,6 +86,15 @@ public static class MorningPaper
         // Nothing wrong with the slate, so a reader sees a complete edition without a lead.
         return picks.Count == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals)
             : new(edition, null, picks.Take(3).ToArray(), Finals: finals);
+    }
+
+    // One big game from an earlier year. The caller has checked it against that season's log.
+    public static Story OnThisDay(Game game, PlayerGameStats player)
+    {
+        var name = StoryArticle.Name(player);
+        return new(game.Id, "on-this-day", string.Create(CultureInfo.InvariantCulture, $"{name} scored {player.Points} on this day in {game.Date.Year}"),
+            Line(game), 0, player.PlayerId, player.Points, StoryArticle.Points(game, player.TeamId) - player.Points, player.TeamId, name,
+            Article: StoryArticle.FromBox(game, player) with { SeasonChecked = true });
     }
 
     // Nothing was played, but games had been scheduled, so this is not a quiet day.
@@ -168,6 +179,9 @@ public static class MorningPaper
         var scores = window.Baseline.Append(featured).Select(g => g.Points).ToArray();
         var (angle, headline) = season.Angle switch
         {
+            SeasonAngle.Career => ("career-high", ScoringHigh.Leap(featured.Points, window.PriorHigh) is { } leap
+                ? $"{name} {leap} his regular-season career high, from {window.PriorHigh} to {featured.Points}"
+                : $"{name} scored {featured.Points}, a regular-season career high"),
             SeasonAngle.High => ("season-high", $"{name} scored {featured.Points}, topping a personal season high of {window.PriorHigh}"),
             SeasonAngle.Volume => ("scoring", $"{name} scored {featured.Points}"),
             SeasonAngle.Slump => ("slump", string.Create(CultureInfo.InvariantCulture,

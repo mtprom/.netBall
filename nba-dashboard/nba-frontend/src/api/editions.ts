@@ -1,16 +1,17 @@
 import { readPublished } from "./daily"
 import { TEAM_INFO } from "../data/teams"
-import type { Paper } from "../types/daily"
+import type { Paper, Story } from "../types/daily"
 
 /** Made-up teams have no page, color or label, so a sample prints its own score line instead. */
 function withoutUnknownTeams(paper: Paper): Paper {
   const known = (id: number | null) => id !== null && id in TEAM_INFO
-  return { ...paper, stories: paper.stories.map(story => ({
+  const plain = (story: Story): Story => ({
     ...story,
     teamId: known(story.teamId) ? story.teamId : null,
     playerId: known(story.teamId) ? story.playerId : null,
     game: story.game && known(story.game.homeTeamId) && known(story.game.visitorTeamId) ? story.game : null,
-  })) }
+  })
+  return { ...paper, stories: paper.stories.map(plain), onThisDay: paper.onThisDay && plain(paper.onThisDay) }
 }
 
 /** The demo takes only files marked fictional. Every other page takes only real editions for the day. */
