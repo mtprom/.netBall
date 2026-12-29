@@ -141,10 +141,13 @@ run "5. Start" 1
 said "^$games\$"
 same_data upgraded
 answers new
+record='sort_by(.team.id) | map([.team.id, .wins, .losses])'
+diff <(jq -c "$record" "$out/old/standings.json") <(jq -c "$record" "$out/new/standings.json") || fail "win-loss records changed"
+# Other answers may change on purpose, so differences are only listed.
 for f in "$out"/old/*.json; do
   name=$(basename "$f" .json)
   if cmp -s "$f" "$out/new/$name.json"; then echo "   same answer: $name"
-  else echo "   changed answer: $name"; diff "$f" "$out/new/$name.json" | head -40 || true; fi
+  else echo "   changed answer: $name"; diff "$f" "$out/new/$name.json" | head -12 || true; fi
 done
 
 step "Step 5, changing the database password"

@@ -164,6 +164,7 @@ dc up -d --wait db api
 
 ```bash
 dc up -d frontend
+sleep 5
 curl -sI http://localhost:5173 | grep -iE '^(HTTP|Server)'
 ```
 
