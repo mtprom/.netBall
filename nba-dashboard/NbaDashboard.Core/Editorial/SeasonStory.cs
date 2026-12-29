@@ -74,6 +74,10 @@ public sealed record SeasonStory(SeasonAngle Angle, ScoringWindow Window, TeamRe
 // The season stories strong enough to print, best first. Only one from LeadScore up can lead.
 public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> Briefs)
 {
+    // Every printable story, for the team editions.
+    private IReadOnlyList<SeasonStory> Ranked { get; init; } = [];
+    public SeasonPicks For(int team) => Pick([.. Ranked.Where(s => s.Featured.TeamId == team)]);
+
     private const decimal LeadScore = 75m;
     private const decimal PrintScore = 50m;
 
@@ -86,7 +90,12 @@ public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> B
             .Where(s => s.Score >= PrintScore)
             .OrderByDescending(s => s.Score).ThenByDescending(s => s.Window.Baseline.Count)
             .ThenBy(s => $"{s.Featured.GameId}:{s.Featured.PlayerId}", StringComparer.Ordinal).ToArray();
+        return Pick(ranked);
+    }
+
+    private static SeasonPicks Pick(SeasonStory[] ranked)
+    {
         var lead = ranked.FirstOrDefault(s => s.Score >= LeadScore);
-        return new(lead, ranked.Where(s => s != lead).Take(2).ToArray());
+        return new(lead, ranked.Where(s => s != lead).Take(2).ToArray()) { Ranked = ranked };
     }
 }

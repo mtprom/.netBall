@@ -6,6 +6,10 @@
   .edition-bar input { height: 36px; padding: 0 10px; border: 1px solid var(--rule); background: transparent; font-size: 13px; font-weight: 700; }
   .edition-bar input:hover { border-color: var(--rust); }
   .edition-bar .round { width: 36px; height: 36px; }
+  .edition-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }
+  .edition-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-size: 14px; }
+  .team-note { display: flex; align-items: flex-start; gap: 16px; margin-top: 18px; padding: 18px 0; border-block: 1px solid var(--rule); }
+  .team-note .kicker { margin-bottom: 6px; }
   .edition-bar :disabled { opacity: 0.4; pointer-events: none; }
   .tag { display: inline-block; margin-left: 10px; padding: 2px 8px; border: 1px solid var(--rust); color: var(--rust); font-size: 12px; font-weight: 700; }
 
@@ -119,6 +123,11 @@
   }
   @media (max-width: 650px) {
     .edition-bar p { width: 100%; }
+    .edition-tools { display: grid; grid-template-columns: auto 1fr; }
+    .edition-picker { display: contents; }
+    .edition-tools button { justify-self: end; }
+    .edition-picker > span:not(.picker) { grid-area: 2 / 1; font-size: 14px; }
+    .edition-tools .picker { grid-area: 2 / 2; }
     .edition-bar small { display: block; }
     .edition-bar small::before { content: none; }
     .front { padding: 20px 0; }

@@ -53,6 +53,8 @@ A season high is told as a career high when the player has at least 82 earlier g
 
 ## This day in history
 
+A complete edition also carries one checked story for every team that played, for readers who follow a team. See [team editions](EDITION-FORMAT.md#team-editions).
+
 Every edition can also carry the biggest scoring game of 40 points or more stored for the same month and day in an earlier year, under the team names of that time. It is checked against that season's log. On a morning without a story of its own it takes the lead's place on the page. It never says "the most ever on this date", because the archive can have gaps. From July to September there is nothing to show, apart from the late 2019-20 season.
 
 Both need the log of each finished season. The first `sync-yesterday` run of the day, at 06:00, downloads the missing ones, newest first, one request each, and keeps them as `log-YEAR.json` in the private desk folder. It stops at the first failure and carries on the next morning. Once the day's draft exists it downloads nothing, because a season arriving then could hold the paper. It prints how many are missing as `pastSeasonsMissing`. Career highs start once all of them are there. This day in history starts with the first. The mornings themselves only read the files. No past season has been downloaded from the live endpoint yet.

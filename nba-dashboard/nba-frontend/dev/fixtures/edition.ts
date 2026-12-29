@@ -25,8 +25,8 @@ export function editionFile({ league, result, chicago }: Input, date: string, st
   const season = league.games.filter(g => g.season === league.current && g.date <= gameDate)
   if (date > chicago || !season.length) return null
   const slate = season.filter(g => g.date === gameDate)
-  const file = (paper: Pick<Paper, "status" | "schedule" | "reason" | "stories" | "finals">) => ({
-    schemaVersion: 2, source: "fictional", version: `sample-${date}`, edition: date, gameDate, reconstructed: false, note: null, onThisDay: thisDay(league, date, result), ...paper,
+  const file = (paper: Pick<Paper, "status" | "schedule" | "reason" | "stories" | "finals"> & Partial<Paper>) => ({
+    schemaVersion: 2, source: "fictional", version: `sample-${date}`, edition: date, gameDate, reconstructed: false, note: null, onThisDay: thisDay(league, date, result), teamStories: null, ...paper,
   })
   const finals = slate.map(line)
   if (state === "unconfirmed") return file({ status: "limited", schedule: "unconfirmed", reason: null, stories: [], finals: [] })
@@ -45,7 +45,12 @@ export function editionFile({ league, result, chicago }: Input, date: string, st
 
   const stories = picks.sort((a, b) => b.score - a.score).slice(0, MAX_STORIES).map(pick => pick.story)
   for (const story of stories) story.related = stories.filter(s => s !== story && (s.gameId === story.gameId || s.teamId === story.teamId)).map(s => s.id)
-  return file({ status: "complete", schedule: "played", reason: null, stories, finals })
+  // Every team that played has a story. The best pick about it, or a report of its game.
+  const teamStories = slate.flatMap(game => [game.away, game.home].map(team =>
+    picks.find(pick => pick.story.teamId === team)?.story ?? report(game, team, players, date, result)))
+    .filter(story => !stories.some(printed => printed.id === story.id))
+    .map(story => ({ ...story, related: stories.filter(s => s.gameId === story.gameId || s.teamId === story.teamId).map(s => s.id) }))
+  return file({ status: "complete", schedule: "played", reason: null, stories, finals, teamStories })
 }
 
 function playerStory(games: Appearance[], date: string, result: Input["result"]): Candidate[] {
@@ -96,6 +101,23 @@ function thisDay({ games, players }: League, date: string, result: Input["result
     figure: { value: String(row.pts), label: "Points" }, split: [{ label: player.name, value: row.pts }, { label: "Teammates", value: own - row.pts }], art: null,
     evidence: { title: `${city} scoring`, sample: `Every ${city} player who scored on ${day(game.date)}, ${game.date.slice(0, 4)}.`, columns: ["Player", "PTS"], strong: 1,
       rows: [...game.box![team === game.home ? 0 : 1].filter(line => line.pts > 0).sort((a, b) => b.pts - a.pts).map(line => [players.find(p => p.id === line.playerId)!.name, line.pts]), ["Team total", own]] },
+    related: [], sources: ["Fictional sample data."],
+  }
+}
+
+function report(game: SimGame, team: number, players: Map<number, SimPlayer>, date: string, result: Input["result"]): Story {
+  const [own, other, opponent] = side(game, team), city = TEAM_INFO[team].city, name = (id: number) => players.get(id)!.name
+  const rows = [...game.box![team === game.home ? 0 : 1]].filter(row => row.pts > 0).sort((a, b) => b.pts - a.pts)
+  const rivals = [...game.box![team === game.home ? 1 : 0]].sort((a, b) => b.pts - a.pts)
+  const [top] = rows
+  return {
+    id: `${date}-${game.id}-report-${top.playerId}`, place: city, headline: `${name(top.playerId)} led ${city} with ${top.pts} in a ${own > other ? "win over" : "loss to"} ${TEAM_INFO[opponent].city}`,
+    deck: `${outcome(game, team)} ${name(top.playerId)} scored ${top.pts} points for ${city}, and the rest of the team combined for ${own - top.pts}.`,
+    body: [`${name(rivals[0].playerId)} led ${TEAM_INFO[opponent].city} with ${rivals[0].pts} points.`],
+    game: result(game), resultText: line(game), gameId: game.id, teamId: team, playerId: top.playerId, playerName: name(top.playerId),
+    figure: { value: String(top.pts), label: "Points" }, split: [{ label: name(top.playerId), value: top.pts }, { label: "Teammates", value: own - top.pts }], art: null,
+    evidence: { title: `${city} scoring`, sample: `Every ${city} player who scored on ${day(game.date)}.`, columns: ["Player", "PTS"], strong: 1,
+      rows: [...rows.map(row => [name(row.playerId), row.pts]), ["Team total", own]] },
     related: [], sources: ["Fictional sample data."],
   }
 }

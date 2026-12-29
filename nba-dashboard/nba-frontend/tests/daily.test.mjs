@@ -40,10 +40,10 @@ test("made-up editions never reach a reader and real ones never pose as the demo
 })
 
 test("quiet, limited and unconfirmed editions read, and contradictions do not", () => {
-  const empty = { ...nba, stories: [], finals: [] }
+  const empty = { ...nba, stories: [], finals: [], teamStories: null }
   const quiet = { ...empty, schedule: "confirmedEmpty" }
   const unconfirmed = { ...empty, status: "limited", schedule: "unconfirmed" }
-  const limited = { ...nba, stories: [], status: "limited", reason: "One of 3 box scores is still being checked." }
+  const limited = { ...nba, stories: [], teamStories: null, status: "limited", reason: "One of 3 box scores is still being checked." }
   assert.equal(readPublished(quiet, "nba", day).schedule, "confirmedEmpty")
   assert.equal(readPublished(unconfirmed, "nba", day).status, "limited")
   assert.equal(readPublished(limited, "nba", day).finals.length, 3)
@@ -56,7 +56,7 @@ test("quiet, limited and unconfirmed editions read, and contradictions do not", 
 test("a game from an earlier year comes with any edition and must match the date", () => {
   const { game, ...rest } = nba.stories[0]
   const onThisDay = { ...rest, id: "old", related: [], game: { ...game, gameDate: "2006-03-01" } }
-  const quiet = { ...nba, stories: [], finals: [], schedule: "confirmedEmpty" }
+  const quiet = { ...nba, stories: [], finals: [], teamStories: null, schedule: "confirmedEmpty" }
   for (const file of [nba, quiet]) assert.equal(readPublished({ ...file, onThisDay }, "nba", day).onThisDay.id, "old")
   assert.equal(readPublished({ ...nba, onThisDay: { ...onThisDay, game: null } }, "nba", day).onThisDay.game, null)
   for (const bad of ["old", { ...onThisDay, game: { ...game, gameDate: "2006-03-02" } }, { ...onThisDay, game: { ...game, gameDate: day } },
