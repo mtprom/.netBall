@@ -15,8 +15,8 @@
   .lead.plain { grid-template-columns: minmax(0, 1fr); }
   .lead-story { container-type: inline-size; align-self: center; padding: 14px 0; }
   .lead-story .kicker { margin-bottom: 18px; }
-  /* Shrinks until the longest word fits, so a long name never breaks inside itself. */
-  .lead h1 { font-size: min(clamp(44px, 5.1vw, 74px), calc(172cqw / var(--longest, 1))); overflow-wrap: break-word; }
+  /* Shrinks until the longest word fits on a line and the whole headline on about four. */
+  .lead h1 { font-size: min(clamp(44px, 5.1vw, 74px), calc(172cqw / var(--longest, 1)), calc(720cqw / var(--letters, 1))); overflow-wrap: break-word; }
   .lead h1 em { display: block; }
   .lead.plain h1 { max-width: 17ch; }
   .lead .copy { margin-top: 18px; }
@@ -125,7 +125,7 @@
     .lead { display: flex; flex-direction: column; gap: 16px; }
     .lead-story { padding: 0; align-self: stretch; }
     .lead-story .kicker { margin-bottom: 10px; }
-    .lead h1 { font-size: min(clamp(34px, 10.4vw, 54px), calc(172cqw / var(--longest, 1))); }
+    .lead h1 { font-size: min(clamp(34px, 10.4vw, 54px), calc(172cqw / var(--longest, 1)), calc(720cqw / var(--letters, 1))); }
     .lead h1 em { display: inline; }
     .lead-result { margin: 16px 0; }
     .lead-actions > * { flex: 1 1 auto; white-space: nowrap; }

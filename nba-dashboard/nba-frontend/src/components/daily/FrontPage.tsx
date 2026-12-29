@@ -135,7 +135,7 @@ function Lead({ story, kicker, path, day, children }: LeadProps) {
     <article className={story.figure ? "lead" : "lead plain"}>
       <div className="lead-story">
         <p className="kicker">{kicker.filter(Boolean).join(" / ")}</p>
-        <h1 style={{ ["--longest" as string]: longestWord(story.headline) }}><Headline text={story.headline} /></h1>
+        <h1 style={{ ["--longest" as string]: longestWord(story.headline), ["--letters" as string]: story.headline.length }}><Headline text={story.headline} /></h1>
         {story.deck && <p className="copy">{prose(story.deck)}</p>}
         {game ? (
           <p className="lead-result">
