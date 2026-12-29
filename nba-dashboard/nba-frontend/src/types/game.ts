@@ -39,6 +39,8 @@ export interface GameDetail {
   pregame: TeamAverages[] | null
   /** When the source last confirmed the score, UTC. Null when unknown. */
   updatedAt: string | null
+  /** The live feed lists this game but has no score to date yet. The page keeps checking. */
+  awaited?: boolean
   /** Printed under the page when the data needs a credit. */
   source?: string
 }

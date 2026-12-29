@@ -16,6 +16,8 @@ public static class JobSchedule
             "sync-season-averages", job => job.SyncCurrentSeasonAsync(CancellationToken.None), "30 5 * * *", eastern);
         jobs.AddOrUpdate<SyncStandingsJob>(
             "sync-standings", job => job.RunAsync(CancellationToken.None), "0 6 * * *", eastern);
+        jobs.AddOrUpdate<SyncGameFactsJob>(
+            "sync-game-facts", job => job.RunAsync(CancellationToken.None), "30 6 * * *", eastern);
         jobs.AddOrUpdate<PreWarmScoreboardJob>(
             "prewarm-scoreboard", job => job.RunAsync(CancellationToken.None), "*/15 * * * *", new RecurringJobOptions());
     }

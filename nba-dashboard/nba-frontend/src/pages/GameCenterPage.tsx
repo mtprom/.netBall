@@ -27,6 +27,7 @@ import type { MatchupHistory, Team } from "@/types"
 import type { GameDetail } from "@/types/game"
 
 const POLL = 30_000
+const WAITING_POLL = 120_000
 const LONG_DAY = { weekday: "long", month: "long", day: "numeric", year: "numeric" } as const
 const SHORT_DAY = { month: "short", day: "numeric" } as const
 const NO_TEAM = { name: "Team", fullName: "Team", abbreviation: "NBA", city: "", conference: "", division: "" }
@@ -35,14 +36,15 @@ const nick = (id: number) => TEAM_INFO[id]?.name ?? "Team"
 export default function GameCenterPage() {
   const { game: slug } = useParams()
   const address = parseGame(slug)
-  const [poll, setPoll] = useState(false)
-  const { data, state, retry, refreshing } = useRequest(address && `game-${slug}`, () => loadGame(address!), poll ? POLL : undefined)
+  const [poll, setPoll] = useState<number>()
+  const { data, state, retry, refreshing } = useRequest(address && `game-${slug}`, () => loadGame(address!), poll)
   const stage = data && stageOf(data)
   usePageTitle(data ? `${nick(data.visitorTeamId)} at ${nick(data.homeTeamId)}` : "Game Center")
 
-  // Only fixtures serve live detail. Never poll the production slate fallback.
-  const moving = import.meta.env.VITE_FIXTURES === "1" && (stage === "live" || stage === "delayed" || stage === "late")
-  useEffect(() => setPoll(moving), [moving])
+  // Only a live source dates its score. Before the first score, check less often.
+  const moving = data?.updatedAt && (stage === "live" || stage === "delayed" || stage === "late")
+  const every = moving ? POLL : data?.awaited && stage !== "final" && stage !== "postponed" ? WAITING_POLL : undefined
+  useEffect(() => setPoll(every), [every])
 
   if (address && state === "loading") return <div className="pt-10"><Bones rows={1} height={150} label="Loading the game" /><div className="mt-6"><Bones rows={1} height={330} label="Loading the details" /></div></div>
   if (address && !data && state !== "ready") return <div className="pt-10"><Message level={1} title="This game didn’t load" onRetry={retry} busy={refreshing}>The rest of the site still works.</Message></div>

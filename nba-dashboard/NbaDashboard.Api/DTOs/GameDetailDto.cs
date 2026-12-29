@@ -1,8 +1,8 @@
 namespace NbaDashboard.Api.DTOs;
 
 /// <summary>
-/// One stored final. Fields the database cannot fill are null or empty: tip time, neutral site, the
-/// clock and points by period.
+/// A stored final, or a game the live feed says has started. Anything the source cannot fill is null or
+/// empty. Points by period are sent only when they add up to the score.
 /// </summary>
 public class GameDetailDto
 {
@@ -34,6 +34,6 @@ public class GameDetailDto
     /// </summary>
     public List<TeamSeasonAveragesDto>? Pregame { get; set; }
 
-    /// <summary>When this result was stored (UTC).</summary>
+    /// <summary>When this result was stored, or when the live feed last answered (UTC).</summary>
     public DateTime? UpdatedAt { get; set; }
 }

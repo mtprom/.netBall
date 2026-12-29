@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Live;
 using NbaDashboard.Api.Queries;
 using NbaDashboard.Core;
 using NbaDashboard.Core.Entities;
@@ -40,13 +41,13 @@ public class GamesController : ControllerBase
     /// could not be loaded.
     /// </summary>
     [HttpGet("upcoming")]
-    public async Task<ActionResult<List<UpcomingGameDto>>> GetUpcoming(CancellationToken ct)
+    public async Task<ActionResult<List<UpcomingGameDto>>> GetUpcoming([FromServices] LiveGames live, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         var today = NbaCalendar.DayOf(now);
         var cacheKey = ScoreboardKey(today);
         if (_cache.TryGetValue(cacheKey, out List<UpcomingGameDto>? cached))
-            return Ok(cached);
+            return Ok(live.AddTo(cached!, today, _cache.Get<DateTime>(ReadAt(cacheKey))));
 
         try
         {
@@ -55,6 +56,10 @@ public class GamesController : ControllerBase
                 .FirstOrDefaultAsync(c => c.Date == today && c.FetchedAt >= now.AddMinutes(-20), ct);
             if (saved != null && await ReadSaved(saved, ct) is { } fromWorker)
                 return Keep(fromWorker, StoredGames.Utc(saved.FetchedAt));
+
+            // Before the older scoreboard, because each visit would ask for that one again while it fails.
+            if (await LiveSlate(live, today, ct) is { } listed)
+                return Ok(listed);
 
             var response = await _nba.GetAsync<ScoreboardV2Response>("scoreboardv2",
                 new Dictionary<string, string>
@@ -76,12 +81,15 @@ public class GamesController : ControllerBase
         // Counted from the fetch, not the last visit. A busy page must not keep old scores alive.
         ActionResult<List<UpcomingGameDto>> Keep(List<UpcomingGameDto> games, DateTime fetchedUtc)
         {
-            _cache.Set(cacheKey, games, new DateTimeOffset(fetchedUtc).Add(ScoreboardLife));
-            return Ok(games);
+            var until = new DateTimeOffset(fetchedUtc).Add(ScoreboardLife);
+            _cache.Set(cacheKey, games, until);
+            _cache.Set(ReadAt(cacheKey), fetchedUtc, until);
+            return Ok(live.AddTo(games, today, fetchedUtc));
         }
     }
 
     public static string ScoreboardKey(DateOnly day) => $"scoreboard_{day:yyyyMMdd}";
+    private static string ReadAt(string scoreboardKey) => scoreboardKey + "_read";
 
     private async Task<List<UpcomingGameDto>?> ReadSaved(CachedScoreboard saved, CancellationToken ct)
     {
@@ -150,10 +158,11 @@ public class GamesController : ControllerBase
 
     /// <summary>
     /// GET /api/games/0022600300
-    /// A stored final with both box scores. 404 for any game without a stored final, including today's.
+    /// A stored final with both box scores, or a game the live feed says has started. 404 for any other
+    /// game, including one still to come.
     /// </summary>
     [HttpGet("{id}")]
-    public async Task<ActionResult<GameDetailDto>> GetGame(string id, CancellationToken ct)
+    public async Task<ActionResult<GameDetailDto>> GetGame(string id, [FromServices] LiveGames live, CancellationToken ct)
     {
         var cacheKey = $"game_detail_{id}";
         if (_cache.TryGetValue(cacheKey, out GameDetailDto? cached))
@@ -163,7 +172,9 @@ public class GamesController : ControllerBase
         {
             var game = await StoredGames.Finals(_db).Include(g => g.Season).FirstOrDefaultAsync(g => g.Id == id, ct);
             if (game == null)
-                return NotFound();
+                return await FromLive(id, live, ct) is { } started ? Ok(started) : NotFound();
+            var factsKey = StoredGameFacts.Key(id);
+            var facts = StoredGameFacts.Read(await _db.SyncStates.AsNoTracking().FirstOrDefaultAsync(s => s.Key == factsKey, ct), game.HomeScore, game.VisitorScore);
 
             var lines = await _db.PlayerGameStats.AsNoTracking()
                 .Where(s => s.GameId == id)
@@ -182,6 +193,9 @@ public class GamesController : ControllerBase
                 Id = game.Id,
                 GameDate = StoredGames.Day(game.Date),
                 Arena = game.Arena,
+                NeutralSite = facts.NeutralSite,
+                HomePeriods = [.. facts.Home],
+                VisitorPeriods = [.. facts.Visitor],
                 HomeTeamId = game.HomeTeamId,
                 VisitorTeamId = game.VisitorTeamId,
                 HomeScore = game.HomeScore,
@@ -200,6 +214,72 @@ public class GamesController : ControllerBase
             _logger.LogError(ex, "Failed to load game {GameId}", id);
             return StatusCode(500, new { error = "Failed to load game" });
         }
+    }
+
+    /// <summary>
+    /// The live feed's own list, for when the worker has no recent copy of the older one. Null unless every listed game was
+    /// read and both its teams are known, because a short list would look complete.
+    /// </summary>
+    private async Task<List<UpcomingGameDto>?> LiveSlate(LiveGames live, DateOnly today, CancellationToken ct)
+    {
+        if (await live.SlateAsync(today, ct) is not { } slate) return null;
+        try
+        {
+            var teams = await _db.Teams.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
+            if (slate.Any(g => !teams.ContainsKey(g.HomeTeamId) || !teams.ContainsKey(g.VisitorTeamId))) return null;
+            return slate.Select(g => new UpcomingGameDto
+            {
+                HomeTeam = _mapper.Map<TeamDto>(teams[g.HomeTeamId]),
+                VisitorTeam = _mapper.Map<TeamDto>(teams[g.VisitorTeamId]),
+                Game = new GameDto
+                {
+                    Id = g.Id,
+                    // Midnight Eastern means no tip time, as in the older feed.
+                    Date = (g.Tipoff ?? TimeZoneInfo.ConvertTimeToUtc(today.ToDateTime(TimeOnly.MinValue), NbaCalendar.Eastern)).ToString("O"),
+                    Status = g.Status,
+                    HomeTeamId = g.HomeTeamId,
+                    VisitorTeamId = g.VisitorTeamId,
+                    HomeScore = g.HomeScore ?? 0,
+                    VisitorScore = g.VisitorScore ?? 0,
+                    Arena = g.Arena,
+                    Tipoff = g.Tipoff,
+                    NeutralSite = g.NeutralSite,
+                },
+            }).ToList();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Failed to load teams for the live games");
+            return null;
+        }
+    }
+
+    /// <summary>Never cached here. LiveGames decides how old an answer may get.</summary>
+    private async Task<GameDetailDto?> FromLive(string id, LiveGames live, CancellationToken ct)
+    {
+        if (await live.FindAsync(id, ct) is not { Value: { HomeScore: { } homeScore, VisitorScore: { } visitorScore } game, At: var at })
+            return null;
+        var day = NbaCalendar.DayOf(game.Tipoff ?? at.AddHours(-4));
+        var listed = _cache.Get<List<UpcomingGameDto>>(ScoreboardKey(day))?.FirstOrDefault(g => g.Game.Id == id);
+        return new GameDetailDto
+        {
+            Id = id,
+            GameDate = StoredGames.Day(day),
+            Status = game.Status,
+            Tipoff = game.Tipoff,
+            Arena = game.Arena.Length > 0 ? game.Arena : listed?.Game.Arena ?? "",
+            NeutralSite = game.NeutralSite,
+            HomeTeamId = game.HomeTeamId,
+            VisitorTeamId = game.VisitorTeamId,
+            HomeScore = homeScore,
+            VisitorScore = visitorScore,
+            Period = game.Period,
+            Clock = game.Clock,
+            Overtimes = game.Status == ProviderFeed.Final && game.HomePeriods.Count >= 4 ? game.HomePeriods.Count - 4 : null,
+            HomePeriods = [.. game.HomePeriods],
+            VisitorPeriods = [.. game.VisitorPeriods],
+            UpdatedAt = at,
+        };
     }
 
     /// <summary>Null when the response has no game list, which is not the same as a day without games.</summary>

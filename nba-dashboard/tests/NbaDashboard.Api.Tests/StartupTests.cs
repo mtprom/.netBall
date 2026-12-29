@@ -119,6 +119,7 @@ public class StartupTests : IClassFixture<TestWebApplicationFactory>
             ("sync-box-scores", "0 5 * * *", "America/New_York"),
             ("sync-season-averages", "30 5 * * *", "America/New_York"),
             ("sync-standings", "0 6 * * *", "America/New_York"),
+            ("sync-game-facts", "30 6 * * *", "America/New_York"),
             ("prewarm-scoreboard", "*/15 * * * *", "UTC"),
         }, jobs.Added);
     }

@@ -78,7 +78,8 @@ public class NbaStatsClient
         }
         finally
         {
-            await Task.Delay(_rng.Next(MinDelayMs, MaxDelayMs + 1), ct);
+            // Not the caller's token. A visitor leaving mid-request would skip the release, and every later call would wait forever.
+            await Task.Delay(_rng.Next(MinDelayMs, MaxDelayMs + 1), CancellationToken.None);
             _throttle.Release();
         }
     }

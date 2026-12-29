@@ -14,6 +14,8 @@ function fromSlate(entry: UpcomingGame): GameDetail {
   const begun = game.status === "Final" || game.status === "In Progress"
   return {
     ...UNKNOWN,
+    // Only the live feed sends tipoff. Without it a new check would bring back the same answer.
+    awaited: game.tipoff !== undefined,
     id: game.id, gameDate: slateDay(entry) ?? game.date.slice(0, 10), status: game.status,
     tipoff: begun ? null : tipInstant(entry)?.toISOString() ?? null,
     arena: game.arena, neutralSite: game.neutralSite ?? null,

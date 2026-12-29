@@ -13,7 +13,8 @@ public class DtoMapperTests
     public void EveryField_IsCopied()
     {
         AssertCopied<TeamDto>(Fill(new Team()));
-        AssertCopied<GameDto>(Fill(new Game()), nameof(GameDto.Date));
+        // The live feed fills the last two. A stored game has neither.
+        AssertCopied<GameDto>(Fill(new Game()), nameof(GameDto.Date), nameof(GameDto.Tipoff), nameof(GameDto.NeutralSite));
         AssertCopied<PlayerGameStatsDto>(Fill(new PlayerGameStats { Player = Player }), nameof(PlayerGameStatsDto.PlayerName));
         AssertCopied<PlayerSeasonAvgDto>(Fill(new PlayerSeasonStats { Player = Player }), nameof(PlayerSeasonAvgDto.PlayerName));
     }

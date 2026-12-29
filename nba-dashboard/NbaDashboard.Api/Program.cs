@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NbaDashboard.Api.DTOs;
+using NbaDashboard.Api.Live;
 using NbaDashboard.Infrastructure.Data;
 using NbaDashboard.Infrastructure.NbaStats;
 
@@ -13,6 +14,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddSingleton<IMapper, DtoMapper>();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<LiveGames>();
 
 builder.Services.AddHttpClient<NbaStatsClient>(client =>
 {
