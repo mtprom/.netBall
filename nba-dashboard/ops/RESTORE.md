@@ -25,7 +25,7 @@ docker compose ps
 crontab -l
 ```
 
-`docker compose ps` should no longer list `frontend` or `worker`. If `crontab -l` lists a .netBall job, run `crontab -e` and put `#` in front of that line.
+`docker compose ps` should no longer list `frontend` or `worker`. `no crontab` is fine. If `crontab -l` lists a .netBall job, run `crontab -e` and put `#` in front of that line.
 
 ### Check whether anyone got in
 
@@ -36,7 +36,7 @@ journalctl --list-boots
 last -x reboot shutdown | head -20
 ```
 
-If it was off that whole time, go to step 2. Otherwise save what the old website left behind. Do this before step 3, which deletes it.
+Some systems don't have `last`. The first list is enough then. If the server was off that whole time, go to step 2. Otherwise save what the old website left behind. Do this before step 3, which deletes it.
 
 ```bash
 mkdir -p -m 700 ~/netball-backup
@@ -45,7 +45,7 @@ docker diff nba-dashboard-frontend-1 > ~/netball-backup/old-site-files.txt
 grep -nE '__vite-|/@fs/|serving allow list|_sw_rpc' ~/netball-backup/old-site.log
 grep -vE '/node_modules/\.vite|/root/\.npm' ~/netball-backup/old-site-files.txt
 docker ps -a
-ls -la ~/.ssh/authorized_keys /etc/sudoers.d
+sudo ls -la ~/.ssh/authorized_keys /etc/sudoers.d
 cat ~/.ssh/authorized_keys
 ```
 
@@ -68,7 +68,7 @@ docker compose ls -a
 docker volume ls
 ```
 
-Expect a project called `nba-dashboard` and a volume called `nba-dashboard_postgres_data`. If either name is different or missing, stop here. Going on could start a second database on the same files and damage them.
+Expect a project called `nba-dashboard`, with some containers exited and some running, and a volume called `nba-dashboard_postgres_data`. If either name is different or missing, stop here. Going on could start a second database on the same files and damage them.
 
 ## 3. Back it up twice
 
@@ -94,7 +94,21 @@ docker exec netball-restore-test psql -U postgres -Atc 'SELECT count(*) FROM "Ga
 docker rm -f -v netball-restore-test
 ```
 
-Both numbers must match. Then copy the `netball-backup` folder to another computer.
+Now do the same with the copy of the raw files.
+
+```bash
+dbuser=$(docker compose exec -T db printenv POSTGRES_USER)
+dbname=$(docker compose exec -T db printenv POSTGRES_DB)
+docker volume create netball-volume-test
+docker run --rm -v netball-volume-test:/data -v ~/netball-backup:/backup:ro postgres:16 tar xzf /backup/volume.tgz -C /data
+docker run -d --name netball-volume-test -v netball-volume-test:/var/lib/postgresql/data postgres:16
+sleep 15
+docker exec netball-volume-test psql -U "$dbuser" -d "$dbname" -Atc 'SELECT count(*) FROM "Games"'
+docker rm -f -v netball-volume-test
+docker volume rm netball-volume-test
+```
+
+All three numbers must match. Then copy the `netball-backup` folder to another computer.
 
 Now remove the old containers. This keeps the database. Never add `-v` here, because that deletes it.
 
@@ -120,7 +134,7 @@ dc config --quiet
 dc build
 ```
 
-If `git status` lists changed files, stop and look at them first. `.env` stays as it is. The old setup exposed the database port, so change its password after step 5 if it was simple or step 1 told you to. Run `dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`, type `\password`, put the same password in `.env`, then run `dc up -d --wait db api`.
+If `git status` lists changed files, stop and look at them first. `.env` stays as it is.
 
 Define `dc` again whenever you open a new terminal.
 
@@ -134,10 +148,23 @@ curl -s http://localhost:5000/api/standings | head -c 300
 
 Expect the same number of games as step 3. If the API reports unhealthy, run `dc logs --tail=80 api`. It now refuses to start when a database update fails.
 
+The old setup exposed the database port. If the password was simple, or step 1 told you to change it, do that now. Open the database, type `\password`, enter the new password twice, then type `\q`.
+
+```bash
+dc exec db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Put the same password in `.env` as `DB_PASSWORD`, then restart both.
+
+```bash
+dc up -d --wait db api
+```
+
 ## 6. Start the website
 
 ```bash
 dc up -d frontend
+sleep 5
 curl -sI http://localhost:5173 | grep -iE '^(HTTP|Server)'
 ```
 
@@ -164,7 +191,7 @@ docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' netball-backfill
 dc run --rm --no-deps worker desk audit 2026
 ```
 
-Expect `exited 0`, and an audit with no missing or incomplete games. Repeat the audit for each season you filled, using the year it started. If either check fails, run `docker rm netball-backfill` and start the backfill again. It skips the games it already has. [Audit and repair](README.md#audit-and-repair-stored-seasons) covers gaps that remain.
+A warning about an orphan container called `netball-backfill` is normal. Expect `exited 0`, and an audit with no missing or incomplete games. Repeat the audit for each season you filled, using the year it started. If either check fails, run `docker rm netball-backfill` and start the backfill again. It skips the games it already has. [Audit and repair](README.md#audit-and-repair-stored-seasons) covers gaps that remain.
 
 ## 8. Turn on nightly updates
 
@@ -197,3 +224,26 @@ docker compose up -d --build db api
 ```
 
 Never start `frontend` from the old version, and never run a plain `docker compose up`, which starts everything. Never run `docker compose down -v` from the old version either. That deletes the database. The new version is protected from it.
+
+To return to the new version, start its database and API again, then repeat steps 6 and 8.
+
+```bash
+docker compose down
+git switch master
+dc() { docker compose -f docker-compose.yml -f compose.desk.yml "$@"; }
+dc up -d --build --wait db api
+```
+
+## If the database is damaged
+
+Put the raw backup into a new volume and point the new version at it. The damaged volume is left alone. If you changed the password after the backup, put the old one back in `.env` first, then change it again as in step 5.
+
+```bash
+dc down
+docker volume create nba-dashboard_restored
+docker run --rm -v nba-dashboard_restored:/data -v ~/netball-backup:/backup:ro postgres:16 tar xzf /backup/volume.tgz -C /data
+printf '\nDB_VOLUME=nba-dashboard_restored\n' >> .env
+dc up -d --wait db api
+```
+
+Count the games as in step 5, then repeat steps 6 and 8. The old version ignores `DB_VOLUME` and would open the damaged volume, so don't go back to it after this.
