@@ -39,10 +39,12 @@ public sealed class LiveFeedTests : IDisposable
     {
         public Func<string, object?> Answer { get; set; } = _ => null;
         public List<string> Calls { get; } = [];
-        public override Task<T?> GetAsync<T>(string endpoint, Dictionary<string, string>? parameters = null, CancellationToken ct = default) where T : default
+        public Task Pause { get; set; } = Task.CompletedTask;
+        public override async Task<T?> GetAsync<T>(string endpoint, Dictionary<string, string>? parameters = null, CancellationToken ct = default) where T : default
         {
             lock (Calls) Calls.Add(endpoint);
-            return Task.FromResult((T?)(Answer(endpoint) is JsonNode node ? JsonSerializer.SerializeToElement(node) : Answer(endpoint)));
+            await Pause;
+            return (T?)(Answer(endpoint) is JsonNode node ? JsonSerializer.SerializeToElement(node) : Answer(endpoint));
         }
         public int Count(string endpoint) { lock (Calls) return Calls.Count(c => c == endpoint); }
     }
@@ -85,7 +87,7 @@ public sealed class LiveFeedTests : IDisposable
         ["scoreboard"] = new JsonObject { ["gameDate"] = $"{day:yyyy-MM-dd}", ["games"] = new JsonArray(games) },
     };
 
-    private static JsonObject Third() => Game(2, "Q3 7:38", Team(Celtics, 70, 30, 25, 15, 0), Team(Lakers, 66, 20, 30, 16, 0), 3, "PT07M38.00S");
+    private static JsonObject Third(string id = Id) => Game(2, "Q3 7:38", Team(Celtics, 70, 30, 25, 15, 0), Team(Lakers, 66, 20, 30, 16, 0), 3, "PT07M38.00S", id: id);
     private static ProviderGame? Read(JsonObject game) => ProviderFeed.ReadScoreboard(JsonSerializer.SerializeToElement(Board(Day, game)), Day)?.Games.SingleOrDefault();
 
     // ─── Reading the replies ───
@@ -232,13 +234,20 @@ public sealed class LiveFeedTests : IDisposable
     }
 
     [Fact]
-    public async Task Game_IsNotFoundWhenOffFailingUnlistedOrNotStarted()
+    public async Task Game_IsNotFoundWhenUnlistedOrNotStarted()
     {
         _nba.Answer = _ => Board(Day, Game(1, "9:30 pm ET", Team(Celtics, 0), Team(Lakers, 0)));
         var site = Site();
         Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync($"/api/games/{Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await site.GetAsync("/api/games/0029900099")).StatusCode);
         Assert.Equal(["scoreboardv3"], _nba.Calls);
+    }
+
+    [Fact]
+    public async Task Game_IsNotFoundWhenTheFeedHasNeverAnswered()
+    {
+        _nba.Answer = _ => throw new HttpRequestException("down");
+        Assert.Equal(HttpStatusCode.NotFound, (await Site().GetAsync($"/api/games/{Id}")).StatusCode);
     }
 
     [Fact]
@@ -304,8 +313,9 @@ public sealed class LiveFeedTests : IDisposable
         var today = Tonight();
         _nba.Answer = _ => Board(today, Game(1, "PPD", Team(Celtics, 0), Team(Lakers, 0)));
         var site = Site();
-        Save("PPD", DateTime.UtcNow);
-        _clock.Now = DateTimeOffset.UtcNow > _clock.Now ? DateTimeOffset.UtcNow.AddMinutes(1) : _clock.Now;
+        // The older list is the newer of the two, and calls a postponed game "In Progress".
+        Save("PPD", DateTime.UtcNow.AddMinutes(10));
+        _clock.Now = DateTimeOffset.UtcNow;
         await First(site);
 
         var game = await Eventually(() => First(site), g => g.TryGetProperty("neutralSite", out _));
@@ -372,11 +382,69 @@ public sealed class LiveFeedTests : IDisposable
         _nba.Answer = _ => Board(Day, garbled.DeepClone(), Game(1, "10:30 pm ET", Team(1, 0), Team(2, 0), id: "0029900002", tip: "2027-01-13T03:30:00Z"));
         _clock.Now += TimeSpan.FromMinutes(2);
         await live.FindAsync(Id, default);
-        await Until(() => _nba.Calls.Count == 2);
+        for (var i = 0; i < 200 && await live.SlateAsync(Day, default) != null; i++) await Task.Delay(10);
 
         var reading = await live.FindAsync(Id, default);
         Assert.Equal((70, Evening.UtcDateTime), (reading!.Value.HomeScore, reading.At));
         Assert.Null(await live.SlateAsync(Day, default));
+    }
+
+    [Fact]
+    public async Task AFinalSurvivesOneLaggingReplyButNotACorrection()
+    {
+        var final = Game(3, "Final", Team(Celtics, 101, 25, 25, 25, 26), Team(Lakers, 99, 25, 25, 25, 24), 4);
+        var live = await Live(final, Third("0029900002"));
+        _nba.Answer = _ => Board(Day, Third(), Third("0029900002"));
+
+        // The other game's time shows that the lagging reply has been read.
+        async Task<string> After(int minutes)
+        {
+            _clock.Now += TimeSpan.FromMinutes(minutes);
+            await live.FindAsync(Id, default);
+            for (var i = 0; i < 200 && (await live.FindAsync("0029900002", default))!.At != _clock.Now.UtcDateTime; i++) await Task.Delay(10);
+            Assert.Equal(_clock.Now.UtcDateTime, (await live.FindAsync("0029900002", default))!.At);
+            return (await live.FindAsync(Id, default))!.Value.Status;
+        }
+
+        Assert.Equal("Final", await After(2));
+        Assert.Equal("Final", (await live.SlateAsync(Day, default))!.Single(g => g.Id == Id).Status);
+        Assert.Equal("In Progress", await After(4));
+    }
+
+    [Fact]
+    public async Task AScheduledReadingNeverHidesAScore()
+    {
+        var live = await Live(Game(1, "9:30 pm ET", Team(Celtics, 0), Team(Lakers, 0)));
+        var game = live.AddTo(OlderList("In Progress", 60, 58), Day, Evening.UtcDateTime.AddMinutes(-5))[0].Game;
+        Assert.Equal(("In Progress", 60), (game.Status, game.HomeScore));
+    }
+
+    [Fact]
+    public async Task ManyVisitorsShareOneRequestAndSummariesGoOneAtATime()
+    {
+        JsonObject Bare(string id)
+        {
+            var game = Third(id);
+            ((JsonObject)game["homeTeam"]!).Remove("periods");
+            return game;
+        }
+        var ids = Enumerable.Range(1, 5).Select(i => $"002990000{i}").ToArray();
+        _nba.Answer = endpoint => endpoint == "scoreboardv3" ? Board(Day, ids.Select(Bare).ToArray<JsonNode>()) : null;
+        var gate = new TaskCompletionSource();
+        _nba.Pause = gate.Task;
+        Site();
+        var live = _host!.Services.GetRequiredService<LiveGames>();
+        var visits = Enumerable.Range(0, 40).Select(i => live.FindAsync(ids[i % 5], default)).ToList();
+        await Until(() => _nba.Calls.Count == 1);
+        // The slate is answered. The first summary now hangs, and the others must queue behind it.
+        var summaries = new TaskCompletionSource();
+        _nba.Pause = summaries.Task;
+        gate.SetResult();
+        Assert.All(await Task.WhenAll(visits), Assert.NotNull);
+        await Until(() => _nba.Count("boxscoresummaryv3") == 1);
+        summaries.SetResult();
+        await Until(() => _nba.Count("boxscoresummaryv3") == 5);
+        Assert.Equal(1, _nba.Count("scoreboardv3"));
     }
 
     [Fact]

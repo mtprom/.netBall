@@ -33,7 +33,7 @@ public partial class GamesController(NbaStatsClient nba, AppDbContext db, IMemor
         var today = NbaCalendar.DayOf(now);
         var cacheKey = ScoreboardKey(today);
         if (cache.TryGetValue(cacheKey, out List<UpcomingGameDto>? cached))
-            return Ok(live.AddTo(cached!, today, cache.Get<DateTime>(ReadAt(cacheKey))));
+            return Ok(live.AddTo(cached!, today, cache.TryGetValue(ReadAt(cacheKey), out DateTime readAt) ? readAt : now));
 
         try
         {
@@ -47,13 +47,16 @@ public partial class GamesController(NbaStatsClient nba, AppDbContext db, IMemor
             if (await LiveSlate(live, today, ct) is { } listed)
                 return Ok(listed);
 
+            // The live feed shares this queue. Give up before the web server's 60 seconds run out.
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (live.On) patience.CancelAfter(TimeSpan.FromSeconds(30));
             var response = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2",
                 new Dictionary<string, string>
                 {
                     ["GameDate"] = today.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
                     ["LeagueID"] = "00",
                     ["DayOffset"] = "0",
-                }, ct);
+                }, patience.Token);
             if (response != null && await ParseScoreboard(response, ct) is { } games)
                 return Keep(games, now);
             logger.LogWarning("The NBA returned no readable scoreboard for {Date}", today);
@@ -68,8 +71,9 @@ public partial class GamesController(NbaStatsClient nba, AppDbContext db, IMemor
         ActionResult<List<UpcomingGameDto>> Keep(List<UpcomingGameDto> games, DateTime fetchedUtc)
         {
             var until = new DateTimeOffset(fetchedUtc).Add(ScoreboardLife);
-            cache.Set(cacheKey, games, until);
+            // The time first, so nobody finds a list without one.
             cache.Set(ReadAt(cacheKey), fetchedUtc, until);
+            cache.Set(cacheKey, games, until);
             return Ok(live.AddTo(games, today, fetchedUtc));
         }
     }

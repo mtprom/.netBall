@@ -30,7 +30,11 @@ public sealed class LiveGames(IServiceScopeFactory scopes, TimeProvider time, IC
     /// <summary>One summary at a time. The NBA client has a single queue, and the slate must not wait behind a dozen.</summary>
     private readonly SemaphoreSlim _oneSummary = new(1, 1);
 
+    /// <summary>How long the feed must insist before a game goes back, say from final to under way.</summary>
+    private static readonly TimeSpan Insist = TimeSpan.FromMinutes(5);
+
     public sealed record Reading<T>(T Value, DateTime At);
+    public bool On => _on;
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
     // Late games run past midnight Eastern and still belong to the day they started.
@@ -44,9 +48,15 @@ public sealed class LiveGames(IServiceScopeFactory scopes, TimeProvider time, IC
 
         var slate = _slates.GetOrAdd(day, _ => new(Now));
         slate.Refresh(this, (nba, ct) => ProviderFeed.ScoreboardAsync(nba, day, ct), Life, $"scoreboard {day:yyyy-MM-dd}",
-            read => { foreach (var game in read.Value.Games) _seen[game.Id] = new(game, read.At); });
+            read => { foreach (var game in read.Value.Games) Remember(new(game, read.At)); });
         return slate;
     }
+
+    private static int Progress(string status) => status switch { ProviderFeed.Final => 2, ProviderFeed.InProgress => 1, _ => 0 };
+
+    /// <summary>One lagging reply must not reopen a finished game. A feed that keeps saying so is a correction.</summary>
+    private void Remember(Reading<ProviderGame> reading) => _seen.AddOrUpdate(reading.Value.Id, reading, (_, held) =>
+        Progress(reading.Value.Status) < Progress(held.Value.Status) && reading.At - held.At < Insist ? held : reading);
 
     /// <summary>Often while a game is on or due, otherwise until the next tipoff.</summary>
     private TimeSpan Life(ProviderSlate slate)
@@ -70,23 +80,26 @@ public sealed class LiveGames(IServiceScopeFactory scopes, TimeProvider time, IC
 
         // Only for a game on the slate, so a made-up address cannot cause a request.
         var detail = _games.GetOrAdd(id, _ => new(Now));
-        detail.Refresh(this, (nba, token) => ProviderFeed.SummaryAsync(nba, id, token),
-            g => g is { Status: ProviderFeed.Final, HomePeriods.Count: > 0 } ? Keep : GameLife, $"summary {id}", gate: _oneSummary);
+        // A finished game is settled once both answers agree on the score.
+        if (!(game.Status == ProviderFeed.Final && Fits(detail.Last)))
+            detail.Refresh(this, (nba, token) => ProviderFeed.SummaryAsync(nba, id, token), _ => GameLife, $"summary {id}", gate: _oneSummary);
         // The summary is one moment's score, clock and periods. Mixing it with another moment would not add up.
-        if (detail.Last is not { Value.HomePeriods.Count: > 0 } summary) return listed;
-        var fits = game.Status == ProviderFeed.Final
-            ? (summary.Value.Status, summary.Value.HomeScore, summary.Value.VisitorScore) == (game.Status, game.HomeScore, game.VisitorScore)
-            : listed.At - summary.At <= GameLife + SlateLife;
-        return fits ? summary with { Value = summary.Value with { NeutralSite = game.NeutralSite ?? summary.Value.NeutralSite } } : listed;
+        return detail.Last is { } summary && Fits(summary)
+            ? summary with { Value = summary.Value with { NeutralSite = game.NeutralSite ?? summary.Value.NeutralSite } } : listed;
+
+        bool Fits(Reading<ProviderGame>? r) => r is { Value.HomePeriods.Count: > 0 } && (game.Status == ProviderFeed.Final
+            ? (r.Value.Status, r.Value.HomeScore, r.Value.VisitorScore) == (game.Status, game.HomeScore, game.VisitorScore)
+            : listed.At - r.At <= GameLife + SlateLife);
     }
 
     /// <summary>Today's whole list, or null when the feed is off, failing, old or only partly read.</summary>
     public async Task<IReadOnlyList<ProviderGame>?> SlateAsync(DateOnly today, CancellationToken ct)
     {
-        if (!_on || Day != today) return null;
+        if (!_on) return null;
         var slate = Slate(today);
         await FreshAsync(slate, ct);
-        return slate.Last is { Value.AllRead: true } last && Now - last.At <= ScoreLife ? last.Value.Games : null;
+        return slate.Last is { Value.AllRead: true } last && Now - last.At <= ScoreLife
+            ? last.Value.Games.Select(g => _seen.TryGetValue(g.Id, out var held) ? held.Value : g).ToList() : null;
     }
 
     /// <summary>Waits for a request under way when there is no answer yet, or only one from a quiet hour ago.</summary>
@@ -97,19 +110,22 @@ public sealed class LiveGames(IServiceScopeFactory scopes, TimeProvider time, IC
 
     /// <summary>
     /// Adds tip times, neutral sites and postponements to today's games, and scores when they are
-    /// recent and newer than the list's own.
+    /// recent and further along or newer than the list's own.
     /// Never waits. The list comes back unchanged when the feed has nothing.
     /// </summary>
     public List<UpcomingGameDto> AddTo(List<UpcomingGameDto> games, DateOnly today, DateTime gamesReadAt)
     {
-        if (!_on || Day != today || Slate(today).Last == null) return games;
+        if (!_on || Slate(today).Last == null) return games;
         return games.Select(entry =>
         {
             if (!_seen.TryGetValue(entry.Game.Id, out var reading)) return entry;
             var live = reading.Value;
-            // A final score never goes back to a game under way.
-            var scores = reading.At > gamesReadAt && Now - reading.At <= ScoreLife
-                && !(entry.Game.Status == ProviderFeed.Final && live.Status != ProviderFeed.Final);
+            // The older list calls a postponed or untimed game "In Progress" at 0-0, so without points it has not started.
+            var listed = entry.Game.Status == ProviderFeed.InProgress && entry.Game.HomeScore + entry.Game.VisitorScore == 0 ? 0 : Progress(entry.Game.Status);
+            var step = Progress(live.Status) - listed;
+            // Whichever is further along wins, then whichever is newer. A final never goes back to a game under way.
+            var scores = listed == 0 && live.Status == ProviderFeed.Postponed
+                || Now - reading.At <= ScoreLife && (listed == 0 || step > 0 || step == 0 && reading.At > gamesReadAt);
             return new UpcomingGameDto
             {
                 HomeTeam = entry.HomeTeam,

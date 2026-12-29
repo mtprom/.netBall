@@ -42,8 +42,8 @@ export default function GameCenterPage() {
   usePageTitle(data ? `${nick(data.visitorTeamId)} at ${nick(data.homeTeamId)}` : "Game Center")
 
   // Only a live source dates its score. Before the first score, check less often.
-  const moving = data?.updatedAt && (stage === "live" || stage === "delayed" || stage === "late")
-  const every = moving ? POLL : data?.awaited && stage !== "final" && stage !== "postponed" ? WAITING_POLL : undefined
+  const over = stage === "final" || stage === "postponed"
+  const every = !data || over ? undefined : data.updatedAt ? POLL : data.awaited ? WAITING_POLL : undefined
   useEffect(() => setPoll(every), [every])
 
   if (address && state === "loading") return <div className="pt-10"><Bones rows={1} height={150} label="Loading the game" /><div className="mt-6"><Bones rows={1} height={330} label="Loading the details" /></div></div>

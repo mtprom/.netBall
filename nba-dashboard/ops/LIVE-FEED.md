@@ -8,7 +8,7 @@ With it on:
 - `GET /api/games/upcoming` adds tip times, neutral sites and postponements. If the worker has no recent copy of `scoreboardv2`, it uses the `scoreboardv3` list.
 - At 6:30 AM Eastern the worker adds quarters and neutral sites to the last three days' finals. They go in `SyncStates` under `game_facts_{id}`. There is no database migration. Older games keep "not available".
 
-**Requests.** The site asks only while someone is reading. At most one slate request a minute, and one request every two minutes for each open game whose quarters are missing from the slate. After a failure it waits 2 minutes, then 15. Game requests go one at a time, so with many games open each one updates less often. The nightly job makes at most three slate requests, plus one per game if the slate has no quarters.
+**Requests.** The site asks only while someone is reading. At most one slate request a minute (two from midnight to 4 AM Eastern, when late games belong to the day before), and one request every two minutes for each open game whose quarters are missing from the slate. After a failure it waits 2 minutes, then 15. Game requests go one at a time, so with many games open each one updates less often. The nightly job makes at most three slate requests, plus one per game if the slate has no quarters.
 
 **When it fails.** An unreadable game keeps its last good reading and that reading's time. Quarters that don't add up to the score are left out. An old score keeps its own time, so the page says "Delayed" after five minutes. With no answer the pages work as they do with the feed off.
 
