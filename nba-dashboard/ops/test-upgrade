@@ -105,7 +105,7 @@ run "Check whether anyone got in" 2
 
 step "Step 2"
 run "2. Find" 1
-said 'nba-dashboard +running'
+said '^nba-dashboard +exited\(2\), running\(2\)'
 said "$volume"
 
 step "Step 3"

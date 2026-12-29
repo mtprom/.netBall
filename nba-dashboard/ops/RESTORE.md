@@ -25,7 +25,7 @@ docker compose ps
 crontab -l
 ```
 
-`docker compose ps` should no longer list `frontend` or `worker`. If `crontab -l` lists a .netBall job, run `crontab -e` and put `#` in front of that line.
+`docker compose ps` should no longer list `frontend` or `worker`. `no crontab` is fine. If `crontab -l` lists a .netBall job, run `crontab -e` and put `#` in front of that line.
 
 ### Check whether anyone got in
 
@@ -36,7 +36,7 @@ journalctl --list-boots
 last -x reboot shutdown | head -20
 ```
 
-If it was off that whole time, go to step 2. Otherwise save what the old website left behind. Do this before step 3, which deletes it.
+Some systems don't have `last`. The first list is enough then. If the server was off that whole time, go to step 2. Otherwise save what the old website left behind. Do this before step 3, which deletes it.
 
 ```bash
 mkdir -p -m 700 ~/netball-backup
@@ -45,7 +45,7 @@ docker diff nba-dashboard-frontend-1 > ~/netball-backup/old-site-files.txt
 grep -nE '__vite-|/@fs/|serving allow list|_sw_rpc' ~/netball-backup/old-site.log
 grep -vE '/node_modules/\.vite|/root/\.npm' ~/netball-backup/old-site-files.txt
 docker ps -a
-ls -la ~/.ssh/authorized_keys /etc/sudoers.d
+sudo ls -la ~/.ssh/authorized_keys /etc/sudoers.d
 cat ~/.ssh/authorized_keys
 ```
 
@@ -68,7 +68,7 @@ docker compose ls -a
 docker volume ls
 ```
 
-Expect a project called `nba-dashboard` and a volume called `nba-dashboard_postgres_data`. If either name is different or missing, stop here. Going on could start a second database on the same files and damage them.
+Expect a project called `nba-dashboard`, with some containers exited and some running, and a volume called `nba-dashboard_postgres_data`. If either name is different or missing, stop here. Going on could start a second database on the same files and damage them.
 
 ## 3. Back it up twice
 
