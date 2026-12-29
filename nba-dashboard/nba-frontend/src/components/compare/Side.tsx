@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom"
+import PlayerArt, { ArtCredit } from "@/components/compare/PlayerArt"
 import Icon from "@/components/paper/Icon"
-import Poster from "@/components/paper/Poster"
 import TeamMark from "@/components/paper/TeamMark"
+import { usePortrait } from "@/hooks/usePortrait"
 import type { Loaded } from "@/hooks/useRequest"
-import { formatDay, initials } from "@/lib/format"
+import { formatDay } from "@/lib/format"
 import { playerPath } from "@/lib/links"
 import type { PlayerHistoryGame, PlayerHistoryResponse } from "@/types/player-history"
 
@@ -14,19 +15,20 @@ type Props = {
   onChange: () => void
 }
 
-/** One player: poster, name and the dates their numbers cover. The button stays mounted so focus survives a change. */
+/** One player: portrait or jersey, name and the dates their numbers cover. The button stays mounted so focus survives a change. */
 export default function Side({ request, games, onChange }: Props) {
   const player = request?.data?.player
   const teamId = player?.currentTeamId ?? null
+  const [portrait, dropPortrait] = usePortrait(player?.playerId ?? null)
   const [first, ...rest] = player?.playerName.split(" ") ?? []
   return (
     <article className="side" aria-busy={request?.state === "loading" || undefined}>
       <div className="side-art">
-        {player ? <Poster teamId={teamId} value={initials(player.playerName)} label={player.isActive ? "" : "Inactive"} />
+        {player ? <PlayerArt player={player} portrait={portrait} onLost={dropPortrait} />
           : request?.state === "loading" ? <div className="bone" role="status"><span className="sr-only">Loading player</span></div>
           : <div className="side-blank" />}
         <button type="button" className={player ? "change" : "primary"} onClick={onChange}>
-          <Icon name="search" />{player ? <>Change<span className="sr-only"> {player.playerName}</span></> : request ? "Change player" : "Choose a player"}
+          <Icon name="search" />{player ? <span>Change<span className="sr-only"> {player.playerName}</span></span> : request ? "Change player" : "Choose a player"}
         </button>
       </div>
       {player ? (
@@ -47,6 +49,7 @@ export default function Side({ request, games, onChange }: Props) {
           </div>
         </div>
       ) : null}
+      {player && <ArtCredit portrait={portrait} />}
     </article>
   )
 }
