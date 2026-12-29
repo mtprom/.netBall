@@ -32,6 +32,9 @@ export function recordOf(text: string | undefined): { wins: number; losses: numb
 /** Whether every row carries its last seven results. The current feed only has a last-ten record. */
 export const hasLastSeven = (rows: StandingsEntry[]) => rows.length > 0 && rows.every(row => row.lastSeven)
 
+/** The latest day any row runs through. Teams that were off keep an earlier day. */
+export const latestDay = (rows: StandingsEntry[]) => rows.map(row => row.through).filter(Boolean).sort().at(-1)
+
 /** Reorders one conference. Each row keeps its official seed, which also settles ties. */
 export function inOrder(rows: StandingsEntry[], order: Order): StandingsEntry[] {
   const seven = hasLastSeven(rows)

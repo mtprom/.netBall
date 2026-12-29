@@ -47,3 +47,8 @@ export function percent(value: number, digits = 1): string {
 export function prose(text: string): string {
   return text.replace(/(\d)–(?=\d)/g, "$1\u2060–\u2060")
 }
+
+/** Letters in the longest word, for sizing a headline so that no word has to break. */
+export function longestWord(text: string): number {
+  return Math.max(1, ...text.split(/[\s–—-]+/).map(word => word.length))
+}

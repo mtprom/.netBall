@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { abbr, getTeamTone, TEAM_INFO } from "../../data/teams"
-import { formatDay, prose } from "../../lib/format"
+import { formatDay, longestWord, prose } from "../../lib/format"
 import type { Paper } from "../../types/daily"
 import { canDraw, ScoringArt } from "../ScoringArt"
 import Icon from "../paper/Icon"
@@ -69,7 +69,7 @@ export default function FrontPage({ paper, demo }: { paper: Paper; demo: boolean
       <article className={lead.figure ? "lead" : "lead plain"}>
         <div className="lead-story">
           <p className="kicker">{[label, "The lead", lead.place].filter(Boolean).join(" / ")}</p>
-          <h1><Headline text={lead.headline} /></h1>
+          <h1 style={{ ["--longest" as string]: longestWord(lead.headline) }}><Headline text={lead.headline} /></h1>
           {lead.deck && <p className="copy">{prose(lead.deck)}</p>}
           {sides ? (
             <p className="lead-result">

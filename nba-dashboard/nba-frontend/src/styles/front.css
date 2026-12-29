@@ -13,9 +13,10 @@
   .front.solo { grid-template-columns: minmax(0, 1fr); }
   .lead { display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); gap: var(--gap); }
   .lead.plain { grid-template-columns: minmax(0, 1fr); }
-  .lead-story { align-self: center; padding: 14px 0; }
+  .lead-story { container-type: inline-size; align-self: center; padding: 14px 0; }
   .lead-story .kicker { margin-bottom: 18px; }
-  .lead h1 { font-size: clamp(44px, 5.1vw, 74px); overflow-wrap: break-word; }
+  /* Shrinks until the longest word fits, so a long name never breaks inside itself. */
+  .lead h1 { font-size: min(clamp(44px, 5.1vw, 74px), calc(172cqw / var(--longest, 1))); overflow-wrap: break-word; }
   .lead h1 em { display: block; }
   .lead.plain h1 { max-width: 17ch; }
   .lead .copy { margin-top: 18px; }
@@ -31,13 +32,15 @@
   .lead-art { display: grid; grid-template: minmax(440px, 1fr) / minmax(0, 1fr); gap: 16px; }
   .lead-art > .poster { min-height: 0; }
 
-  .poster { position: relative; container-type: size; min-height: 440px; overflow: hidden; }
+  .poster { position: relative; container-type: size; min-height: 440px; overflow: hidden; --foot: 74px; }
+  .poster:has(.poster-split) { --foot: 104px; }
   .poster svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .poster-figure { position: absolute; left: 6cqw; right: 4cqw; bottom: 74px; display: flex; flex-direction: column; font-family: var(--serif); }
-  .poster-figure b { font-size: min(calc(118cqw / var(--digits)), 58cqh); font-weight: 800; line-height: 0.78; letter-spacing: -0.075em; margin-left: -0.03em; }
+  .poster-figure { position: absolute; left: 6cqw; right: 4cqw; bottom: var(--foot); display: flex; flex-direction: column; font-family: var(--serif); }
+  /* The tallest number that still leaves its label and a margin above it, on short posters too. */
+  .poster-figure { --room: calc((100cqh - var(--foot) - 44px) / 0.78); }
+  .poster-figure b { font-size: min(calc(118cqw / var(--digits)), 58cqh, var(--room)); font-weight: 800; line-height: 0.78; letter-spacing: -0.075em; margin-left: -0.03em; }
   .poster-figure span { margin-top: 0.5em; font: 700 13px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; }
   .poster figcaption { position: absolute; left: 6cqw; right: 6cqw; bottom: 17px; font-size: 13px; font-weight: 700; }
-  .poster:has(.poster-split) .poster-figure { bottom: 104px; }
   .poster-split { position: absolute; left: 6cqw; right: 6cqw; bottom: 48px; display: flex; height: 30px; }
   .poster-split span { display: flex; align-items: center; padding: 0 9px; border: 1.5px solid; font-size: 13px; font-weight: 700; min-width: 34px; }
   .poster-split span + span { border-left: 0; justify-content: flex-end; }
@@ -117,14 +120,13 @@
     .lead { display: flex; flex-direction: column; gap: 16px; }
     .lead-story { padding: 0; align-self: stretch; }
     .lead-story .kicker { margin-bottom: 10px; }
-    .lead h1 { font-size: clamp(34px, 10.4vw, 54px); }
+    .lead h1 { font-size: min(clamp(34px, 10.4vw, 54px), calc(172cqw / var(--longest, 1))); }
     .lead h1 em { display: inline; }
     .lead-result { margin: 16px 0; }
     .lead-actions > * { flex: 1 1 auto; white-space: nowrap; }
     .lead-art { width: 100%; grid-template-rows: none; }
-    .poster { min-height: 0; aspect-ratio: 1.06; }
-    .poster-figure { bottom: 62px; }
-    .poster:has(.poster-split) .poster-figure { bottom: 88px; }
+    .poster { min-height: 0; aspect-ratio: 1.06; --foot: 62px; }
+    .poster:has(.poster-split) { --foot: 88px; }
     .poster-split { height: 26px; bottom: 44px; }
     .poster figcaption { bottom: 14px; }
     .briefs { grid-template-columns: 1fr; gap: 14px; padding-top: 16px; border-top: 1px solid; }

@@ -44,7 +44,7 @@ A published file never changes, so an edition without stories waits for the last
 | `related` | IDs of stories here that share a game or team |
 | `sources` | Sentences to print with the evidence |
 
-Text comes from fixed sentences filled with checked numbers. Season stories use [ScoringCopy](../NbaDashboard.Core/Editorial/ScoringCopy.cs), and single-game stories use [StoryArticle](../NbaDashboard.Core/Editorial/StoryArticle.cs). A sentence without support is left out. Rebounds and assists don't appear because nothing checks them yet.
+Text comes from fixed sentences filled with checked numbers. Season stories use [MorningPaper](../NbaDashboard.Core/Editorial/MorningPaper.cs), and single-game stories use [StoryArticle](../NbaDashboard.Core/Editorial/StoryArticle.cs). A sentence without support is left out. Rebounds and assists don't appear because nothing checks them yet.
 
 The reader refuses a file whose states contradict each other, whose chart doesn't end on the story's number, or whose links and table rows don't line up. It can't tell whether a sentence is true.
 

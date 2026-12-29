@@ -10,7 +10,7 @@ import { usePageTitle } from "@/hooks/usePageTitle"
 import { useRequest } from "@/hooks/useRequest"
 import { formatDay } from "@/lib/format"
 import { seasonLabel, seasonOf } from "@/lib/season"
-import { conferenceOf, hasLastSeven, raceStory, rulesFor, type Conference, type Order, type RaceStory } from "@/lib/standings"
+import { conferenceOf, hasLastSeven, latestDay, raceStory, rulesFor, type Conference, type Order, type RaceStory } from "@/lib/standings"
 
 export default function StandingsPage() {
   usePageTitle("Standings")
@@ -36,7 +36,7 @@ export default function StandingsPage() {
   const rules = rulesFor(season)
   const seven = hasLastSeven(all)
   const story = raceStory(all, conference)
-  const { through } = all[0] ?? {}
+  const through = latestDay(all)
 
   return (
     <>

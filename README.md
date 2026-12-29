@@ -13,7 +13,7 @@ The hosted dashboard is currently offline. You can [preview a fictional game rec
 
 ## Daily · Finding the story behind the score
 
-**When is a 39-point game more surprising than a 50-point game?** When a player who averages six scores 39, and the other player has reached 50 in every game so far. Daily's [ranking](nba-dashboard/NbaDashboard.Core/Editorial/ScoringRanking.cs) puts the reserve first.
+**When is a 39-point game more surprising than a 50-point game?** When a player who averages six scores 39, and the other player has reached 50 in every game so far. Daily's [ranking](nba-dashboard/NbaDashboard.Core/Editorial/SeasonStory.cs) puts the reserve first.
 
 Each morning it compares last night's scorers with their own season and looks for new highs, slumps and hot streaks. A player is only written about when every stored game matches the NBA's season log.
 
