@@ -49,13 +49,13 @@ public class SyncBoxScoresJob
     public async Task<SeasonCoverageAudit> InspectSeasonAsync(int seasonStartYear, CancellationToken ct = default)
     {
         var games = await GetSeasonGamesAsync(seasonStartYear, ct);
-        var label = $"{seasonStartYear}-{(seasonStartYear + 1) % 100:D2}";
+        var label = NbaCalendar.SeasonLabel(seasonStartYear);
         return await AuditSeasonCoverageAsync(label, games.Select(g => g.GameId).ToList(), ct);
     }
 
     public async Task<SeasonCoverageAudit> RunForSeasonAsync(int seasonStartYear, CancellationToken ct = default)
     {
-        var seasonStr = $"{seasonStartYear}-{(seasonStartYear + 1) % 100:D2}";
+        var seasonStr = NbaCalendar.SeasonLabel(seasonStartYear);
         _logger.LogInformation("Fetching all games for season {Season}", seasonStr);
 
         var games = await GetSeasonGamesAsync(seasonStartYear, ct);
@@ -227,7 +227,7 @@ public class SyncBoxScoresJob
     {
         // NBA season starts in October; if month < 7 we're still in prior year's season
         int startYear = SeasonStartYearForDate(date);
-        return $"{startYear}-{(startYear + 1) % 100:D2}";
+        return NbaCalendar.SeasonLabel(startYear);
     }
 
     private static int SeasonStartYearForDate(DateOnly date)
@@ -257,7 +257,7 @@ public class SyncBoxScoresJob
 
     private async Task<List<(string GameId, DateOnly Date)>> GetSeasonGamesAsync(int seasonStartYear, CancellationToken ct)
     {
-        var seasonStr = $"{seasonStartYear}-{(seasonStartYear + 1) % 100:D2}";
+        var seasonStr = NbaCalendar.SeasonLabel(seasonStartYear);
         var finderResp = await _nba.GetAsync<LeagueGameFinderResponse>(
             "leaguegamefinder",
             new Dictionary<string, string>

@@ -57,8 +57,8 @@ public class SeasonStoriesTests
     private static readonly (int, SeasonAngle)[] All =
         [(1, SeasonAngle.High), (2, SeasonAngle.Volume), (3, SeasonAngle.Streak), (4, SeasonAngle.Slump)];
 
-    private static SeasonClaim[] Stories(IEnumerable<PlayerLine> log, IEnumerable<Game> games) =>
-        SeasonStories.Select(Night, log, games).Decisions.SelectMany(d => d.Candidate.Story.Claims).Cast<SeasonClaim>().ToArray();
+    private static SeasonStory[] Stories(IEnumerable<PlayerLine> log, IEnumerable<Game> games) =>
+        SeasonStories.Find(Night, log, games).ToArray();
     private static (int, SeasonAngle)[] Claims(IEnumerable<PlayerLine> log, IEnumerable<Game> games) =>
         Stories(log, games).Select(c => (c.Featured.PlayerId, c.Angle)).Order().ToArray();
 
@@ -108,7 +108,7 @@ public class SeasonStoriesTests
             log.RemoveAll(l => l.GameId == games[i].Id && l.PlayerId == 4);
         }
         var slump = Stories(log, games).Single(c => c.Angle == SeasonAngle.Slump);
-        Assert.Equal(30m, slump.Window.PregameAverage);
+        Assert.Equal(30m, slump.Window.Average);
         Assert.Equal(5, slump.Window.Baseline.Count);
     }
 
@@ -121,7 +121,7 @@ public class SeasonStoriesTests
         var i = log.FindIndex(l => l.GameId == games[1].Id && l.PlayerId == 4);
         log[i] = log[i] with { Points = 0 };
         var slump = Stories(log, games).Single(c => c.Angle == SeasonAngle.Slump);
-        Assert.Equal(26.25m, slump.Window.PregameAverage);
+        Assert.Equal(26.25m, slump.Window.Average);
     }
 
     [Theory]
@@ -146,6 +146,26 @@ public class SeasonStoriesTests
         var i = log.FindIndex(l => l.GameId == game.Id && l.PlayerId == 3);
         log[i] = log[i] with { Points = before };
 
+        var paper = Print(Tonight(games), SeasonStories.Select(Night, log, games));
+        Assert.Contains(headline, paper.Stories.Select(s => s.Headline));
+    }
+
+    [Fact]
+    public void TeammatesPointsComeFromTheCorrectedBoxScoreNotTheSavedLog()
+    {
+        var (log, games) = Season();
+        var picks = SeasonStories.Select(Night, log, games);
+        var tonight = Tonight(games);
+        var before = Print(tonight, picks).Stories[0];
+        var game = tonight.Single(g => g.Id == before.GameId);
+        game.PlayerGameStats.First(p => p.TeamId == before.TeamId && p.PlayerId != before.PlayerId).Points += 2;
+        if (game.HomeTeamId == before.TeamId) game.HomeScore += 2; else game.VisitorScore += 2;
+        Assert.Equal(before.Teammates + 2, Print(tonight, picks).Stories[0].Teammates);
+    }
+
+    /// <summary>The night's stored games with the names a paper prints.</summary>
+    private static Game[] Tonight(IEnumerable<Game> games)
+    {
         var tonight = games.Where(g => DateOnly.FromDateTime(g.Date) == Night).ToArray();
         foreach (var g in tonight)
         {
@@ -156,10 +176,12 @@ public class SeasonStoriesTests
                 g.PlayerGameAdvanced.Add(new() { PlayerId = p.PlayerId, TeamId = p.TeamId });
             }
         }
-        var paper = MorningPaper.Select(Night.AddDays(1), tonight.Select(g => new FinalScore(g.Id, g.HomeTeamId, g.HomeScore,
-            g.VisitorTeamId, g.VisitorScore)).ToArray(), tonight, SeasonStories.Select(Night, log, games));
-        Assert.Contains(headline, paper.Stories.Select(s => s.Headline));
+        return tonight;
     }
+
+    private static Shortlist Print(Game[] tonight, SeasonPicks picks) =>
+        MorningPaper.Select(Night.AddDays(1), tonight.Select(g => new FinalScore(g.Id, g.HomeTeamId, g.HomeScore,
+            g.VisitorTeamId, g.VisitorScore)).ToArray(), tonight, picks);
 
     [Fact]
     public void LaterGamesChangeNothing()

@@ -8,31 +8,5 @@
 @tailwind utilities;
 
 @layer base {
-  /* The Daily palette, expressed as the HSL tokens the shared UI primitives read. */
-  :root {
-    --background: 44 52% 96%;
-    --foreground: 43 12% 11%;
-    --card: 44 52% 96%;
-    --card-foreground: 43 12% 11%;
-    --popover: 44 52% 96%;
-    --popover-foreground: 43 12% 11%;
-    --primary: 12 70% 39%;
-    --primary-foreground: 44 52% 96%;
-    --secondary: 40 35% 90%;
-    --secondary-foreground: 43 12% 11%;
-    --muted: 40 35% 90%;
-    --muted-foreground: 42 7% 38%;
-    --accent: 40 35% 90%;
-    --accent-foreground: 43 12% 11%;
-    --destructive: 10 67% 38%;
-    --destructive-foreground: 44 52% 96%;
-    --border: 44 12% 76%;
-    --input: 44 12% 76%;
-    --ring: 203 76% 37%;
-    --radius: 0rem;
-  }
-
-  * {
-    @apply border-border;
-  }
+  * { border-color: var(--rule); }
 }

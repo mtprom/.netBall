@@ -32,11 +32,6 @@ step "Site, app routes, papers and API"
 [[ $(status $site/editions/2026-01-01.json) == 200 ]] || fail "published paper"
 [[ $(status $site/editions/2026-01-02.json) == 404 ]] || fail "missing paper"
 [[ $(status $site/api/standings) == 200 ]] || fail "API through the site"
-for path in private/trainer Private/trainer %50rivate/trainer; do
-  # The nginx error page proves the request never reached the API.
-  [[ $(curl -s $site/api/$path) == *nginx* ]] || fail "trainer endpoint $path"
-done
-dc exec -T frontend sh -c '! find /usr/share/nginx/html | grep -i trainer' || fail "trainer files"
 
 step "Only loopback ports"
 ports=$(docker ps --format '{{.Ports}}')
@@ -70,11 +65,11 @@ docker run -d --name worker-test --network offline \
   nba-dashboard-worker >/dev/null
 for _ in {1..30}; do
   sleep 1
-  [[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'" 2>/dev/null) == 4 ]] && break
+  [[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'" 2>/dev/null) == 5 ]] && break
 done
 sleep 5
 [[ $(docker inspect -f '{{.State.Running}}' worker-test) == true ]] || { docker logs worker-test; fail "worker exited"; }
-[[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'") == 4 ]] || fail "nightly jobs"
+[[ $(sql "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'") == 5 ]] || fail "nightly jobs"
 if docker logs worker-test 2>&1 | grep -i "historical backfill"; then fail "catch-up ran at startup"; fi
 docker rm -f worker-test >/dev/null
 

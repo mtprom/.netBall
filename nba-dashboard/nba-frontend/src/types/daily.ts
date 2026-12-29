@@ -17,7 +17,7 @@ export type Evidence = {
   columns: string[]
   rows: (string | number)[][]
   /** Column to emphasize, counted from zero. */
-  strong?: number
+  strong: number | null
 }
 
 export type Story = {
@@ -27,16 +27,16 @@ export type Story = {
   deck: string
   body: string[]
   game: Result | null
-  /** Used when the edition supplies a printed score without team identities. */
-  resultText?: string
-  gameId: string | null
+  /** The printed score, for games without team identities. */
+  resultText: string
+  gameId: string
   teamId: number | null
   playerId: number | null
   playerName: string | null
-  figure: { value: string; label: string; line?: string } | null
+  figure: { value: string; label: string } | null
   split: { label: string; value: number }[] | null
   /** The scoring chart discovery chose, with every verified appearance oldest first through this game. */
-  art?: { graphic: "breakout" | "drop" | "run"; scores: number[] } | null
+  art: { graphic: "breakout" | "drop" | "run"; scores: number[] } | null
   evidence: Evidence | null
   related: string[]
   sources: string[]
@@ -50,12 +50,12 @@ export type Paper = {
   reconstructed: boolean
   note: string | null
   /** What was known about the game date's schedule at the cutoff. A failed feed never proves a quiet day. */
-  schedule?: "played" | "confirmedEmpty" | "unconfirmed"
-  /** Present once an issue has more than one version. The latest is the default view. */
-  revision?: { number: number; latest: number; correction: { at: string; reason: string; facts: string } | null }
+  schedule: "played" | "confirmedEmpty" | "unconfirmed"
   stories: Story[]
   /** Printed finals for a limited edition. */
   finals: string[]
+  /** One big game from this date in an earlier year. It can come with any edition. */
+  onThisDay: Story | null
 }
 
 export type SlateResults = {
@@ -65,5 +65,3 @@ export type SlateResults = {
   updatedAt: string | null
   games: Result[]
 }
-
-export type EditionListing = { date: string; status: Paper["status"]; reconstructed: boolean }

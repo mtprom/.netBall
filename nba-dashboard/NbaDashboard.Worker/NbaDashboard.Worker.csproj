@@ -14,6 +14,8 @@
     <PackageReference Include="Polly" Version="8.*" />
     <PackageReference Include="Hangfire.NetCore" Version="1.*" />
     <PackageReference Include="Hangfire.PostgreSql" Version="1.*" />
+    <!-- Hangfire asks for 11.0.1, which has GHSA-5crp-9r3c-p9vr. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.*" />
   </ItemGroup>
 
   <ItemGroup>

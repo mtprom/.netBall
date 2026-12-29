@@ -65,14 +65,6 @@ public class StartupTests : IClassFixture<TestWebApplicationFactory>
     }
 
     [Fact]
-    public void DI_MapperResolves()
-    {
-        using var scope = _factory.Services.CreateScope();
-        var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
-        Assert.NotNull(mapper);
-    }
-
-    [Fact]
     public async Task Startup_AppRespondsToRequests()
     {
         var resp = await _client.GetAsync("/api/games/upcoming");

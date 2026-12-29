@@ -100,7 +100,7 @@
   .results-ready strong { color: var(--rust); }
   .notice { display: flex; align-items: center; gap: 10px; padding: 14px; margin: 22px 0; background: var(--wash); font-size: 13px; line-height: 1.5; }
   .notice .icon { color: var(--rust); }
-  .notice .link { min-height: 24px; font-size: 13px; }
+  .notice .link { flex: none; min-height: 24px; font-size: 13px; white-space: nowrap; }
 
   /* ── Controls ── */
   .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 16px; min-height: 44px; padding: 12px 18px; font-size: 14px; font-weight: 700; line-height: 1.2; }

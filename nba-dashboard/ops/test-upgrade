@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Rehearses the upgrade in RESTORE.md by running the guide's own commands on a disposable machine such as CI.
+# Starts an old version with fictional games, then follows every step through going back and forward again.
+# Containers cannot reach the internet, so nothing contacts the NBA.
+# Usage: ops/test-upgrade [old commit]
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+guide=$PWD/ops/RESTORE.md
+fixture=$PWD/ops/upgrade-games.sql
+new=$(git rev-parse HEAD)
+old=$(git rev-parse "${1:-7e560a5}^{commit}") # The last code change before the server went offline.
+volume=nba-dashboard_postgres_data
+if [[ ${CI:-} != true || -e ~/nba-dashboard || -e ~/netball-backup ]] || docker volume inspect $volume >/dev/null 2>&1; then
+  echo "This changes firewall rules and ~/nba-dashboard, so it only runs on an empty CI machine." >&2; exit 1
+fi
+
+out=$(mktemp -d)
+exec 3>&1 # Failures stay visible while a guide block's output goes to a file.
+step() { echo; echo "== $*"; }
+fail() { { echo "FAILED: $*"; docker ps -a; docker compose logs --tail=60; } >&3 2>&3 || true; exit 1; }
+
+# Runs one bash block of the guide in this shell, the way someone pasting it would. Results are checked after.
+# A command that returns an error is listed, because some of the guide's checks are meant to find nothing.
+run() { # heading, block number
+  awk -v h="## $1" -v n="$2" '
+    /^```/ { if (on) { on = 0; exit } if (here && $0 == "```bash" && ++count == n) { on = 1 } next }
+    on { print; next }
+    /^##+ / { here = index($0, h) > 0 }' "$guide" > "$out/block"
+  [[ -s $out/block ]] || fail "the guide has no block $2 under $1"
+  echo "-- guide: $1, block $2"
+  set +e
+  trap 'echo "   (returned $?: $BASH_COMMAND)"' ERR
+  source "$out/block" > "$out/log" 2>&1
+  trap - ERR
+  set -e
+  tail -25 "$out/log"
+}
+said() { grep -qE -- "$1" "$out/log" || fail "expected the guide's output to contain: $1"; }
+db() { docker exec nba-dashboard-db-1 psql -U nba_user -d nba_dashboard -Atc "$1"; }
+
+# One line per table: row count and a hash of every value.
+tables='"Seasons" "Teams" "Players" "Games" "PlayerGameStats" "PlayerGameAdvanced" "PlayerSeasonStats" "StandingsSnapshots"'
+fingerprint() { # container, user, database
+  for t in $tables; do
+    docker exec "$1" psql -U "$2" -d "$3" -Atc "SELECT '$t', count(*), md5(string_agg(t::text, '|' ORDER BY t::text COLLATE \"C\")) FROM $t t"
+  done
+}
+same_data() { # name, container, user, database
+  fingerprint "${2:-nba-dashboard-db-1}" "${3:-nba_user}" "${4:-nba_dashboard}" > "$out/$1.data"
+  diff "$out/original.data" "$out/$1.data" >&3 || fail "stored games changed: $1"
+  echo "   data identical: $1" >&3
+}
+
+year=$(date -u +%Y); (( 10#$(date -u +%m) >= 10 )) || year=$((year - 1))
+last=$((year - 1))
+# name|path. The same requests go to both versions.
+paths="standings|standings?season=$last
+history|history?fromSeason=$last&toSeason=$last
+team-history|history?teamId=1&fromSeason=$last&toSeason=$last
+player-search|players/search?query=Rook
+player-history|players/history?playerId=1001&fromSeason=$last&toSeason=$last
+season-averages|players/season-averages?teamIds=1,2
+matchup|teams/1/matchup/2
+hot-players|hot/players
+hot-teams|hot/teams"
+answers() { # name
+  mkdir -p "$out/$1"
+  while IFS='|' read -r name path; do
+    code=$(curl -s -o "$out/answer" -w '%{http_code}' "http://localhost:5000/api/$path")
+    [[ $code == 200 ]] || { head -c 1500 "$out/answer"; fail "$1 $path returned $code"; }
+    jq -S . "$out/answer" > "$out/$1/$name.json"
+  done <<< "$paths"
+}
+wait_api() { for _ in {1..60}; do curl -fs "localhost:5000/api/standings?season=$last" >/dev/null && return; sleep 1; done; fail "API did not start"; }
+
+step "A server running ${old:0:7}, with a private copy of the repository as origin"
+git clone -q --bare .. "$out/origin.git"
+git -C "$out/origin.git" update-ref refs/heads/master "$old"
+git -C "$out/origin.git" symbolic-ref HEAD refs/heads/master
+git clone -q "$out/origin.git" ~/nba-dashboard
+cd ~/nba-dashboard/nba-dashboard
+cp .env.example .env
+docker compose build -q
+# Compose networks are bridges named br-*. Image builds use another one and keep their access.
+sudo iptables -I DOCKER-USER -i br-+ ! -o br-+ -j REJECT
+docker compose up -d db api
+sleep 10
+curl -fsS -o /dev/null -m 10 https://github.com || fail "this machine has no internet, so the next check proves nothing"
+if docker compose exec -T api curl -sS -m 10 -o /dev/null https://github.com; then fail "containers can reach the internet"; fi
+docker compose exec -T db sh -c 'exec psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$fixture"
+docker compose up -d
+sleep 15
+wait_api
+fingerprint nba-dashboard-db-1 nba_user nba_dashboard | tee "$out/original.data"
+games=$(db 'SELECT count(*) FROM "Games"')
+(( games > 1230 )) || fail "too few fictional games"
+answers old
+
+step "Step 1"
+run "1. Stop" 1
+if docker compose ps --services | grep -E 'frontend|worker'; then fail "the old website or worker still runs"; fi
+run "Check whether anyone got in" 1
+run "Check whether anyone got in" 2
+[[ -s ~/netball-backup/old-site.log && -s ~/netball-backup/old-site-files.txt ]] || fail "old website evidence"
+
+step "Step 2"
+run "2. Find" 1
+said '^nba-dashboard +exited\(2\), running\(2\)'
+said "$volume"
+
+step "Step 3"
+run "3. Back it up" 1
+[[ $(tail -1 "$out/log") == "$games" ]] || fail "game count"
+same_data after-backup
+# Compares each restored copy just before the guide removes its throwaway container.
+docker() {
+  case "$*" in
+    "rm -f -v netball-restore-test") same_data restored-dump netball-restore-test postgres postgres ;;
+    "rm -f -v netball-volume-test") same_data restored-files netball-volume-test ;;
+  esac
+  command docker "$@"
+}
+run "3. Back it up" 2
+said "^$games\$"
+run "3. Back it up" 3
+said "^$games\$"
+[[ -s $out/restored-dump.data && -s $out/restored-files.data ]] || fail "a backup was not compared"
+unset -f docker
+run "3. Back it up" 4
+said "$volume"
+[[ -z $(docker ps -aq) ]] || fail "containers left behind"
+
+step "Step 4, after the release reaches master"
+git -C "$out/origin.git" update-ref refs/heads/master "$new"
+run "4. Get" 1
+[[ $(git rev-parse HEAD) == "$new" && -z $(git status --short) ]] || fail "not on the new version"
+[[ $(cat ~/netball-backup/old-version.txt) == "$old" ]] || fail "old version not recorded"
+
+step "Step 5"
+run "5. Start" 1
+said "^$games\$"
+same_data upgraded
+answers new
+record='sort_by(.team.id) | map([.team.id, .wins, .losses])'
+diff <(jq -c "$record" "$out/old/standings.json") <(jq -c "$record" "$out/new/standings.json") || fail "win-loss records changed"
+# Other answers may change on purpose, so differences are only listed.
+for f in "$out"/old/*.json; do
+  name=$(basename "$f" .json)
+  if cmp -s "$f" "$out/new/$name.json"; then echo "   same answer: $name"
+  else echo "   changed answer: $name"; diff "$f" "$out/new/$name.json" | head -12 || true; fi
+done
+
+step "Step 5, changing the database password"
+# psql reads passwords from the terminal, so type into one.
+(sleep 4; echo '\password'; sleep 2; echo rehearsal; sleep 2; echo rehearsal; sleep 2; echo '\q'; sleep 1) |
+  script -qec 'docker compose -f docker-compose.yml -f compose.desk.yml exec db sh -c '"'"'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'"'" /dev/null
+sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=rehearsal/' .env
+run "5. Start" 3
+wait_api
+same_data new-password
+
+step "Step 6"
+run "6. Start" 1
+said '200 OK'
+said 'Server: nginx'
+curl -fsS "localhost:5173/api/standings?season=$last" | jq -S . | cmp - "$out/new/standings.json" || fail "API through the site"
+
+step "Step 7, with no internet"
+run "7. Fill" 1
+said "$last"
+run "7. Fill" 2
+said '^exited [1-9]'
+same_data after-failed-backfill
+
+step "Step 8"
+run "8. Turn on" 1
+sleep 15
+[[ $(docker inspect -f '{{.State.Status}} {{.RestartCount}}' nba-dashboard-worker-1) == "running 0" ]] || fail "worker"
+[[ $(db "SELECT count(*) FROM hangfire.set WHERE key = 'recurring-jobs'") == 5 ]] || fail "nightly jobs"
+
+step "Going back"
+run "Going back" 1
+wait_api
+[[ $(git rev-parse HEAD) == "$old" ]] || fail "not on the old version"
+[[ $(docker compose ps --services | sort | xargs) == "api db" ]] || fail "unexpected services"
+same_data old-again
+answers old-again
+diff -r "$out/old" "$out/old-again" || fail "the old version answers differently after going back"
+
+step "Returning to the new version"
+run "Going back" 2
+same_data new-again
+answers new-again
+diff -r "$out/new" "$out/new-again" || fail "the new version answers differently after returning"
+
+step "Restoring the raw backup after damage"
+db 'TRUNCATE "PlayerGameStats"' >/dev/null
+sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=changeme/' .env # The backup was made before the password change.
+run "If the database is damaged" 1
+same_data recovered
+docker volume inspect $volume >/dev/null || fail "the damaged volume should be kept"
+
+echo; echo "Upgrade rehearsal passed from ${old:0:7} to ${new:0:7}."

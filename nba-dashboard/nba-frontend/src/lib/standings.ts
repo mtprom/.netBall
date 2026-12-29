@@ -32,6 +32,9 @@ export function recordOf(text: string | undefined): { wins: number; losses: numb
 /** Whether every row carries its last seven results. The current feed only has a last-ten record. */
 export const hasLastSeven = (rows: StandingsEntry[]) => rows.length > 0 && rows.every(row => row.lastSeven)
 
+/** The latest day any row runs through. Teams that were off keep an earlier day. */
+export const latestDay = (rows: StandingsEntry[]) => rows.map(row => row.through).filter(Boolean).sort().at(-1)
+
 /** Reorders one conference. Each row keeps its official seed, which also settles ties. */
 export function inOrder(rows: StandingsEntry[], order: Order): StandingsEntry[] {
   const seven = hasLastSeven(rows)
@@ -76,7 +79,7 @@ function chase(leader: StandingsEntry, rows: StandingsEntry[]): string {
   const others = rows.filter(row => row !== leader)
   const level = others.filter(row => row.wins === leader.wins && row.losses === leader.losses).sort(bySeed)
   if (level.length) return `The ${list(level.map(row => nickname(row.team)))} have the same record, but the ${nickname(leader.team)} have the top seed.`
-  const next = inOrder(others, "pct")[0]
+  const next = inOrder(others, "pct").at(0)
   if (!next) return ""
   const gap = gamesBehind(next, leader)
   if (gap <= 0) return `The ${nickname(next.team)} are next at ${record(next)}.`
@@ -90,7 +93,8 @@ export function raceStory(rows: StandingsEntry[], conference: Conference | null)
   const leaders = (conference ? [conference] : ["East", "West"] as const).map(name => ({ name, rows: group(name), row: leaderOf(group(name)) }))
   // Comparing conferences needs both leaders. A missing one would hand the headline to the wrong team.
   if (leaders.some(({ row }) => !row || games(row) === 0)) return null
-  const [first, second] = leaders.map(leader => ({ ...leader, row: leader.row! })).sort((a, b) => rateOf(b.row) - rateOf(a.row))
+  const ranked = leaders.map(leader => ({ ...leader, row: leader.row! })).sort((a, b) => rateOf(b.row) - rateOf(a.row))
+  const first = ranked[0], second = ranked.at(1)
 
   if (second && rateOf(first.row) === rateOf(second.row)) {
     return {

@@ -78,7 +78,7 @@ public class NbaStatsClient
         }
         finally
         {
-            // Not the caller's token. A visitor leaving mid-request would skip the release, and every later call would wait forever.
+            // Not the caller's token, or a visitor leaving mid-request would keep the queue locked.
             await Task.Delay(_rng.Next(MinDelayMs, MaxDelayMs + 1), CancellationToken.None);
             _throttle.Release();
         }

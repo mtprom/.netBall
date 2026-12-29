@@ -59,3 +59,10 @@ test("the race story covers a lead, ties, a missing leader and an unplayed seaso
   assert.equal(s.raceStory([west[1], ...east], null), null)
   assert.equal(s.raceStory([row(SAS, 1, 0, 0)], "West"), null)
 })
+
+test("the table runs through the latest day any team has, and says nothing without one", () => {
+  const rows = [row(SAS, 1, 9, 1), row(LAL, 2, 8, 2, { through: "2026-12-27" }), row(HOU, 3, 8, 2, { through: "2026-12-28" }), row(PHI, 1, 8, 2, { through: "2026-12-26" })]
+  assert.equal(s.latestDay(rows), "2026-12-28")
+  assert.equal(s.latestDay([rows[0]]), undefined)
+  assert.equal(s.latestDay([]), undefined)
+})

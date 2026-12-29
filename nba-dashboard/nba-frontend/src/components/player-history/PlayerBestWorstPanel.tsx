@@ -2,11 +2,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import GameLink from "@/components/results/GameLink"
 import TeamMark from "@/components/paper/TeamMark"
 import { formatPlayerHistoryDate, playerScore } from "@/data/player-history"
-import { TEAM_INFO } from "@/data/teams"
+import { opponentOf } from "@/lib/appearances"
 import { percent, signed } from "@/lib/format"
-import type { PlayerHistoryHighlightGame, PlayerHistoryHighlights } from "@/types/player-history"
+import type { PlayerHistoryGame, PlayerHistoryHighlights } from "@/types/player-history"
 
-const HIGHLIGHTS: { key: keyof PlayerHistoryHighlights; label: string; value: (game: PlayerHistoryHighlightGame) => string }[] = [
+const HIGHLIGHTS: { key: keyof PlayerHistoryHighlights; label: string; value: (game: PlayerHistoryGame) => string }[] = [
   { key: "highestPoints", label: "Most points", value: game => String(game.points) },
   { key: "highestRebounds", label: "Most rebounds", value: game => String(game.rebounds) },
   { key: "highestAssists", label: "Most assists", value: game => String(game.assists) },
@@ -30,7 +30,7 @@ export default function PlayerBestWorstPanel({ highlights }: { highlights: Playe
                 <th scope="row">{label}</th>
                 {game ? <>
                   <td className="strong nowrap">{value(game)}</td>
-                  <td className="left nowrap"><span className="club"><TeamMark id={game.opponentTeamId} size={20} />{game.isHome ? "" : "@ "}{TEAM_INFO[game.opponentTeamId]?.abbreviation ?? "NBA"}</span></td>
+                  <td className="left nowrap"><span className="club"><TeamMark id={game.opponentTeamId} size={20} />{opponentOf(game)}</span></td>
                   <td className="nowrap"><GameLink game={{ id: game.gameId, visitorTeamId: game.awayTeamId, homeTeamId: game.homeTeamId }}>{playerScore(game)}</GameLink></td>
                   <td className="date">{formatPlayerHistoryDate(game.date)}</td>
                 </> : <td colSpan={4} className="muted">No qualifying game</td>}

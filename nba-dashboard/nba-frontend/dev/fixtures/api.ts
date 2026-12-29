@@ -1,15 +1,14 @@
 // Serves the fictional league over the application's HTTP contracts during `npm run dev:fixtures`.
-// "Existing" routes copy the response shapes of the ASP.NET controllers. "Proposed" routes are
-// the redesign's requested contracts (docs: src/api/pending.ts).
+// Routes copy the response shapes of the ASP.NET controllers and the published edition files.
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Plugin, PreviewServer } from "vite"
 import { TEAM_INFO } from "../../src/data/teams"
 import { addDays, buildLeague, teamIds, zoneDate, type Line, type SimGame } from "./league"
 import { SOURCED } from "./sourced"
 import type { GameDetail } from "../../src/types/game"
-import { editionCalendar, editionFor } from "./edition"
+import { editionFile } from "./edition"
 
-type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced" | "unconfirmed" | "corrected" | "unboxed" | "unranked"
+type Scenario = "ok" | "error" | "empty" | "slow" | "partial" | "stale" | "delayed" | "current" | "live" | "sourced" | "unconfirmed" | "unboxed" | "unranked"
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d
 const mean = (a: number[]) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0)
 const label = (y: number) => `${y}-${String((y + 1) % 100).padStart(2, "0")}`
@@ -39,7 +38,6 @@ export function createApi(now = new Date()) {
         homeRecord: text(record(list.filter(g => g.home === id), id)), awayRecord: text(record(list.filter(g => g.away === id), id)),
         last10: text(record(list.slice(0, 10), id)), streak: list.length ? `${won(list[0], id) ? "W" : "L"} ${run}` : "",
         offRating: round(off), defRating: round(def), netRating: round(off - def), pace: 99.4,
-        // Proposed additions
         lastSeven: list.slice(0, 7).reverse().map(g => (won(g, id) ? "W" : "L")),
         through: newest[0].date, updatedAt: now.toISOString(),
       }
@@ -51,7 +49,7 @@ export function createApi(now = new Date()) {
 
   const gameDto = (g: SimGame) => ({ id: g.id, date: g.date + "T00:00:00", status: "Final", homeTeamId: g.home, visitorTeamId: g.away, homeScore: g.hs, visitorScore: g.as, arena: `${TEAM_INFO[g.home].city} Arena` })
   const statRow = (l: Line) => { const p = player.get(l.playerId)!; return { playerId: p.id, playerName: p.name, position: p.pos, jerseyNumber: p.num, minutes: l.min, points: l.pts, rebounds: l.reb, assists: l.ast, steals: l.stl, blocks: l.blk, turnovers: l.tov, fieldGoalPct: round(l.fgm / Math.max(1, l.fga), 3), threePointPct: round(l.tpm / Math.max(1, l.tpa), 3), freeThrowPct: round(l.ftm / Math.max(1, l.fta), 3), plusMinus: 0 } }
-  // Proposed box lines add the makes and attempts the database already stores.
+  // Box lines add the makes and attempts the database already stores.
   const boxRow = (margin: number) => (l: Line) => ({ ...statRow(l), plusMinus: Math.round((margin * l.min) / 48), fieldGoalsMade: l.fgm, fieldGoalsAttempted: l.fga, threePointersMade: l.tpm, threePointersAttempted: l.tpa, freeThrowsMade: l.ftm, freeThrowsAttempted: l.fta })
   // The game under way: part of each player's last box score, so every total still reconciles.
   const under = [league.tonight[0], league.tonight[1]].map(id => {
@@ -195,7 +193,7 @@ export function createApi(now = new Date()) {
       pregame: live ? [averages(u.visitorTeamId, false), averages(u.homeTeamId, false)] : null, updatedAt: new Date(Date.now() - (state === "stale" ? 26 : 1) * 6e4).toISOString(),
     }
   }
-  const editionInput = { league, table, form, result, lastDay, chicago: zoneDate("America/Chicago", now), box: (id: string) => games.find(g => g.id === id)! }
+  const chicago = zoneDate("America/Chicago", now)
 
   return function route(url: URL, state: Scenario): unknown {
     const p = url.pathname, q = url.searchParams
@@ -224,13 +222,11 @@ export function createApi(now = new Date()) {
       const [a, b] = [+m[1], +m[2]], l = newest.filter(g => g.box && has(g, a) && has(g, b)).slice(0, 5), w = l.filter(g => won(g, a)).length
       return { team: team(a), opponent: team(b), games: state === "empty" ? [] : l.map(g => ({ game: gameDto(g), homeTeam: team(g.home), visitorTeam: team(g.away), homePlayerStats: g.box![0].map(statRow), visitorPlayerStats: g.box![1].map(statRow) })), teamWins: state === "empty" ? 0 : w, opponentWins: state === "empty" ? 0 : l.length - w }
     }
-    // Proposed
     if (p === "/api/games/results") { const date = q.get("date") ?? lastDay, l = games.filter(g => g.date === date); return { gameDate: date, coverage: state === "partial" ? "partial" : "complete", expected: state === "empty" ? 0 : l.length, updatedAt: now.toISOString(), games: state === "empty" ? [] : (state === "partial" ? l.slice(0, -2) : l).map(result) } }
     if ((m = p.match(/^\/api\/teams\/(\d+)\/recent$/))) { const id = +m[1]; return { teamId: id, seasonYear: current, games: state === "empty" ? [] : seasonGames(id).slice(0, Number(q.get("limit") ?? 9)).map(result) } }
     if (p === "/api/teams/season-averages") return (q.get("teamIds") ?? "").split(",").map(Number).filter(id => TEAM_INFO[id]).map((id, i) => averages(id, state === "unboxed" && i % 2 === 0))
     if (p === "/api/hot/scoring") { const window = windowOf(q), l = state === "empty" ? [] : form(window); return { window, through: lastDay, eligible: l.length, players: l.filter(x => x.ptsDelta > 0).sort((a, b) => b.ptsDelta - a.ptsDelta).slice(0, 5) } }
-    if (p === "/api/daily") return editionCalendar(editionInput)
-    if ((m = p.match(/^\/api\/daily\/(\d{4}-\d\d-\d\d)$/))) return editionFor(editionInput, m[1], state, q.get("revision"))
+    if ((m = p.match(/^\/editions\/(\d{4}-\d\d-\d\d)\.json$/))) return editionFile({ league, result, chicago }, m[1], state)
     if ((m = p.match(/^\/api\/games\/(\d{10})$/))) return gameCenter(m[1], state)
     return null
   }
@@ -251,7 +247,7 @@ export function fixtureServer(): Plugin {
         const send = (code: number, body: unknown) => { res.statusCode = code; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(body)) }
         // Switch scenarios from a terminal or test: /__fixtures?state=error
         if (url.pathname === "/__fixtures") { state = (url.searchParams.get("state") as Scenario) ?? "ok"; return send(200, { state }) }
-        if (!url.pathname.startsWith("/api/")) return next()
+        if (!/^\/(api|editions)\//.test(url.pathname)) return next()
         const reply = () => {
           if (state === "error") return send(500, { error: "Fixture failure" })
           const body = (api ??= createApi())(url, state)

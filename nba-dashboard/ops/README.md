@@ -33,7 +33,7 @@ The example chooses Sam Rivers scoring 54 against 48 for the rest of his team, a
 
 ## Season highs, slumps and streaks
 
-Each morning the desk also ranks four season stories: a new season high of 20 or more, a 50-point night, a slump in a game of 20 minutes or more, and a run of at least three straight big scoring games. The strongest leads if it scores 75. Others from 50 up run as briefs beside it. When nothing scores 75 and no single-game rule applies, the best story from 50 up leads. That cutoff is `QuietLead` in [MorningPaper.cs](../NbaDashboard.Core/Editorial/MorningPaper.cs), a provisional default. The rules above fill what is left, up to three stories.
+Each morning the desk also ranks season stories: a new season high of 20 or more, a 50-point night, a slump in a game of 20 minutes or more, and a run of at least three straight big scoring games. The strongest leads if it scores 75. Others from 50 up run as briefs beside it. When nothing scores 75 and no single-game rule applies, the best story from 50 up leads. That cutoff is `QuietLead` in [MorningPaper.cs](../NbaDashboard.Core/Editorial/MorningPaper.cs), a provisional default. The rules above fill what is left, up to three stories.
 
 **Proposed rule, awaiting the owner's confirmation.** A player gets a season story only when every stored game this season matches the NBA's season player log (`leaguegamelog`): the same games, team and points. Stored box scores cannot prove this themselves, because the stored team score is a sum of the same player rows, a missed scoreless game can fake a slump, and later scoring corrections are never saved. A mismatch withholds that player and nobody else. Both sources are the NBA, so a mistake it makes in both goes unnoticed. This is not the independent roster ADR-014 asks for, and it covers one season only.
 
@@ -46,6 +46,16 @@ dc run --rm --no-deps worker desk replay 2024-01-15 > 2024-01-15.json
 ```
 
 The result is marked `reconstructed`, and the page labels it. Seasons before 2015-16 are refused, because only current team names are stored. See [the edition format](EDITION-FORMAT.md) for every field and state.
+
+## Career highs
+
+A season high is told as a career high when the player has at least 82 earlier games and every one of them, back to his first season, matches the NBA's log for that season. From nine-fifths of the old high the headline says "nearly doubled", "doubled" or "more than doubled". It always says "regular-season", because playoff games are not stored. Anyone who played in 1996-97, the first stored season, is left out, because earlier games may be missing.
+
+## This day in history
+
+Every edition can also carry the biggest scoring game of 40 points or more stored for the same month and day in an earlier year, under the team names of that time. It is checked against that season's log. On a morning without a story of its own it takes the lead's place on the page. It never says "the most ever on this date", because the archive can have gaps. From July to September there is nothing to show, apart from the late 2019-20 season.
+
+Both need the log of each finished season. The first `sync-yesterday` run of the day, at 06:00, downloads the missing ones, newest first, one request each, and keeps them as `log-YEAR.json` in the private desk folder. It stops at the first failure and carries on the next morning. Once the day's draft exists it downloads nothing, because a season arriving then could hold the paper. It prints how many are missing as `pastSeasonsMissing`. Career highs start once all of them are there. This day in history starts with the first. The mornings themselves only read the files. No past season has been downloaded from the live endpoint yet.
 
 ## Bring the server back
 

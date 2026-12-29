@@ -152,7 +152,7 @@
   .side { min-width: 0; }
   .side-art { position: relative; }
   .side-art > :first-child { height: clamp(245px, 21vw, 282px); min-height: 0; }
-  .side-art .poster-figure b { font-size: min(calc(86cqw / var(--digits)), 58cqh); }
+  .side-art .poster-figure b { font-size: min(calc(86cqw / var(--digits)), 58cqh, var(--room)); }
   .side-blank { border: 1px solid var(--rule); background: var(--wash); }
   .side-art > .primary { position: absolute; left: 50%; top: 50%; width: max-content; max-width: 90%; gap: 9px; transform: translate(-50%, -50%); }
   .change { position: absolute; right: 13px; bottom: 13px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 13px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }

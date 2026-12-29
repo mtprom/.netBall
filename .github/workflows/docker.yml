@@ -1,4 +1,5 @@
-# Builds the real images and rehearses a launch with an empty database. Never contacts the NBA.
+# Builds the real images, then rehearses a launch with an empty database and the upgrade in RESTORE.md
+# from both versions the server may be running. Never contacts the NBA.
 name: Docker stack
 on:
   workflow_dispatch:
@@ -6,12 +7,14 @@ on:
     paths:
       - .github/workflows/docker.yml
       - nba-dashboard/ops/test-stack
+      - nba-dashboard/ops/test-upgrade
+      - nba-dashboard/ops/upgrade-games.sql
+      - nba-dashboard/ops/RESTORE.md
       - nba-dashboard/docker-compose.yml
       - nba-dashboard/compose.desk.yml
       - nba-dashboard/**/Dockerfile
       - nba-dashboard/**/.dockerignore
       - nba-dashboard/**/Program.cs
-      - nba-dashboard/NbaDashboard.Api/PrivateTrainer.cs
       - nba-dashboard/NbaDashboard.Worker/Jobs/**
       - nba-dashboard/**/*.csproj
       - nba-dashboard/NbaDashboard.Infrastructure/Migrations/**
@@ -27,3 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: nba-dashboard/ops/test-stack
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        old: [7e560a5, 86aa89a]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: nba-dashboard/ops/test-upgrade ${{ matrix.old }}

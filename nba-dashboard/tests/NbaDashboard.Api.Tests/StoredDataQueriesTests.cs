@@ -187,6 +187,8 @@ public sealed class StoredDataQueriesTests : IDisposable
             "{}",
             "not json",
             """{"ResultSets":[{"Name":"GameHeader","Headers":["GAME_ID"],"RowSet":[["1"]]}]}""",
+            """{"ResultSets":[{"Name":"GameHeader","Headers":["GAME_ID","HOME_TEAM_ID","VISITOR_TEAM_ID"],"RowSet":[["1",1,2]]}]}""",
+            """{"ResultSets":[{"Name":"GameHeader","Headers":["GAME_STATUS_TEXT","HOME_TEAM_ID","VISITOR_TEAM_ID"],"RowSet":[["Final",1,2]]}]}""",
             $$"""{"ResultSets":[{"Name":"GameHeader","Headers":{{headers}},"RowSet":[["1","Final",null,2]]}]}""",
             $$"""{"ResultSets":[{"Name":"GameHeader","Headers":{{headers}},"RowSet":[["1","Final"]]}]}""",
         ];

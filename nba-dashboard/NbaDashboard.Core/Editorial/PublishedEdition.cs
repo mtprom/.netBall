@@ -4,7 +4,7 @@ namespace NbaDashboard.Core.Editorial;
 // nba-frontend/src/types/daily.ts. See ops/EDITION-FORMAT.md before changing them.
 public sealed record PublishedEdition(int SchemaVersion, string Source, DateOnly Edition, DateOnly GameDate,
     string Version, string Status, string Schedule, string? Reason, bool Reconstructed, string? Note,
-    PublishedStory[] Stories, string[] Finals)
+    PublishedStory[] Stories, string[] Finals, PublishedStory? OnThisDay)
 {
     public const int Schema = 2;
 }

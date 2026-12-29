@@ -9,6 +9,8 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  // The browsers the site already supported. Vite 7 would otherwise drop Safari 14 and 15.
+  build: { target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"] },
   server: {
     proxy: {
       "/api": {

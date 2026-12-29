@@ -14,6 +14,12 @@ export function chicagoDate(now = new Date()): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Chicago" }).format(now)
 }
 
+/** The edition an address asks for. A missing, impossible or future date means today's paper. */
+export function editionDate(asked: string | null, today: string): string {
+  const day = asked && /^\d{4}-\d\d-\d\d$/.test(asked) ? new Date(`${asked}T00:00:00Z`) : null
+  return asked && day && Number.isFinite(day.getTime()) && day.toISOString().startsWith(asked) && asked <= today ? asked : today
+}
+
 /** Formats a calendar day without shifting it through the reader's time zone. */
 export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }): string {
   return new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(new Date(`${day.slice(0, 10)}T00:00:00Z`))
@@ -40,4 +46,9 @@ export function percent(value: number, digits = 1): string {
 /** Keeps scores such as 139–113 on one line inside running text. */
 export function prose(text: string): string {
   return text.replace(/(\d)–(?=\d)/g, "$1\u2060–\u2060")
+}
+
+/** Letters in the longest word, for sizing a headline so that no word has to break. */
+export function longestWord(text: string): number {
+  return Math.max(1, ...text.split(/[\s–—-]+/).map(word => word.length))
 }

@@ -1,3 +1,4 @@
+import { abbr } from "../../data/teams"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import type { Loaded } from "../../hooks/useRequest"
@@ -9,7 +10,7 @@ import Icon from "../paper/Icon"
 import TeamMark, { Club } from "../paper/TeamMark"
 import { Bones, Notice } from "../paper/States"
 import ResultDialog from "./ResultDialog"
-import { abbr, finalLabel, overtime } from "./results"
+import { finalLabel, overtime } from "./results"
 
 /** Finals for one provider game date: a few in the strip, every one in the dialog. */
 export default function ScoreStrip({ slate, title }: { slate: SlateResults; title: string }) {
@@ -72,7 +73,7 @@ export function ResultsStatus({ request }: { request: Loaded<SlateResults> }) {
   </>
   if (!data) return null
   if (data.coverage !== "complete") return <CoverageNotice slate={data} {...refresh} />
-  const first = data.games[0]
+  const first = data.games.at(0)
   if (!first) return null
   const count = data.games.length
   return (

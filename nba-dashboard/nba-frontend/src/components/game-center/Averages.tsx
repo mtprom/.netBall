@@ -1,4 +1,4 @@
-import { abbr } from "@/components/results/results"
+import { abbr } from "@/data/teams"
 import { daysOff, streakOf } from "@/lib/slate"
 import type { StandingsEntry, TeamAverages } from "@/types"
 

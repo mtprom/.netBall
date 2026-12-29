@@ -12,7 +12,6 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
-builder.Services.AddSingleton<IMapper, DtoMapper>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LiveGames>();
@@ -29,8 +28,9 @@ builder.Services.AddHttpClient<NbaStatsClient>(client =>
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-    app.UseDeveloperExceptionPage();
+// Logs the exception with its request, and tells the visitor nothing else.
+app.UseExceptionHandler(error => error.Run(context =>
+    context.Response.WriteAsJsonAsync(new { error = "This could not be loaded" })));
 
 // Migrate before listening (skipped in the test environment, which uses SQLite). A failure stops the
 // process, so the API never serves a database that doesn't match its code.
@@ -50,7 +50,6 @@ if (!app.Environment.IsEnvironment("Testing"))
 }
 
 app.MapGet("/healthz", () => Results.Ok());
-app.MapPrivateTrainer();
 app.MapControllers();
 
 app.Run();

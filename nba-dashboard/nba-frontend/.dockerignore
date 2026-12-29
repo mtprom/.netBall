@@ -1,6 +1,5 @@
 node_modules
 dist
-dist-trainer
 .vite
 .env*
 public/desk-demo.json

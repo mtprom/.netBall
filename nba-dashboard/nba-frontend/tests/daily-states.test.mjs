@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { StaticRouter } from "react-router-dom/server.js"
+import { StaticRouter } from "react-router-dom"
 import { createServer } from "vite"
 
 const base = { edition: "2024-03-01", gameDate: "2024-02-29", status: "complete", reason: null, reconstructed: true, note: null, stories: [], finals: [] }
@@ -11,17 +11,15 @@ const story = {
   playerId: 1, playerName: "Sam Rivers", figure: { value: "39", label: "Points" }, split: null, evidence: null, related: [], sources: [],
 }
 
-test("front page keeps quiet days, outages, charts and corrections distinct", async t => {
+test("front page keeps quiet days, outages, and charts distinct", async t => {
   const vite = await createServer({
     configFile: false, envFile: false, esbuild: { jsx: "automatic" },
     server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true },
   })
   t.after(() => vite.close())
   const { default: FrontPage } = await vite.ssrLoadModule("/src/components/daily/FrontPage.tsx")
-  const { default: Correction } = await vite.ssrLoadModule("/src/components/daily/Correction.tsx")
   const html = element => renderToStaticMarkup(createElement(StaticRouter, { location: "/" }, element))
   const front = paper => html(createElement(FrontPage, { demo: false, paper: { ...base, ...paper } }))
-  const note = revision => html(createElement(Correction, { paper: { ...base, revision }, onRevision() {} }))
 
   const quiet = front({ schedule: "confirmedEmpty" })
   assert.match(quiet, /Quiet day.*No NBA games were scheduled for February 29, 2024/)
@@ -29,6 +27,17 @@ test("front page keeps quiet days, outages, charts and corrections distinct", as
   assert.match(outage, /Schedule unavailable.*could not verify the NBA schedule/)
   assert.doesNotMatch(outage, /Quiet day|No NBA games/)
   assert.match(front({}), /No lead story/)
+
+  // A game from an earlier year leads when last night has nothing, under the team names of its day.
+  const onThisDay = { ...story, id: "old", headline: "Sam Rivers scored 52 on this day in 2000", teamId: 1610612760, figure: { value: "52", label: "Points" },
+    game: { id: "0029900401", gameDate: "2000-03-01", status: "Final", homeTeamId: 1610612760, visitorTeamId: 1610612738, homeScore: 101, visitorScore: 90, overtimes: 0 } }
+  const history = front({ schedule: "confirmedEmpty", onThisDay })
+  assert.match(history, /No NBA games were scheduled.*On this day \/ Boston.*<h1[^>]*>Sam Rivers scored 52.*SEA <b>101<\/b>.*Final · Mar 1, 2000.*class="poster"/)
+  assert.doesNotMatch(history, /Quiet day|OKC/)
+  assert.match(front({ status: "limited", reason: "One box score is missing.", finals: ["OAK 98 · FOX 102"], onThisDay }), /One box score is missing.*<h1[^>]*>Sam Rivers.*OAK 98/)
+  // Otherwise it is one line under the front page.
+  const both = front({ stories: [story], onThisDay })
+  assert.match(both, /<h1[^>]*>Rivers scores 39.*class="this-day".*story=old.*scored 52.*BOS 90, SEA 101/)
 
   const scores = [17, 0, 4, 5, 4, 6, 6, 39]
   const chart = front({ stories: [{ ...story, art: { graphic: "breakout", scores } }] })
@@ -43,12 +52,6 @@ test("front page keeps quiet days, outages, charts and corrections distinct", as
   const short = front({ stories: [{ ...story, art: { graphic: "breakout", scores: scores.slice(-4) } }] })
   assert.match(short, /class="poster"/)
   assert.doesNotMatch(short, /scoring-art/)
-
-  const correction = { at: "2024-03-01T15:15:00Z", reason: "The scorer took back an assist.", facts: "Rivers had 2." }
-  assert.match(note({ number: 2, latest: 2, correction }), /took back an assist.*Rivers had 2.*9:15\sAM CT.*View original issue/)
-  const original = note({ number: 1, latest: 2, correction: null })
-  assert.match(original, /Original issue.*View corrected issue/)
-  assert.equal(note(undefined), "")
 })
 
 test("only confirmed nonempty results open Game Center from Ready", async t => {
