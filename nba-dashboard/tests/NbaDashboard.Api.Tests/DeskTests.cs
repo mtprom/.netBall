@@ -226,6 +226,35 @@ public class DeskTests : IDisposable
     }
 
     [Fact]
+    public void EveryTeamThatPlayedHasOneStory()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        store.Tick(Morning.AddMinutes(30), Sample());
+        var page = Page()!.Value;
+        (int?, string) Told(JsonElement s) => (s.GetProperty("teamId").GetInt32(), s.GetProperty("headline").GetString()!);
+        var teams = page.GetProperty("teamStories").EnumerateArray().ToArray();
+        // FOX, ELM and SEA already have a story in the paper. Three players share OAK's lead and three share BAY's, so nobody is named.
+        Assert.Equal([(2, "OAK lost to FOX"), (4, "BAY lost to ELM"), (5, "Kit Park led ASH with 27 in a loss to SEA")], teams.Select(Told));
+        Assert.Equal([1, 3, 6], page.GetProperty("stories").EnumerateArray().Select(s => s.GetProperty("teamId").GetInt32()));
+        Assert.Equal("2026-12-12-002demo001-share-10", Assert.Single(teams[0].GetProperty("related").EnumerateArray()).GetString());
+        Assert.Equal("ELM beat BAY 116–107.", teams[1].GetProperty("deck").GetString());
+        Assert.Equal(JsonValueKind.Null, teams[1].GetProperty("figure").ValueKind);
+    }
+
+    [Fact]
+    public void ATeamStorySurvivesAMissingNameAndNeverComesFromAnUncheckedSlate()
+    {
+        var (scores, games) = DeskDemo.Fixture(Date);
+        games[2].PlayerGameStats.Single(p => p.PlayerId == 50).Player.FirstName = "";
+        var list = MorningPaper.Select(Date, scores, games);
+        Assert.Equal("ASH lost to SEA", list.Teams!.Single(s => s.TeamId == 5).Headline);
+        Assert.Equal(6, list.Teams!.Length);
+        (scores, games) = DeskDemo.Fixture(Date, incomplete: true);
+        Assert.Null(MorningPaper.Select(Date, scores, games).Teams);
+        Assert.Null(Shortlist.Quiet(Date).Teams);
+    }
+
+    [Fact]
     public void AConfirmedQuietDayRunsAtSeven()
     {
         var store = new EditionStore(dir.FullName, EditionSource.Nba);

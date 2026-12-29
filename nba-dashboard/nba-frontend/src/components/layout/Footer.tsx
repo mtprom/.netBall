@@ -18,7 +18,7 @@ export default function Footer() {
       {credits && (
         <Dialog title="Sources & credits" onClose={() => setCredits(false)}>
           <p className="copy">Schedules, results and box scores come from the .netBall database, which is filled from NBA statistics feeds. Records cover the regular season unless a page says otherwise.</p>
-          <p className="copy">Team roundels, posters and portraits are original drawings. .netBall is not affiliated with the NBA or its teams.</p>
+          <p className="copy">Team roundels, posters and jerseys are original drawings. Player portraits are made from freely licensed photos on Wikimedia Commons, cut out and printed as newsprint. Each one names its photographer and license beside the picture, and those from ShareAlike photos may be reused under the same license. .netBall is not affiliated with the NBA or its teams.</p>
           <p><small>Set in Newsreader and DM Sans, used under the SIL Open Font License 1.1.</small></p>
         </Dialog>
       )}

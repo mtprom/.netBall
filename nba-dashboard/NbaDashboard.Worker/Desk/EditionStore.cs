@@ -50,13 +50,18 @@ public class EditionStore(string root, string source)
                 // A game from an earlier year has nothing to do with last night, even with the same team.
                 ReferenceEquals(story, list.OnThisDay) ? [] : stories.Where(s => !ReferenceEquals(s, story) && (s.GameId == story.GameId || (s.TeamId != null && s.TeamId == story.TeamId))).Select(Id).ToArray(),
                 source == EditionSource.Fictional ? ["Fictional sample data."] : article == null ? []
-                    : article.SeasonChecked || reconstructed ? ["NBA box scores, checked against the NBA’s season player log."]
-                    : ["NBA box score, checked against the final score."]);
+                    : [article.SeasonChecked || reconstructed ? "NBA box scores, checked against the NBA’s season player log."
+                        : "NBA box score, checked against the final score.",
+                        .. story.LastTime == null ? Array.Empty<string>() : ["Last time: every regular-season game in between, checked against the NBA’s season player logs."]],
+                story.LastTime);
         }
+        // A team whose story is already in the paper has no second copy here.
+        var printed = stories.Select(Id).ToHashSet();
         var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
         return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,
             limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, list.Note,
-            stories.Select(Print).ToArray(), list.Finals ?? [], list.OnThisDay is { } past ? Print(past, 1) : null);
+            stories.Select(Print).ToArray(), list.Finals ?? [], list.OnThisDay is { } past ? Print(past, 1) : null,
+            list.Teams?.Where(s => !printed.Contains(Id(s))).Select(s => Print(s, 1)).ToArray());
     }
 
     // Names what an editor chose from. It covers the claims and not the file's layout, so adding a

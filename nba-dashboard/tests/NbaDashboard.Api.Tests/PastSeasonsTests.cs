@@ -44,7 +44,7 @@ public class PastSeasonsTests : IAsyncLifetime
         dir.Delete(true);
     }
 
-    private Game Add(DateOnly day, int points, int scorer = Star)
+    private Game Add(DateOnly day, int points, int scorer = Star, int rival = 19)
     {
         var year = day.Month >= 10 ? day.Year : day.Year - 1;
         var season = seasons.TryGetValue(year, out var known) ? known : seasons[year] = new() { Year = year };
@@ -53,10 +53,10 @@ public class PastSeasonsTests : IAsyncLifetime
         void Row(int player, int team, int pts) => game.PlayerGameStats.Add(new() { GameId = game.Id, PlayerId = player, TeamId = team, Minutes = 48, Points = pts });
         Row(scorer, Sonics, points);
         for (var i = 100; i < 104; i++) Row(i, Sonics, 19);
-        for (var i = 104; i < 108; i++) Row(i, Rival, 19);
+        for (var i = 104; i < 108; i++) Row(i, Rival, i == 104 ? rival : 19);
         // A fifth starter for the visitors, who never takes a shot.
         Row(200, Rival, 0);
-        (game.HomeScore, game.VisitorScore) = (points + 76, 76);
+        (game.HomeScore, game.VisitorScore) = (points + 76, 57 + rival);
         foreach (var p in game.PlayerGameStats) game.PlayerGameAdvanced.Add(new() { GameId = game.Id, PlayerId = p.PlayerId, TeamId = p.TeamId });
         db.Games.Add(game);
         logs[year].AddRange(game.PlayerGameStats.Select(p => new PlayerLine(game.Id, day, p.TeamId, p.PlayerId, p.Points)));
@@ -83,6 +83,9 @@ public class PastSeasonsTests : IAsyncLifetime
     public async Task ACareerHighLeadsWithTheOldHighAndEveryGameBehindIt()
     {
         Add(new(2001, 12, 10), 61, Elder);
+        Add(new(2019, 2, 3), 52, Elder);
+        // A season without a single game would be a gap, so the last time could not be proven.
+        foreach (var year in new[] { 2019, 2020 }) Add(new(year, 12, 2), 11, Elder);
         var paper = await Paper(54);
         if (Environment.GetEnvironmentVariable("PAST_SEASONS_OUTPUT") is { Length: > 0 } path)
             await File.WriteAllTextAsync(path, JsonSerializer.Serialize(paper, EditionStore.Json));
@@ -93,9 +96,28 @@ public class PastSeasonsTests : IAsyncLifetime
         Assert.Equal("Sam Rivers nearly doubled his regular-season career high, from 28 to 54", story.Headline);
         Assert.Contains("The previous high was 28 points, first reached on January 10, 2022, in 96 regular-season games.", story.Deck);
         Assert.EndsWith("-career-high-7", story.Id);
+        Assert.Equal("This was the first regular-season 50-point game since February 3, 2019, when Lou Marsh had 52 points for Oklahoma City against Boston.", story.LastTime);
+        Assert.Null(paper.OnThisDay.LastTime);
         Assert.Equal(("breakout", 97, 54), (story.Art!.Graphic, story.Art.Scores.Length, story.Art.Scores[^1]));
         Assert.Equal(new object[] { "Dec 9, 2023", "BOS", 54, "W 130–76" }, story.Evidence!.Rows[0]);
         Assert.Equal(new object[] { "Jan 10, 2022", "BOS", 28, "W 104–76" }, story.Evidence.Rows[1]);
+    }
+
+    [Fact]
+    public async Task ATeamsReportNamesTheLastTimeOnlyForABigGame()
+    {
+        Add(new(2023, 11, 20), 9, Elder, rival: 45);
+        Add(Night, 40, rival: 44);
+        await Save();
+        var paper = await SeasonDesk.Replay(db, logs[2023], Night.AddDays(1), EditionSource.Fictional, dir.FullName);
+        if (Environment.GetEnvironmentVariable("TEAM_LAST_OUTPUT") is { Length: > 0 } path)
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(paper, EditionStore.Json));
+        var report = Assert.Single(paper.TeamStories!);
+        Assert.Equal("Sample 104 led Boston with 44 in a loss to Oklahoma City", report.Headline);
+        Assert.Equal("This was the first regular-season 40-point game for Boston since his own 45 points against Oklahoma City on November 20, 2023.", report.LastTime);
+        // The lead has a big game too, but no earlier one for its team is on file.
+        Assert.Equal(40, paper.Stories[0].Split![0].Value);
+        Assert.Null(paper.Stories[0].LastTime);
     }
 
     [Fact]

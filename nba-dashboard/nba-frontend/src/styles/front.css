@@ -6,6 +6,10 @@
   .edition-bar input { height: 36px; padding: 0 10px; border: 1px solid var(--rule); background: transparent; font-size: 13px; font-weight: 700; }
   .edition-bar input:hover { border-color: var(--rust); }
   .edition-bar .round { width: 36px; height: 36px; }
+  .edition-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }
+  .edition-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; font-size: 14px; }
+  .team-note { display: flex; align-items: flex-start; gap: 16px; margin-top: 18px; padding: 18px 0; border-block: 1px solid var(--rule); }
+  .team-note .kicker { margin-bottom: 6px; }
   .edition-bar :disabled { opacity: 0.4; pointer-events: none; }
   .tag { display: inline-block; margin-left: 10px; padding: 2px 8px; border: 1px solid var(--rust); color: var(--rust); font-size: 12px; font-weight: 700; }
 
@@ -25,32 +29,53 @@
   .lead-result span + span { border-left: 1px solid var(--rule); padding-left: 16px; }
   .lead-result b { font-size: 20px; }
   .lead-result .kicker { margin: 0 0 0 auto; }
+  .last-time { margin: 0 0 20px; padding-left: 14px; border-left: 3px solid var(--rust); max-width: 60ch; }
+  .last-time .kicker { display: block; margin: 0 0 4px; }
   .lead-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
   /* The number is sized in cqh, which is zero when the height comes from the poster's own minimum.
      The first row holds the minimum instead. */
   .lead-art { display: grid; grid-template: minmax(440px, 1fr) / minmax(0, 1fr); gap: 16px; }
   .lead-art > .poster { min-height: 0; }
+  .lead-art > .art-credit { margin-top: -6px; }
 
   .poster { position: relative; container-type: size; min-height: 440px; overflow: hidden; --foot: 74px; }
   .poster:has(.poster-split) { --foot: 104px; }
-  .poster svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .poster-figure { position: absolute; left: 6cqw; right: 4cqw; bottom: var(--foot); display: flex; flex-direction: column; font-family: var(--serif); }
-  /* The tallest number that still leaves its label and a margin above it, on short posters too. */
-  .poster-figure { --room: calc((100cqh - var(--foot) - 44px) / 0.78); }
-  .poster-figure b { font-size: min(calc(118cqw / var(--digits)), 58cqh, var(--room)); font-weight: 800; line-height: 0.78; letter-spacing: -0.075em; margin-left: -0.03em; }
-  .poster-figure span { margin-top: 0.5em; font: 700 13px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; }
+  /* --ems is how wide the value sets, so it fills its space whatever it says: 8, 44, 32-12 or +6.4. */
+  .poster { --side: 6cqw; --wide: 88cqw; --room: calc((100cqh - var(--foot) - 62px) / 0.78); }
+  .poster.beside { --wide: 41cqw; }
+  .poster-figure { position: absolute; left: var(--side); right: 4cqw; bottom: var(--foot); display: flex; flex-direction: column; font-family: var(--serif); }
+  /* A hard ink edge below and to the right, like a second plate printed slightly off. */
+  .poster-figure b { font-size: min(calc(var(--wide) / var(--ems)), 58cqh, var(--room)); font-weight: 800; line-height: 0.78; letter-spacing: 0; margin-left: -0.03em; white-space: nowrap; color: var(--paper); text-shadow: 0.025em 0.025em 0 #201e19; }
+  .poster.pale .poster-figure b { -webkit-text-stroke: 3px #201e19; paint-order: stroke fill; }
+  .poster-figure span { margin-top: 0.75em; font: 700 13px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; }
   .poster figcaption { position: absolute; left: 6cqw; right: 6cqw; bottom: 17px; font-size: 13px; font-weight: 700; }
+  /* The number keeps the left 48% and the art starts after it, so the two never meet. */
+  .poster-face, .poster-dots { position: absolute; }
+  .poster-face { --floor: 0px; --size: min(calc(100cqh - var(--floor) - 14px), 69cqw); left: max(49cqw, calc(100cqw - 0.9 * var(--size))); bottom: var(--floor); width: var(--size); height: var(--size); max-width: none; }
+  .poster:has(.poster-split) .poster-face { --floor: 78px; }
+  .poster-dots { left: 53cqw; bottom: calc(var(--foot) + 40px); width: 41cqw; height: calc(100cqh - var(--foot) - 60px); }
   .poster-split { position: absolute; left: 6cqw; right: 6cqw; bottom: 48px; display: flex; height: 30px; }
   .poster-split span { display: flex; align-items: center; padding: 0 9px; border: 1.5px solid; font-size: 13px; font-weight: 700; min-width: 34px; }
   .poster-split span + span { border-left: 0; justify-content: flex-end; }
-  .poster.small { min-height: 0; }
-  .poster.small .poster-figure { left: 14px; bottom: 11px; flex-direction: row; align-items: flex-end; gap: 9px; }
-  .poster.small .poster-figure b { font-size: min(74cqh, 40cqw); }
+  .poster.small { min-height: 0; --foot: 13px; --side: 14px; --wide: calc(100cqw - 28px); --room: 74cqh; }
+  .poster.small.beside { --wide: calc(48cqw - 18px); }
+  .poster.small .poster-figure b { font-size: min(calc(var(--wide) / var(--ems)), var(--room)); }
+  .poster.small .poster-face { --size: min(110cqh, 69cqw); bottom: min(0px, calc((100cqh - var(--size)) * 0.6)); }
+  .poster.small .poster-dots { bottom: calc(var(--foot) + 8px); height: calc(100cqh - 34px); width: calc(47cqw - 14px); }
+  /* Too narrow for side by side: the art goes above the number. */
+  @container (max-width: 190px) {
+    .poster.small.beside .poster-figure { left: 8px; bottom: 4px; }
+    .poster.small.beside .poster-figure b { font-size: min(calc((100cqw - 18px) / var(--ems)), 34cqh); }
+    .poster.small .poster-face { --size: min(calc(59cqh - 4px), 100cqw); left: calc((100cqw - var(--size)) / 2); bottom: 41cqh; }
+    .poster.small .poster-dots { left: 8px; width: calc(100cqw - 16px); bottom: 41cqh; height: calc(59cqh - 8px); }
+  }
 
   .briefs { display: grid; grid-template-rows: 1fr 1fr; gap: 16px; border-left: 1px solid var(--rule); padding-left: var(--gap); }
-  .brief { display: grid; grid-template-rows: minmax(110px, 1fr) auto; gap: 12px; text-align: left; }
-  .brief + .brief { border-top: 1px solid var(--rule); padding-top: 16px; }
+  .brief-item { display: flex; flex-direction: column; min-width: 0; }
+  .brief-item .art-credit { margin-top: 6px; }
+  .brief { flex: 1; display: grid; grid-template-rows: minmax(110px, 1fr) auto; gap: 12px; text-align: left; }
+  .brief-item + .brief-item { border-top: 1px solid var(--rule); padding-top: 16px; }
   .brief .kicker { display: block; font-size: 10px; margin-bottom: 5px; }
   .brief-title { display: block; margin-bottom: 5px; font: 800 clamp(20px, 1.75vw, 25px)/1.04 var(--serif); letter-spacing: -0.03em; text-wrap: pretty; }
   .brief:hover .brief-title { color: var(--rust); }
@@ -109,7 +134,7 @@
   @media (max-width: 850px) {
     .front { grid-template-columns: minmax(0, 1fr); }
     .briefs { grid-template: auto / 1fr 1fr; border-left: 0; padding: 20px 0 0; border-top: 1px solid var(--rule); gap: 20px; }
-    .brief + .brief { border-top: 0; padding-top: 0; }
+    .brief-item + .brief-item { border-top: 0; padding-top: 0; }
     .brief { grid-template-rows: 140px auto; }
     .lead-art { grid-template-rows: minmax(380px, 1fr); }
     .poster { min-height: 380px; }
@@ -119,6 +144,11 @@
   }
   @media (max-width: 650px) {
     .edition-bar p { width: 100%; }
+    .edition-tools { display: grid; grid-template-columns: auto 1fr; }
+    .edition-picker { display: contents; }
+    .edition-tools button { justify-self: end; }
+    .edition-picker > span:not(.picker) { grid-area: 2 / 1; font-size: 14px; }
+    .edition-tools .picker { grid-area: 2 / 2; }
     .edition-bar small { display: block; }
     .edition-bar small::before { content: none; }
     .front { padding: 20px 0; }
@@ -133,11 +163,12 @@
     .poster { min-height: 0; aspect-ratio: 1.06; --foot: 62px; }
     .poster:has(.poster-split) { --foot: 88px; }
     .poster-split { height: 26px; bottom: 44px; }
+    .poster:has(.poster-split) .poster-face { --floor: 70px; }
     .poster figcaption { bottom: 14px; }
     .briefs { grid-template-columns: 1fr; gap: 14px; padding-top: 16px; border-top: 1px solid; }
     .brief { grid-template: auto / 31% 1fr; gap: 13px; }
     .brief .poster { min-height: 92px; aspect-ratio: auto; }
-    .brief + .brief { border-top: 1px solid var(--rule); padding-top: 14px; }
+    .brief-item + .brief-item { border-top: 1px solid var(--rule); padding-top: 14px; }
     .brief-title { font-size: 20px; }
     .scores { gap: 6px; padding: 10px 0; }
     .scores .scores-title { width: 46px; font-size: 10px; letter-spacing: 0.04em; }

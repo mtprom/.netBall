@@ -99,7 +99,7 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
     }
 
     // Two teams can share a city, and both Los Angeles teams always need their full name.
-    private static string Label(Team team, Team other) =>
+    internal static string Label(Team team, Team other) =>
         team.City.Trim() is "" or "LA" or "Los Angeles" || team.City == other.City
             ? $"{team.City} {team.Name}".Trim() is { Length: > 0 } full ? full : team.Abbreviation : team.City.Trim();
 
@@ -128,5 +128,5 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
     public static string Name(PlayerGameStats p) => $"{p.Player.FirstName} {p.Player.LastName}".Trim();
     internal static int Points(Game game, int team) => game.PlayerGameStats.Where(p => p.TeamId == team).Sum(p => p.Points);
     private static decimal Minutes(Game game, int team) => game.PlayerGameStats.Where(p => p.TeamId == team).Sum(p => p.Minutes);
-    private static string Day(DateOnly day) => day.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
+    internal static string Day(DateOnly day) => day.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture);
 }

@@ -152,7 +152,15 @@
   .side { min-width: 0; }
   .side-art { position: relative; }
   .side-art > :first-child { height: clamp(245px, 21vw, 282px); min-height: 0; }
-  .side-art .poster-figure b { font-size: min(calc(86cqw / var(--digits)), 58cqh, var(--room)); }
+  .player-art { position: relative; overflow: hidden; }
+  /* A square print across the panel, cropped a little more at the bottom than at the top. */
+  .player-print { position: absolute; top: 28%; left: 0; width: 100%; aspect-ratio: 1; transform: translateY(-28%); }
+  .player-print > * { display: block; width: 100%; height: 100%; }
+  .player-art p { position: absolute; left: 13px; bottom: 13px; padding: 4px 8px; background: var(--paper); color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+  .jersey text { font-family: var(--sans); font-weight: 700; }
+  .art-credit { margin-top: 10px; font-size: 11px; line-height: 1.45; color: var(--muted-ink); overflow-wrap: anywhere; }
+  .art-credit a { text-decoration: underline; text-underline-offset: 2px; }
+  .art-credit a:hover { color: var(--rust); }
   .side-blank { border: 1px solid var(--rule); background: var(--wash); }
   .side-art > .primary { position: absolute; left: 50%; top: 50%; width: max-content; max-width: 90%; gap: 9px; transform: translate(-50%, -50%); }
   .change { position: absolute; right: 13px; bottom: 13px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 8px 13px; background: var(--paper); color: var(--ink); font-size: 12px; font-weight: 700; }
@@ -202,7 +210,7 @@
   .match aside h2 { margin-bottom: 12px; font-size: 26px; }
   .match aside h3 { margin-bottom: 6px; }
   .gamecard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); align-items: center; gap: 25px; align-self: start; }
-  .gamecard > figure { height: 350px; min-height: 0; }
+  .gamecard > figure, .scorer-art > figure { height: 350px; min-height: 0; }
   .gamecard h2 { margin: 14px 0; font-size: clamp(32px, 3.25vw, 48px); }
   .game-actions { margin-top: 20px; }
   .note-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 9px 16px; margin: 24px 0 16px; }
@@ -270,7 +278,8 @@
   @media (max-width: 1050px) {
     .match { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
     .gamecard { display: block; }
-    .gamecard > figure { height: 215px; margin-bottom: 20px; }
+    .gamecard > figure, .scorer-art > figure { height: 215px; }
+    .gamecard > :first-child { margin-bottom: 20px; }
     .squad { gap: 10px; }
     .fixture { gap: 5px; padding-inline: 6px; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 62px; }
   }
@@ -290,7 +299,8 @@
     .match { grid-template-columns: minmax(0, 1fr); gap: 26px; }
     .match > aside { border-left: 0; border-top: 1px solid var(--rule); padding: 20px 0 0; }
     .gamecard { display: grid; }
-    .gamecard > figure { height: 300px; margin-bottom: 0; }
+    .gamecard > figure, .scorer-art > figure { height: 300px; }
+    .gamecard > :first-child { margin-bottom: 0; }
     .scoreboard { grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr); }
     .squad > b { font-size: 45px; }
     .squad .mark { width: 54px; height: 54px; }
@@ -344,12 +354,17 @@
     .squad > .unplayed { display: none; }
     .match { margin: 22px 0; }
     .gamecard { display: block; }
-    .gamecard > figure { height: 240px; margin-bottom: 16px; aspect-ratio: auto; }
+    .gamecard > figure, .scorer-art > figure { height: 240px; aspect-ratio: auto; }
+    .gamecard > :first-child { margin-bottom: 16px; }
     .gamecard h2 { margin: 8px 0 10px; }
     .compare { gap: 18px 12px; }
     .side-art > :first-child { aspect-ratio: 1.03; }
     .side-art > .primary { padding: 10px 12px; font-size: 13px; }
-    .change { right: 6px; bottom: 6px; padding: 6px 9px; font-size: 11px; }
+    /* Only the icon shows, so the button leaves the jersey number and the face clear. */
+    .change { right: 6px; bottom: 6px; width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+    .change > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .change .icon { width: 17px; height: 17px; }
+    .player-art p { left: 6px; bottom: 6px; padding: 3px 6px; font-size: 9px; }
     .side-name { margin-top: 12px; }
     .side-name .mark { display: none; }
     .side-name .kicker { font-size: 9px; letter-spacing: 0.04em; }

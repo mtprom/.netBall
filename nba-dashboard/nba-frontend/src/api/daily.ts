@@ -62,6 +62,7 @@ function published(story: unknown, gameDate: string): asserts story is Story {
       && art.scores.every(count) && figure !== null && String(art.scores[art.scores.length - 1]) === figure.value)
   }
   if (story.evidence !== null) evidence(story.evidence)
+  check(story.lastTime === undefined || story.lastTime === null || text(story.lastTime))
 }
 
 /**
@@ -70,7 +71,7 @@ function published(story: unknown, gameDate: string): asserts story is Story {
  */
 export function readPublished(data: unknown, source: "nba" | "fictional", day?: string): Paper {
   record(data)
-  const { edition, gameDate, status, schedule, reason, reconstructed, note, stories, finals, onThisDay = null } = data
+  const { edition, gameDate, status, schedule, reason, reconstructed, note, stories, finals, onThisDay = null, teamStories = null } = data
   check(data.schemaVersion === 2 && data.source === source && text(data.version))
   check(date(edition) && date(gameDate) && Date.parse(edition) - Date.parse(gameDate) === 864e5 && (day === undefined || edition === day))
   check((status === "complete" || status === "limited")
@@ -89,13 +90,21 @@ export function readPublished(data: unknown, source: "nba" | "fictional", day?: 
     published(onThisDay, played)
     check(onThisDay.related.length === 0)
   }
+  check(teamStories === null || (Array.isArray(teamStories) && status === "complete" && schedule === "played"))
+  const teams = teamStories && teamStories.map((story: unknown) => {
+    published(story, gameDate)
+    check(story.teamId !== null)
+    return story
+  })
+  check(!teams || new Set(teams.map(story => story.teamId)).size === teams.length)
   const ids = (onThisDay === null ? read : [...read, onThisDay]).map(story => story.id)
+  check(!teams || teams.every(story => !ids.includes(story.id) && story.related.every(other => ids.includes(other))))
   check(new Set(ids).size === ids.length && read.every(story => story.related.every(other => other !== story.id && ids.includes(other))))
   // The states cannot contradict each other. Only a missing schedule is limited without a reason.
   check(status === "limited" ? stories.length === 0 && (schedule === "unconfirmed" || reason !== null)
     : reason === null && schedule !== "unconfirmed")
   check(schedule === "played" || (stories.length === 0 && finals.length === 0))
-  return { edition, gameDate, status, schedule, reason, reconstructed, note, stories: read, finals, onThisDay }
+  return { edition, gameDate, status, schedule, reason, reconstructed, note, stories: read, finals, onThisDay, teamStories: teams }
 }
 
 /** Every story a reader can open, with the one from an earlier year last. */

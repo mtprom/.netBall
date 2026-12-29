@@ -32,16 +32,24 @@ test("front page keeps quiet days, outages, and charts distinct", async t => {
   const onThisDay = { ...story, id: "old", headline: "Sam Rivers scored 52 on this day in 2000", teamId: 1610612760, figure: { value: "52", label: "Points" },
     game: { id: "0029900401", gameDate: "2000-03-01", status: "Final", homeTeamId: 1610612760, visitorTeamId: 1610612738, homeScore: 101, visitorScore: 90, overtimes: 0 } }
   const history = front({ schedule: "confirmedEmpty", onThisDay })
-  assert.match(history, /No NBA games were scheduled.*On this day \/ Boston.*<h1[^>]*>Sam Rivers scored 52.*SEA <b>101<\/b>.*Final · Mar 1, 2000.*class="poster"/)
+  assert.match(history, /No NBA games were scheduled.*On this day \/ Boston.*<h1[^>]*>Sam Rivers scored 52.*SEA <b>101<\/b>.*Final · Mar 1, 2000.*class="poster beside"/)
   assert.doesNotMatch(history, /Quiet day|OKC/)
   assert.match(front({ status: "limited", reason: "One box score is missing.", finals: ["OAK 98 · FOX 102"], onThisDay }), /One box score is missing.*<h1[^>]*>Sam Rivers.*OAK 98/)
   // Otherwise it is one line under the front page.
   const both = front({ stories: [story], onThisDay })
   assert.match(both, /<h1[^>]*>Rivers scores 39.*class="this-day".*story=old.*scored 52.*BOS 90, SEA 101/)
 
+  assert.doesNotMatch(both, /Last time this happened/)
+  const like = "This was the first regular-season 50-point game since February 3, 2019."
+  assert.match(front({ stories: [{ ...story, lastTime: like }] }), /Last time this happened<\/b> This was the first/)
+  // A followed team's story leads the same way, line included.
+  assert.match(html(createElement(FrontPage, { demo: false, edition: "Celtics edition", paper: { ...base, stories: [{ ...story, lastTime: like }] } })), /Celtics edition.*Last time this happened<\/b> This was the first/)
+  // A brief is too small for it. The Reading Room prints it there.
+  assert.doesNotMatch(front({ stories: [story, { ...story, id: "b", lastTime: like }] }), /Last time/)
+
   const scores = [17, 0, 4, 5, 4, 6, 6, 39]
   const chart = front({ stories: [{ ...story, art: { graphic: "breakout", scores } }] })
-  assert.match(chart, /class="poster"/)
+  assert.match(chart, /class="poster beside"/)
   const withBrief = { ...base, stories: [story, { ...story, id: "b" }] }
   assert.match(front(withBrief), /reading-room\?date=2024-03-01&amp;story=b/)
   const demo = html(createElement(FrontPage, { demo: true, paper: withBrief }))
@@ -50,7 +58,7 @@ test("front page keeps quiet days, outages, and charts distinct", async t => {
   assert.match(chart, /Previous 7 games · 6.0 average · High of 17/)
   // Too few games: the poster stands alone.
   const short = front({ stories: [{ ...story, art: { graphic: "breakout", scores: scores.slice(-4) } }] })
-  assert.match(short, /class="poster"/)
+  assert.match(short, /class="poster beside"/)
   assert.doesNotMatch(short, /scoring-art/)
 })
 

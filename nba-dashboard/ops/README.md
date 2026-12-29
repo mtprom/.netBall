@@ -51,11 +51,23 @@ The result is marked `reconstructed`, and the page labels it. Seasons before 201
 
 A season high is told as a career high when the player has at least 82 earlier games and every one of them, back to his first season, matches the NBA's log for that season. From nine-fifths of the old high the headline says "nearly doubled", "doubled" or "more than doubled". It always says "regular-season", because playoff games are not stored. Anyone who played in 1996-97, the first stored season, is left out, because earlier games may be missing.
 
+## Team editions
+
+A complete edition also carries one checked story for every team that played, for readers who follow a team. See [team editions](EDITION-FORMAT.md#team-editions).
+
 ## This day in history
 
 Every edition can also carry the biggest scoring game of 40 points or more stored for the same month and day in an earlier year, under the team names of that time. It is checked against that season's log. On a morning without a story of its own it takes the lead's place on the page. It never says "the most ever on this date", because the archive can have gaps. From July to September there is nothing to show, apart from the late 2019-20 season.
 
-Both need the log of each finished season. The first `sync-yesterday` run of the day, at 06:00, downloads the missing ones, newest first, one request each, and keeps them as `log-YEAR.json` in the private desk folder. It stops at the first failure and carries on the next morning. Once the day's draft exists it downloads nothing, because a season arriving then could hold the paper. It prints how many are missing as `pastSeasonsMissing`. Career highs start once all of them are there. This day in history starts with the first. The mornings themselves only read the files. No past season has been downloaded from the live endpoint yet.
+## Last time this happened
+
+Under a big scoring game, one sentence names the most recent earlier game like it. The comparisons are a fixed list in [LastTime.cs](../NbaDashboard.Core/Editorial/LastTime.cs), and a game gets only the first one it reaches: 80, 70 or 60 points, 50 or 40 points with 10 rebounds and 10 assists, 40 points with 20 or 15 rebounds or 15 assists, 30 points with 20 rebounds or 20 assists, then 50 points. Any other 40-point game is compared with the player's own team only, because someone in the league scores 40 most weeks. Team stories get the sentence on the same terms, including a plain game report whose leading scorer reached one of these marks. Slumps, one-point wins, ordinary reports and this day in history have no such line.
+
+The desk walks back through the season logs to the first night anyone matched it. For all of that stretch, the stored games must be exactly the games in the logs, and every game that reached the mark must have the same numbers in both. One missing game, missing season or differing score leaves the sentence out. When two or more players did it on the same night, last night or then, the sentence says so. When nobody has, it says "since at least 1996-97", and for a single team it says nothing. It always says "regular-season". It leaves out ages and rookies, because neither is stored.
+
+This needs rebounds and assists in the logs. A `log-YEAR.json` kept by an earlier release has points only, so it is downloaded once more and stays in use until then.
+
+Career highs, this day in history and this sentence need the log of each finished season. The first `sync-yesterday` run of the day, at 06:00, downloads the missing ones, newest first, one request each, and keeps them as `log-YEAR.json` in the private desk folder. It stops at the first failure and carries on the next morning. Once the day's draft exists it downloads nothing, because a season arriving then could hold the paper. It prints how many are missing as `pastSeasonsMissing`. Career highs start once all of them are there. This day in history starts with the first, and "last time" reaches back as far as the logs run without a gap. The mornings themselves only read the files. No past season has been downloaded from the live endpoint yet.
 
 ## Bring the server back
 
