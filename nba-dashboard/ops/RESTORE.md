@@ -191,7 +191,7 @@ docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' netball-backfill
 dc run --rm --no-deps worker desk audit 2026
 ```
 
-Expect `exited 0`, and an audit with no missing or incomplete games. Repeat the audit for each season you filled, using the year it started. If either check fails, run `docker rm netball-backfill` and start the backfill again. It skips the games it already has. [Audit and repair](README.md#audit-and-repair-stored-seasons) covers gaps that remain.
+A warning about an orphan container called `netball-backfill` is normal. Expect `exited 0`, and an audit with no missing or incomplete games. Repeat the audit for each season you filled, using the year it started. If either check fails, run `docker rm netball-backfill` and start the backfill again. It skips the games it already has. [Audit and repair](README.md#audit-and-repair-stored-seasons) covers gaps that remain.
 
 ## 8. Turn on nightly updates
 
