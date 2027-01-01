@@ -27,7 +27,7 @@ public class EditionStore(string root, string source)
     public static readonly TimeSpan LastCall = new(8, 30, 0);
 
     // Everything a reader may see. The lead comes first and the other picks keep their order.
-    public static PublishedEdition Public(Edition edition, string source, bool reconstructed = false)
+    public static PublishedEdition Public(Edition edition, string source, bool reconstructed = false, bool archive = false)
     {
         var list = edition.List;
         var stories = edition.Lead is { } lead
@@ -49,7 +49,7 @@ public class EditionStore(string root, string source)
                 graphic != null && story.Scores is { } scores ? new(graphic, scores) : null, article?.Evidence,
                 // A game from an earlier year has nothing to do with last night, even with the same team.
                 ReferenceEquals(story, list.OnThisDay) ? [] : stories.Where(s => !ReferenceEquals(s, story) && (s.GameId == story.GameId || (s.TeamId != null && s.TeamId == story.TeamId))).Select(Id).ToArray(),
-                source == EditionSource.Fictional ? ["Fictional sample data."] : article == null ? []
+                source == EditionSource.Fictional ? ["Fictional sample data."] : archive ? ["Moore v570 player and team box scores, checked against Walsh v238 finals."] : article == null ? []
                     : [article.SeasonChecked || reconstructed ? "NBA box scores, checked against the NBA’s season player log."
                         : "NBA box score, checked against the final score.",
                         .. story.LastTime == null ? Array.Empty<string>() : ["Last time: every regular-season game in between, checked against the NBA’s season player logs."]],

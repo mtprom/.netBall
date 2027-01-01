@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+name=netball-history-check
+db="trial_$(date +%s)"
+docker exec "$name" createdb -U postgres "$db"
+echo "$db" > trial-db
+python3 load.py ../raw | docker exec -i "$name" psql -X -U postgres -d "$db"

@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+python3 load.py --normalize | docker exec -i netball-history-check psql -X -U postgres -d "$(cat trial-db)"

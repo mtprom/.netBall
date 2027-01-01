@@ -1,0 +1,42 @@
+{
+  "games": [
+    "moore/Games.csv",
+    "879e13094fa8148212aa02bd79b00ebfc51662163d115ef5a5824d91de0c6422"
+  ],
+  "players": [
+    "moore/PlayerStatistics.csv",
+    "27428ef0968debdf60b67436149cefa0eb0bccdfba090f0fd245db2e5871e6d0"
+  ],
+  "teams": [
+    "moore/TeamStatistics.csv",
+    "3735b902be5b3c20264c9d893010b68efae2d17ee124f1ae12b1e7aeddeea1b2"
+  ],
+  "player_extra": [
+    "moore/PlayerStatisticsExtended.csv",
+    "b3608954b5503c132554c955863904aa5d77f0234aea39c9dbbeb8f451ef5bf7"
+  ],
+  "team_extra": [
+    "moore/TeamStatisticsExtended.csv",
+    "ac56f259417f2a6522cee14411559c9052a07d0009de88d7ea427ac38b0892a0"
+  ],
+  "bios": [
+    "moore/Players.csv",
+    "e7d530faa10368a0c8fad6ab111a86f0adc6bfdecbda27945f802afe11bf3858"
+  ],
+  "franchises": [
+    "moore/TeamHistories.csv",
+    "8e16158a963e6d66aef3cf053fee3c46d4c4e646c7c1c7446b865296ba188388"
+  ],
+  "schedule25": [
+    "moore/LeagueSchedule25_26.csv",
+    "15d9c970a23820f6395b0444fdf81c25750a0ce10368cecdeab26b6f117243fd"
+  ],
+  "schedule26": [
+    "moore/LeagueSchedule26_27.csv",
+    "4622e080c95bff54bf2bc30a98c1b4ee5b595117db7945477f74bb5075b4def7"
+  ],
+  "walsh": [
+    "walsh/csv/game.csv",
+    "ae3b37ed89219b4c6c0aad4a3db7916b6d9cf64ad99a0adcd769d860ab052a36"
+  ]
+}
