@@ -160,7 +160,9 @@ def idle():
 def card():
     c = [x for x in tg("log") if x["body"].get("reply_markup", {}).get("inline_keyboard") is not None][-1]
     mid = c["body"].get("message_id") or c["result"]["message_id"]
-    return c["body"]["text"], {b["text"]: b["callback_data"] for r in c["body"]["reply_markup"]["inline_keyboard"] for b in r}, mid
+    b = c["body"]
+    text = b.get("text") or b.get("caption") or (b.get("media") or {}).get("caption") or ""
+    return text, {b["text"]: b["callback_data"] for r in c["body"]["reply_markup"]["inline_keyboard"] for b in r}, mid
 
 
 def waitcard():
@@ -208,8 +210,22 @@ def say(text, reply=None, sender=OWNER):
     return a[0] if a else None
 
 
-def edit(label, text):
-    assert tap(label) == "Reply to the prompt"
+def go(k):
+    """Open story k, from whatever screen the card shows."""
+    for _ in range(4):
+        b = card()[1]
+        if any(x.startswith("See all") for x in b):
+            break
+        tap("Front page" if "Front page" in b else "‹ Back")
+    tap("See all")
+    tap(str(k + 1))
+
+
+def edit(k, label, text):
+    """The bot's objection, or None once the words are saved."""
+    go(k)
+    tap("Words")
+    tap(label)
     p = [x for x in tg("log") if x["method"] == "sendMessage" and x["body"].get("reply_markup", {}).get("force_reply")][-1]["result"]["message_id"]
     return say(text, p)
 
@@ -264,9 +280,10 @@ def s02_other_lead():
     m.m("06:30")
     m.cmd("06:31", "telegram")
     waitcard()
-    ok(tap("Next") == "Browsing only", "browse")
+    ok(tg("log")[0]["method"] == "sendPhoto" and tg("log")[0]["body"]["photo"]["jpeg"], "picture card")
+    go(1)
     want = m.draft()["list"]["stories"][1]["headline"]
-    ok(tap("Choose B") == "Placement saved", "choose")
+    ok(tap("Make it the lead") == "New lead", "choose")
     log = m.stopbot()
     m.m("06:45")
     ok(m.m("07:00") == 0, "publish")
@@ -280,20 +297,22 @@ def s03_headline_and_intro():
     tg("reset")
     m.m("06:30")
     m.cmd("06:31", "telegram")
-    t, _, _ = waitcard()
-    s = m.draft()["list"]["stories"][0]
+    waitcard()
+    k, s = next((k, s) for k, s in enumerate(m.draft()["list"]["stories"]) if s["angle"] == "season-high")
     last = s["player"].split()[-1]
     H = f"{last} scored {s['points']} points"
     I = f"{s['player']} scored {s['points']} points."
-    a = edit("Edit headline", H)
-    ok(a == "Copy saved.", a)
-    a = edit("Edit intro", I)
-    ok(a == "Copy saved.", a)
-    a = edit("Add tagline", f"{last} scored {s['points']} points")
-    ok(a == "Copy saved.", a)
-    bad = edit("Edit headline", f"{last} scored 61, the most in history")
-    ok(bad != "Copy saved.", "false claim accepted")
-    tap("Brief 1")
+    go(k)
+    ok(tap("Make it the lead") == "New lead", "lead")
+    for label, words in (("Headline", H), ("Intro", I), ("Add tagline", H)):
+        a = edit(k, label, words)
+        ok(a is None, a)
+    bad = edit(k, "Headline", f"{last} scored 61, the most in history")
+    ok(bad, "false claim accepted")
+    bad = bad.split("\n")[0]
+    go(k)
+    tap("Move")
+    ok(tap("Brief 1") == "Moved", "move")
     m.m("06:45")
     pages = [x["headline"] for x in m.draft()["list"]["stories"]]
     m.stopbot()
@@ -328,7 +347,7 @@ def s05_hold_and_release():
     m.m("06:30")
     m.cmd("06:31", "telegram")
     waitcard()
-    ok(tap("Hold") == "Publication held", "hold")
+    ok(tap("Hold") == "Held", "hold")
     ok("Release hold" in card()[1], "release button")
     m.stopbot()
     codes = [m.m(t) for t in ("06:45", "07:00", "07:15", "07:45", "08:30", "08:45", "09:00")]
@@ -340,7 +359,7 @@ def s05_hold_and_release():
     m2.cmd("06:31", "telegram")
     waitcard()
     tap("Hold")
-    ok(tap("Release") == "Selection saved", "release")
+    ok(tap("Release") == "Released", "release")
     m2.stopbot()
     m2.m("07:00")
     ok(same(m2.issue(), CONTROL()), "released paper")
@@ -465,16 +484,14 @@ def s11_score_corrected():
     m.cmd("06:31", "telegram")
     waitcard()
     k = next(i for i, s in enumerate(m.draft()["list"]["stories"]) if s["points"] == 50)
-    while f"\n{chr(65 + k)} · " not in card()[0]:
-        tap("Next")
-    a = edit("Edit headline", "Brown scored 50 points")
-    ok(a == "Copy saved.", a)
+    a = edit(k, "Headline", "Brown scored 50 points")
+    ok(a is None, a)
     fifty(m, 49)
     m.m("06:45")
     m.m("07:00")
     m.m("07:15")
     time.sleep(3)
-    note = card()[0]
+    ok("Evidence changed" in card()[0], "the editor was not told: " + card()[0])
     m.stopbot()
     i = m.issue()
     ok(i, "not published: " + json.dumps(m.draft())[:300])

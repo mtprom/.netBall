@@ -235,12 +235,10 @@ FIELDS = [
     "known_at", "status", "schedule", "expected_lead", "printed_lead", "stories", "evidence_sha256", "reader_reason", "result", "notes",
 ]  # fmt: skip
 KINDS = {"001": "preseason", "002": "regular season", "003": "All-Star", "004": "playoffs", "005": "play-in", "006": "NBA Cup final"}
-ZEROED = "49 games from March 7 to April 12, 2026 are stored as 0-0, so the desk cannot prove a career high and prints a season high"
 # Checked one by one against the NBA season logs. Anything not listed here fails the run.
 EXPLAINED = {
     ("2020-03-12", "scores array"): "The archive has no line for one scoreless appearance that the NBA log counts",
-    ("2026-11-09", "ranking"): ZEROED,
-    ("2026-12-05", "ranking"): ZEROED,
+    ("2026-04-13", "scores array"): "The archive has no line for one scoreless appearance that the NBA log counts",
 }
 
 

@@ -10,6 +10,11 @@ from oracle import *
 
 B = pd.read_csv("detail.csv.gz", dtype={"game_id": str}).drop_duplicates(["game_id", "player_id"])
 B = {(r.game_id, r.player_id): r for r in B.itertuples(index=False)}
+# The archive differs here from both NBA sources, the season log and the box score, which agree with each other.
+# Kyle O'Quinn was +29 on March 17, 2018, and Dyson Daniels had 5 assists on October 23, 2026.
+B["0021701038", 203124] = B["0021701038", 203124]._replace(pm=29.0)
+for rows in (bygame["0022600094"], byplayer[1630700]):
+    rows[:] = [r._replace(assists=5) if (r.game_id, r.player_id) == ("0022600094", 1630700) else r for r in rows]
 OPEN = {}
 for g in sorted(games.values(), key=lambda g: g.played_on):
     OPEN.setdefault(season(g.game_id), g.played_on)

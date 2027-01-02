@@ -2,6 +2,7 @@
 import http.server
 import itertools
 import json
+import re
 import ssl
 import threading
 import time
@@ -12,6 +13,23 @@ ids = itertools.count(100)
 upd = itertools.count(1)
 down = False
 lock = threading.Lock()
+
+
+def form(raw, kind):
+    """The fields of an upload. A picture is kept as its size."""
+    out = {}
+    mark = b"--" + kind.split("boundary=")[1].strip('"').encode()
+    for part in raw.split(mark)[1:-1]:
+        head, value = part.strip(b"\r\n").split(b"\r\n\r\n", 1) if b"\r\n\r\n" in part.strip(b"\r\n") else (part, b"")
+        name = re.search(rb'name="?([^";\r\n]+)', head)[1].decode()
+        if name == "photo":
+            out[name] = {"jpeg": value[:2] == b"\xff\xd8", "bytes": len(value)}
+            continue
+        try:
+            out[name] = json.loads(value)
+        except ValueError:
+            out[name] = value.decode()
+    return out
 
 
 class H(http.server.BaseHTTPRequestHandler):
@@ -41,7 +59,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     break
         else:
             raw = s.rfile.read(int(s.headers.get("content-length", 0)))
-        b = json.loads(raw or b"{}")
+        kind = s.headers.get("content-type", "")
+        b = form(raw, kind) if kind.startswith("multipart/") else json.loads(raw or b"{}")
         m = s.path.split("/")[-1]
         if s.path == "/control/push":
             with lock:
@@ -71,7 +90,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 time.sleep(0.25)
             return s.out({"ok": True, "result": []})
         r = {"ok": True, "result": True}
-        if m == "sendMessage":
+        if m in ("sendMessage", "sendPhoto"):
             r["result"] = {"message_id": next(ids)}
         SENT.append({"method": m, "body": b, "result": r["result"]})
         s.out(r)
