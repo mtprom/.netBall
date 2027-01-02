@@ -76,7 +76,7 @@ public static class LastTime
     }
 
     // Boston, but the Los Angeles Lakers.
-    private static string The(Team team, Team other) =>
+    internal static string The(Team team, Team other) =>
         StoryArticle.Label(team, other) is var label && label == team.City.Trim() ? label : $"the {label}";
 
     private static string Word(int count) => count switch

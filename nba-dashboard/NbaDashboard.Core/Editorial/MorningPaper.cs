@@ -6,10 +6,11 @@ namespace NbaDashboard.Core.Editorial;
 public record FinalScore(string Id, int HomeId, int Home, int AwayId, int Away);
 // Scores are every appearance this season, oldest first and ending with this game.
 // LastTime is an extra sentence, not part of the claim an editor chose.
+// Figure is the number on the poster when it is not the player's points.
 public record Story(string GameId, string Angle, string Headline, string Result, int Priority,
     int? PlayerId = null, int? Points = null, int? Teammates = null,
     int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null,
-    string? LastTime = null)
+    string? LastTime = null, StoryFigure? Figure = null)
 {
     // One performance can change angle as season evidence arrives.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -87,11 +88,12 @@ public static class MorningPaper
 
         var ordered = candidates.OrderByDescending(c => c.Priority)
             .ThenBy(c => c.GameId, StringComparer.Ordinal).ThenBy(c => c.PlayerId).ToArray();
-        var picks = season == null ? ordered : AddSeason([.. ordered], season, games).ToArray();
-        var teams = TeamStories.From(games, ordered, season);
+        var ranked = Rank(ordered, season, games);
+        var picks = FrontPage.Arrange(ranked);
+        var teams = TeamStories.From(games, [.. ranked.Select(r => r.Story)], season);
         // Nothing wrong with the slate, so a reader sees a complete edition without a lead.
         return picks.Length == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals, Teams: teams)
-            : new(edition, null, picks.Take(10).ToArray(), Finals: finals, Teams: teams);
+            : new(edition, null, picks, Finals: finals, Teams: teams);
     }
 
     // One big game from an earlier year. The caller has checked it against that season's log.
@@ -154,16 +156,31 @@ public static class MorningPaper
     }
 
 
-    // A ranked story strong enough to lead goes first, then the single-game rules' first pick,
-    // then the best quieter story. Ranked briefs follow, and single-game picks fill what is left.
-    internal static List<Story> AddSeason(List<Story> picks, SeasonPicks season, IReadOnlyList<Game> games)
+    // Every story of the night on one scale, best first, and only the best telling of each performance.
+    // A 50-point game, or one that beat the rest of the team, sits just under the score that always leads.
+    private static List<NightStory> Rank(IReadOnlyList<Story> singles, SeasonPicks? season, IReadOnlyList<Game> games)
     {
-        var ranked = season.Ranked.Where(s => s != season.Lead)
-            .Select((s, i) => Describe(s, games, season.Disputed, i + 1)).OfType<Story>();
-        var lead = season.Lead is { } top ? Describe(top, games, season.Disputed) : null;
-        // Ranked already meets the print threshold. Skip unnamed players even on a quiet night.
-        lead ??= picks.FirstOrDefault() ?? ranked.FirstOrDefault();
-        return lead == null ? picks : ranked.Concat(picks).Prepend(lead).DistinctBy(s => s.Key).Take(10).ToList();
+        var all = singles.Select(s => new NightStory(s.Angle == "finish" ? 60m : 74.9m, s)).ToList();
+        if (season != null)
+        {
+            // The scoring comparison wins a tie with another telling of the same night.
+            var told = season.Ranked.Select((s, i) => (s.Score, Story: Describe(s, games, season.Disputed, i)))
+                .Where(s => s.Story != null).Select(s => new NightStory(s.Score, s.Story!));
+            all.InsertRange(0, told);
+            if (season.Facts is { } facts) all.AddRange(Wider(games, facts, season.Disputed));
+        }
+        return all.OrderByDescending(s => s.Score).DistinctBy(s => s.Story.Key).ToList();
+    }
+
+    // An extra search. If it breaks, the scoring stories still make a paper.
+    private static NightStory[] Wider(IReadOnlyList<Game> games, NightFacts facts, IReadOnlySet<(string GameId, int TeamId)> disputed)
+    {
+        try { return [.. NightStories.Find(games, facts, disputed).Where(s => s.Score >= SeasonPicks.PrintScore)]; }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Wider story search skipped ({ex.GetType().Name}).");
+            return [];
+        }
     }
 
     private static Story? Describe(SeasonStory season, IReadOnlyList<Game> games,

@@ -138,11 +138,11 @@ public static class DeskCommand
             throw;
         }
         var games = await SeasonDesk.Slate(db, yesterday);
-        var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root);
+        var season = await SeasonDesk.Latest(nba, db, yesterday, finals, root, savedOnly: time.Hours >= 9);
         // The finished games carry the paper, and the note names any that were called off. If a game
         // is called off on the scoreboard but stored as played, the lists differ and Select waits.
         var list = EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
-            MorningPaper.Select(today, finals, games, season?.WithoutStories()));
+            [.. (season?.Lesser() ?? [null]).Select(s => MorningPaper.Select(today, finals, games, s))]);
         // Without the season comparison, "nothing met the bar" is only half checked.
         var missing = season == null && list.Stories.Length == 0 && list.Reason == null
             ? "Season highs, slumps and streaks couldn’t be checked for this edition." : null;
@@ -229,8 +229,8 @@ public static class DeskCommand
             if (kept.Reason != null) return kept;
             if (still.Length == plain.Finals?.Length)
             {
-                var season = await SeasonDesk.Latest(nba, db, today.AddDays(-1), slate, root);
-                foreach (var now in new[] { season, season?.WithoutStories() }.Select(s => MorningPaper.Select(today, slate, games, s)))
+                var season = await SeasonDesk.Latest(nba, db, today.AddDays(-1), slate, root, savedOnly: true);
+                foreach (var now in new[] { season }.Concat(season?.Lesser() ?? []).Select(s => MorningPaper.Select(today, slate, games, s)))
                     if (EditionStore.ClaimsVersion(now) == EditionStore.ClaimsVersion(kept)) return now with { Finals = kept.Finals, Note = kept.Note };
             }
         }

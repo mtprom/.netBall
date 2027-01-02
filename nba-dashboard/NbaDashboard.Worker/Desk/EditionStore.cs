@@ -67,8 +67,8 @@ public class EditionStore(string root, string source)
             return new(Id(story), article?.Place ?? "", copy?.Headline ?? story.Headline, tagline ?? intro ?? "",
                 [.. tagline == null ? [] : summary, .. article?.Body ?? []], article?.Game, story.Result, story.GameId,
                 story.TeamId, story.PlayerId, story.Player,
-                story.Points is { } points ? new(points.ToString(CultureInfo.InvariantCulture), "Points")
-                    : story.Angle == "finish" ? new("1", "Point margin") : null,
+                story.Figure ?? (story.Points is { } points ? new(points.ToString(CultureInfo.InvariantCulture), "Points")
+                    : story.Angle == "finish" ? new("1", "Point margin") : null),
                 story is { Points: { } own, Teammates: { } rest } ? [new(story.Player ?? "Featured player", own), new("Teammates", rest)] : null,
                 graphic != null && story.Scores is { } scores ? new(graphic, scores) : null, article?.Evidence,
                 // A game from an earlier year has nothing to do with last night, even with the same team.
@@ -123,12 +123,12 @@ public class EditionStore(string root, string source)
         return VersionOf(previous) == VersionOf(list);
     }
 
-    // Season stories can arrive after an editor has chosen from the plain list. That is not new
+    // Season stories can arrive after an editor has chosen from a shorter list. That is not new
     // evidence against the choice, so keep the list the editor saw instead of holding the paper.
     // Words an editor wrote count as a choice too. The note is added later and is not part of either list.
-    public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, Shortlist plain) =>
+    public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, params Shortlist[] lesser) =>
         draft != null && (draft.Decision != "auto" || draft.Tagline != null || draft.Copy is { Count: > 0 } || draft.SavedTaglines is { Count: > 0 }) &&
-        Same(draft, plain with { Note = draft.List.Note }) && !Same(draft, ranked with { Note = draft.List.Note }) ? plain : ranked;
+        !Same(draft, ranked with { Note = draft.List.Note }) ? lesser.FirstOrDefault(l => Same(draft, l with { Note = draft.List.Note })) ?? ranked : ranked;
 
     private FileStream Lock()
     {
