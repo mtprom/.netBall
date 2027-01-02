@@ -18,6 +18,7 @@ public partial class TelegramDeskTests : IDisposable
     private int cardId;
     private byte[]? picture;
     private bool refusePictures;
+    private System.Net.HttpStatusCode refusal = System.Net.HttpStatusCode.BadRequest;
     private readonly List<int> deleted = [];
     private string Caption => (card.TryGetProperty("media", out var media) ? media : card).GetProperty("caption").GetString()!;
     private string[] Labels => card.GetProperty("reply_markup").GetProperty("inline_keyboard").EnumerateArray()
@@ -41,7 +42,7 @@ public partial class TelegramDeskTests : IDisposable
     {
         var upload = payload as TelegramDesk.Upload;
         if (upload != null && refusePictures)
-            throw new HttpRequestException("refused", null, System.Net.HttpStatusCode.BadRequest);
+            throw new HttpRequestException("refused", null, refusal);
         var request = JsonSerializer.SerializeToElement(upload?.Fields ?? payload);
         if (method == "getUpdates")
         {
@@ -228,8 +229,42 @@ public partial class TelegramDeskTests : IDisposable
     }
 
     [Fact]
-    public async Task WordsStayEditableWhenPicturesFail()
+    public async Task ACorrectionBehindTheSameHeadlineReturnsToTheNotice()
     {
+        await bot.Poll();
+        await Open(2, "Words");
+        await Tap(Button("Intro"));
+        await Reply(sent, "The long way home.");
+        Assert.Equal(["‹ Back"], Labels);
+        var lake = list.Stories[1];
+        store.Tick(now, list with { Stories = [list.Stories[0], lake with { Article = lake.Article! with { Summary = "Corrected." } }, list.Stories[2]] });
+        await bot.Poll();
+        Assert.Empty(Current.Copy!);
+        Assert.Contains("See all 3", Labels);
+        Assert.Contains("Evidence changed", Caption);
+    }
+
+    [Fact]
+    public async Task RefusedWordsForOneStoryOutliveAnEditToAnother()
+    {
+        await bot.Poll();
+        await Open(2, "Words");
+        await Tap(Button("Headline"));
+        await Reply(sent, "Lake had 99 points");
+        var refused = 9000 + sequence;
+        await Open(1, "Words");
+        await Tap(Button("Intro"));
+        await Reply(sent, "The long way home.");
+        Assert.DoesNotContain(refused, deleted);
+        Assert.Contains(9000 + sequence, deleted);
+    }
+
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.BadRequest)]
+    [InlineData(System.Net.HttpStatusCode.BadGateway)]
+    public async Task WordsStayEditableWhenPicturesFail(System.Net.HttpStatusCode status)
+    {
+        refusal = status;
         refusePictures = true;
         await bot.Poll();
         Assert.Contains("Lead: Sam Rivers", card.GetProperty("text").GetString());

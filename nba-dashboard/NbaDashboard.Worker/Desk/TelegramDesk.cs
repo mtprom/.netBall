@@ -121,7 +121,7 @@ public sealed class TelegramDesk
             var id = u.GetProperty("update_id").GetInt64();
             if (id < state.Offset) continue;
             if (u.TryGetProperty("callback_query", out var query)) await Tap(query);
-            else if (u.TryGetProperty("message", out var message)) await Reply(message);
+            else if (u.TryGetProperty("message", out var message)) await Reply(message, id);
             Save(state with { Offset = id + 1 });
             await Refresh();
         }
@@ -138,11 +138,13 @@ public sealed class TelegramDesk
     private static string Stamp(Edition e, DateTime time) =>
         $"picture-{e.Version}-{e.Revision}-{e.Status}-{(time.Hour < 7 ? "open" : "closed")}";
 
+    private static string Seen(Edition e) => $"{e.Version}-{e.Revision}-{e.Status}";
+
     private async Task Delete(long message)
     {
         // Only tidies the chat. Telegram refuses after two days, or when the editor got there first.
         try { await call("deleteMessage", new { chat_id = state.Owner, message_id = message }); }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { }
     }
 
     private async Task Refresh(bool resend = false)
@@ -157,8 +159,8 @@ public sealed class TelegramDesk
         var stories = e.List.Stories;
         // Ranks move when the evidence does, so follow the story and not its number.
         var page = fresh ? -1 : Array.FindIndex(stories, s => s.Key == state.Key);
-        // New evidence and publication go back to the front page, where the notice and the stamp are.
-        var seen = $"{e.Version}-{e.Status}";
+        // Anything but this editor's own change goes back to the front page, where the notice and the stamp are.
+        var seen = Seen(e);
         var screen = page < 0 || state.Seen != seen ? "front" : state.Screen;
         page = Math.Max(0, page);
         var generation = state.Generation + 1;
@@ -264,7 +266,8 @@ public sealed class TelegramDesk
                     var shown = await call("sendPhoto", new Upload(new { chat_id = state.Owner, caption, reply_markup = markup }, picture));
                     return shown.GetProperty("message_id").GetInt64();
                 }
-                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest) { picture = null; }
+                // Words are small enough to get through when an upload is not.
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { picture = null; }
             }
             var sent = await call("sendMessage", new { chat_id = state.Owner, link_preview_options = new { is_disabled = true },
                 text = $"{plain}\n\n{caption}".Trim(), reply_markup = markup });
@@ -285,10 +288,15 @@ public sealed class TelegramDesk
             }
             // The editor may have deleted the card.
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest) { message = await Send(); }
+            catch (Exception ex) when (picture != null && ex is HttpRequestException or TaskCanceledException)
+            {
+                picture = null;
+                message = await Send();
+            }
         }
         var (old, prompt) = (state.Date == date && state.Card != message ? state.Card : 0, state.Prompt);
         Save(state with { Card = message, Date = date, Page = page, Stamp = stamp, Prompt = 0, Generation = generation,
-            Key = stories.ElementAtOrDefault(page)?.Key ?? "", Screen = screen, Photo = picture != null, Seen = seen });
+            Key = stories.ElementAtOrDefault(page)?.Key ?? "", Screen = screen, Photo = picture != null, Seen = seen, Drafts = null });
         if (old != 0) await Delete(old);
         if (prompt != 0) await Delete(prompt);
     }
@@ -326,7 +334,8 @@ public sealed class TelegramDesk
             if (time.Hour >= 7 || e.Status == "published") return;
             if (action is "release" or "hold")
             {
-                store.Choose(time, e.Version, action, e.Revision);
+                var next = store.Choose(time, e.Version, action, e.Revision);
+                Save(state with { Seen = Seen(next) });
                 feedback = action == "hold" ? "Held" : "Released";
             }
             else if (e.Decision != "hold" && state.Key == e.List.Stories[state.Page].Key)
@@ -347,11 +356,13 @@ public sealed class TelegramDesk
                 }
                 else if (action is "cycle" or "clear")
                 {
-                    store.Write(time, e.Version, e.Revision, state.Key, action == "clear" ? "tag" : action, null);
+                    var next = store.Write(time, e.Version, e.Revision, state.Key, action == "clear" ? "tag" : action, null);
+                    Save(state with { Seen = Seen(next) });
                     feedback = "Saved";
                 }
                 else if (action is "headline" or "intro" || action == "tag" && state.Key == e.Lead?.Key)
                 {
+                    Save(state with { Drafts = null });
                     await Ask(action, $"New {(action == "tag" ? "tagline" : action)} for {DeskArt.Short(DeskArt.Cards(e)[state.Page].Story)}? Reply with one line, up to {Limit(action)} characters.");
                     feedback = "";
                 }
@@ -375,7 +386,7 @@ public sealed class TelegramDesk
         if (old != 0) await Delete(old);
     }
 
-    private async Task Reply(JsonElement m)
+    private async Task Reply(JsonElement m, long update)
     {
         if (!m.TryGetProperty("from", out var from) || !Private(m, from) || !m.TryGetProperty("text", out var body)) return;
         var text = body.GetString()!;
@@ -395,7 +406,8 @@ public sealed class TelegramDesk
         {
             var typed = m.TryGetProperty("message_id", out var own) ? own.GetInt64() : 0;
             long[] drafts = [.. state.Drafts ?? [], typed];
-            try { store.Write(time, e.Version, e.Revision, state.Key, state.Field, text); }
+            Edition next;
+            try { next = store.Write(time, e.Version, e.Revision, state.Key, state.Field, text); }
             catch (InvalidOperationException ex)
             {
                 // Their wording stays in the chat to copy from until a version of it is saved.
@@ -404,7 +416,8 @@ public sealed class TelegramDesk
                 return;
             }
             // The redrawn card is the receipt. Only the back of the card prints the intro.
-            Save(state with { Screen = state.Field == "intro" ? "proof" : "story", Stamp = "", Drafts = null });
+            Save(state with { Screen = state.Field == "intro" ? "proof" : "story", Stamp = "", Drafts = null,
+                Seen = Seen(next), Offset = update + 1 });
             foreach (var draft in drafts.Where(id => id != 0)) await Delete(draft);
             return;
         }
