@@ -201,12 +201,16 @@ public class SyncBoxScoresJob
 
         int completed = 0;
         int incomplete = 0;
-        foreach (var (gameId, gameDate) in games)
+        // What is missing comes first, so a slow provider can't spend the time on games already stored.
+        var done = new HashSet<string>();
+        foreach (var (gameId, _) in games)
+            if (await IsGameAlreadyCompleteAsync(gameId, ct)) done.Add(gameId);
+        foreach (var (gameId, gameDate) in games.OrderBy(g => done.Contains(g.GameId)))
         {
             ct.ThrowIfCancellationRequested();
 
             var season = await UpsertSeasonAsync(SeasonStartYearForDate(gameDate), ct);
-            if (!refresh && await IsGameAlreadyCompleteAsync(gameId, ct))
+            if (!refresh && done.Contains(gameId))
             {
                 completed++;
                 continue;
@@ -436,7 +440,9 @@ public class SyncBoxScoresJob
             .Concat(adv.AwayTeam.Players.Select(p => (player: p, teamId: adv.AwayTeam.TeamId)))
             .DistinctBy(x => x.player.PersonId).ToList();
         var measured = allAdvPlayers.Select(x => x.player.PersonId).ToList();
-        _db.PlayerGameAdvanced.RemoveRange(await _db.PlayerGameAdvanced.Where(x => x.GameId == gameId && !measured.Contains(x.PlayerId)).ToListAsync(ct));
+        // An answer without every scorer is broken, not a correction.
+        if (allTradPlayers.All(x => x.player.Statistics.Points == 0 || measured.Contains(x.player.PersonId)))
+            _db.PlayerGameAdvanced.RemoveRange(await _db.PlayerGameAdvanced.Where(x => x.GameId == gameId && !measured.Contains(x.PlayerId)).ToListAsync(ct));
 
         foreach (var (p, teamId) in allAdvPlayers)
         {

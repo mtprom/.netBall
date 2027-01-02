@@ -140,6 +140,12 @@ public class SeasonDeskTests : IAsyncLifetime
         // The older one can also get stuck on the pregame list.
         list = await Run(new(http, log) { Board = Scores, Extra = ["PPD"], OlderStale = true }, store, today);
         Assert.Equal(JsonSerializer.Serialize(usual), JsonSerializer.Serialize(list));
+        // Or keep showing a postponed game as about to start.
+        list = await Run(new(http, log) { Board = Scores, Extra = ["7:00 pm ET"], NewerExtra = ["PPD"] }, store, today);
+        Assert.Equal(JsonSerializer.Serialize(usual), JsonSerializer.Serialize(list));
+        // Or answer with another night's games.
+        list = await Run(new(http, log) { Board = Scores, OlderDate = Night.AddDays(-1) }, store, today);
+        Assert.Equal(usual.Stories.Length, list.Stories.Length);
         // It may not replace nine known finals with a shorter or emptier list.
         list = await Run(new(http, log) { Board = Scores, Extra = ["Halftime"], NewerGames = [] }, store, today, 8);
         Assert.Equal(Scores.Length, list.Finals!.Length);
@@ -583,7 +589,9 @@ public class SeasonDeskTests : IAsyncLifetime
         public bool Down { get; set; }
         public bool OlderDown { get; init; }
         public bool OlderStale { get; init; }
+        public DateOnly? OlderDate { get; init; }
         public DateOnly? NewerDate { get; init; }
+        public string[]? NewerExtra { get; init; }
         public FinalScore[]? NewerGames { get; init; }
         public FinalScore[] Board { get; init; } = [];
         public string[] Extra { get; init; } = [];
@@ -597,7 +605,7 @@ public class SeasonDeskTests : IAsyncLifetime
         private ScoreboardV2Response Scoreboard()
         {
             static List<JsonElement> Row(params object[] cells) => cells.Select(c => JsonSerializer.SerializeToElement(c)).ToList();
-            var date = $"{Date:yyyy-MM-dd}T00:00:00";
+            var date = $"{OlderDate ?? Date:yyyy-MM-dd}T00:00:00";
             var games = Board.Select(s => OlderStale ? Row(date, s.Id, s.HomeId, s.AwayId, 1, "7:00 pm ET") : Row(date, s.Id, s.HomeId, s.AwayId, 3, "Final")).ToList();
             games.AddRange(Extra.Select(text => Row(date, ExtraId, 1, 2, 1, text)));
             return new()
@@ -634,7 +642,7 @@ public class SeasonDeskTests : IAsyncLifetime
                 return Task.FromResult((T?)(object)new ScoreboardV3Response { Scoreboard = new()
                 {
                     GameDate = NewerDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? parameters!["GameDate"],
-                    Games = [.. (NewerGames ?? Board).Select(s => Game(s.Id, 3, "Final", s.HomeId, s.Home, s.AwayId, s.Away)), .. NewerGames == null ? Extra.Select(text => Game(ExtraId, 1, text, 1, 0, 2, 0)) : []]
+                    Games = [.. (NewerGames ?? Board).Select(s => Game(s.Id, 3, "Final", s.HomeId, s.Home, s.AwayId, s.Away)), .. NewerGames == null ? (NewerExtra ?? Extra).Select(text => Game(ExtraId, 1, text, 1, 0, 2, 0)) : []]
                 } });
             }
             if (endpoint == "scoreboardv2")

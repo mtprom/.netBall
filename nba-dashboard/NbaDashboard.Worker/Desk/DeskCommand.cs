@@ -149,7 +149,7 @@ public static class DeskCommand
 
     // The older address answers a day without games with an error, and has kept serving an evening's
     // pregame list for weeks. The newer one is asked whenever the first answer does not settle the night,
-    // and replaces it only if it covers the same games and knows more of them to be over.
+    // and replaces it only if it covers the same games and knows at least as much about how they ended.
     private static async Task<ScoreboardV2Response?> Scoreboard(NbaStatsClient nba, DateOnly day, TimeSpan time)
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -169,6 +169,8 @@ public static class DeskCommand
             Console.Error.WriteLine($"Trying the newer scoreboard ({ex.GetType().Name}).");
             // The last run has a minute. After a timeout, what an earlier run confirmed is worth more.
             if (time.Hours >= 9 && waited.Elapsed > TimeSpan.FromSeconds(15)) return older;
+            // Another date's games say nothing about this night.
+            if (older?.Rows("GameHeader")?.Any(row => !row.Text("GAME_DATE_EST").StartsWith($"{day:yyyy-MM-dd}")) == true) older = null;
         }
         try
         {
@@ -176,10 +178,16 @@ public static class DeskCommand
                 { ["GameDate"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["LeagueID"] = "00" }))!.AsV2(day);
             if (!Listed(older)) return newer;
             HashSet<string> Ids(ScoreboardV2Response board) => board.Rows("GameHeader")!.Select(row => row.Text("GAME_ID")).ToHashSet();
-            return Ids(newer).IsSupersetOf(Ids(older!)) && Over(newer) > Over(older!) ? newer : older;
+            var (known, before) = (Over(newer), Over(older!));
+            return Ids(newer).IsSupersetOf(Ids(older!)) && (known > before || known == before && Settled(newer)) ? newer : older;
         }
         catch (Exception) when (older != null) { return older; }
 
+        bool Settled(ScoreboardV2Response board)
+        {
+            try { ParseBoard(board, day); return true; }
+            catch (Exception) { return false; }
+        }
         int Over(ScoreboardV2Response board)
         {
             try { return ParseBoard(board, day, finishedOnly: true).Length; }

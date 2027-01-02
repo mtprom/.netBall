@@ -139,6 +139,14 @@ public class WorkerIngestionTests
         Assert.False(await db.PlayerGameAdvanced.AnyAsync(s => s.PlayerId == 1628369));
         Assert.True(await db.SyncStates.AnyAsync(s => s.Key == $"boxscore_{id}"));
 
+        // An empty advanced answer must not erase what is saved.
+        var full = advanced.BoxScoreAdvanced.HomeTeam.Players;
+        advanced.BoxScoreAdvanced.HomeTeam.Players = [];
+        await job.RefreshAsync(date);
+        Assert.True(await db.PlayerGameAdvanced.AnyAsync(s => s.PlayerId == 99));
+        advanced.BoxScoreAdvanced.HomeTeam.Players = full;
+        await job.RefreshAsync(date);
+
         // An outage keeps the saved numbers but no longer vouches for them.
         online = false;
         await job.RefreshAsync(date);
