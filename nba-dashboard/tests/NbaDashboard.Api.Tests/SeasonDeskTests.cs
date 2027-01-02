@@ -137,6 +137,14 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.NotEmpty(list.Stories);
         Assert.NotNull(list.Note);
         Assert.Equal(JsonSerializer.Serialize(usual), JsonSerializer.Serialize(list));
+        // The older one can also get stuck on the pregame list.
+        list = await Run(new(http, log) { Board = Scores, Extra = ["PPD"], OlderStale = true }, store, today);
+        Assert.Equal(JsonSerializer.Serialize(usual), JsonSerializer.Serialize(list));
+        // When both agree that a game is unfinished, or the newer one has no answer, the night waits.
+        list = await Run(new(http, log) { Board = Scores, Extra = ["Halftime"] }, store, today, 8);
+        Assert.Empty(list.Stories);
+        Assert.Equal(JsonSerializer.Serialize(list), JsonSerializer.Serialize(
+            await Run(new(http, log) { Board = Scores, Extra = ["Halftime"], NewerDate = Night.AddDays(-1) }, store, today, 8)));
         Assert.Equal("unconfirmed", (await Run(new(http, log) { Board = Scores, OlderDown = true, NewerDate = Night.AddDays(-1) }, store, today, 8)).Schedule);
 
         Assert.Equal("confirmedEmpty", (await Run(new(http, log) { OlderDown = true, Schedule = around }, store, off)).Schedule);
@@ -565,6 +573,7 @@ public class SeasonDeskTests : IAsyncLifetime
     {
         public bool Down { get; set; }
         public bool OlderDown { get; init; }
+        public bool OlderStale { get; init; }
         public DateOnly? NewerDate { get; init; }
         public FinalScore[] Board { get; init; } = [];
         public string[] Extra { get; init; } = [];
@@ -579,7 +588,7 @@ public class SeasonDeskTests : IAsyncLifetime
         {
             static List<JsonElement> Row(params object[] cells) => cells.Select(c => JsonSerializer.SerializeToElement(c)).ToList();
             var date = $"{Date:yyyy-MM-dd}T00:00:00";
-            var games = Board.Select(s => Row(date, s.Id, s.HomeId, s.AwayId, 3, "Final")).ToList();
+            var games = Board.Select(s => OlderStale ? Row(date, s.Id, s.HomeId, s.AwayId, 1, "7:00 pm ET") : Row(date, s.Id, s.HomeId, s.AwayId, 3, "Final")).ToList();
             games.AddRange(Extra.Select(text => Row(date, ExtraId, 1, 2, 1, text)));
             return new()
             {
@@ -609,6 +618,7 @@ public class SeasonDeskTests : IAsyncLifetime
             if (Down) throw new HttpRequestException("Timed out.");
             if (endpoint == "scoreboardv3")
             {
+                if (NoScore != null) throw new HttpRequestException("Timed out.");
                 static ScoreboardV3Response.Game Game(string id, int status, string text, int home, int homeScore, int away, int awayScore) => new()
                     { GameId = id, GameStatus = status, GameStatusText = text, HomeTeam = new() { TeamId = home, Score = homeScore }, AwayTeam = new() { TeamId = away, Score = awayScore } };
                 return Task.FromResult((T?)(object)new ScoreboardV3Response { Scoreboard = new()

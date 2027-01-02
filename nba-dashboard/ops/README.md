@@ -105,7 +105,7 @@ At 09:00 run one final evidence check for unpublished, unheld drafts or missing 
 
 Run `ops/test-morning` and `ops/test-agent` offline with Bash. The fake clock and Compose stub exercise the host entry point. DeskTests exercise the worker with temporary editions.
 
-The live path expects scoreboardv2 GameHeader and LineScore for yesterday. That address returns an error for a day without games, so scoreboardv3 is asked when it fails. It compares final scores and IDs with stored games, matches traditional and advanced player/team identities and reconciles scoring. It blocks mixed or unsupported slates, including playoffs. Verify the live response format and feed availability on the box. Publication is single-host only. No automatic correction of released editions. Remove the cron line to pause future editions. Preserve /var/lib/netball/desk and the database volume.
+The live path expects scoreboardv2 GameHeader and LineScore for yesterday. That address returns an error for a day without games and can get stuck on a pregame list, so scoreboardv3 is asked whenever it does not settle the night. It compares final scores and IDs with stored games, matches traditional and advanced player/team identities and reconciles scoring. It blocks mixed or unsupported slates, including playoffs. Verify the live response format and feed availability on the box. Publication is single-host only. No automatic correction of released editions. Remove the cron line to pause future editions. Preserve /var/lib/netball/desk and the database volume.
 
 ## Optional alternative for Codex users
 

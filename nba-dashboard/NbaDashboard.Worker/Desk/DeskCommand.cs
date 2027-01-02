@@ -142,22 +142,31 @@ public static class DeskCommand
         return list with { Note = note != null && missing != null ? $"{note} {missing}" : note ?? missing };
     }
 
+    // The older address answers a day without games with an error, and has kept serving an evening's
+    // pregame list for weeks. The newer one is asked whenever the first answer does not settle the night.
     private static async Task<ScoreboardV2Response?> Scoreboard(NbaStatsClient nba, DateOnly day)
     {
+        ScoreboardV2Response? older = null;
         try
         {
-            if (await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
-                {
-                    ["GameDate"] = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
-                    ["LeagueID"] = "00", ["DayOffset"] = "0"
-                }) is { ResultSets.Count: > 0 } board) return board;
+            older = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
+            {
+                ["GameDate"] = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
+                ["LeagueID"] = "00", ["DayOffset"] = "0"
+            });
+            ParseBoard(older, day);
+            return older;
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Trying the newer scoreboard ({ex.GetType().Name}).");
         }
-        return (await nba.GetAsync<ScoreboardV3Response>("scoreboardv3", new()
-            { ["GameDate"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["LeagueID"] = "00" }))?.AsV2(day);
+        try
+        {
+            return (await nba.GetAsync<ScoreboardV3Response>("scoreboardv3", new()
+                { ["GameDate"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["LeagueID"] = "00" }))!.AsV2(day);
+        }
+        catch (Exception) when (older != null) { return older; }
     }
 
     // What to save when the night can't be confirmed, or null to leave the saved draft alone and retry.
