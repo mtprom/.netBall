@@ -97,6 +97,18 @@ public class EditionStore(string root, string source)
         File.Move(tmp, path, replace);
     }
 
+    public PublishedEdition? Release(DateOnly date)
+    {
+        var path = Published(date);
+        if (!File.Exists(path)) return null;
+        var issue = JsonSerializer.Deserialize<PublishedEdition>(File.ReadAllText(path), Json);
+        if (issue == null || issue.Edition != date || issue.GameDate != date.AddDays(-1) ||
+            issue.Source != source || issue.SchemaVersion != PublishedEdition.Schema ||
+            issue.Status is not ("complete" or "limited"))
+            throw new InvalidDataException($"Invalid public edition for {date:yyyy-MM-dd}.");
+        return issue;
+    }
+
     public Edition? Read(DateOnly date)
     {
         if (!File.Exists(Draft(date))) return null;
@@ -138,7 +150,7 @@ public class EditionStore(string root, string source)
         return next;
     }
 
-    public Edition Tick(DateTime local, Shortlist list)
+    public Edition Tick(DateTime local, Shortlist list, bool scheduled = false)
     {
         using var guard = Lock();
         var date = DateOnly.FromDateTime(local);
@@ -156,7 +168,11 @@ public class EditionStore(string root, string source)
         // A lead or a confirmed quiet day runs at 7. Anything less waits for the last call, in case
         // the missing facts arrive. A hold always wins, and a published file never changes.
         var settled = list.Blocker == null && (next.Lead != null || list.Schedule == EditionSchedule.ConfirmedEmpty);
-        if (local.Hour is >= 7 and < 9 && decision != "hold" && (settled || local.TimeOfDay >= LastCall))
+        var deadline = TimeSpan.FromMinutes(scheduled ? 541 : 540);
+        var supported = !scheduled || list.Finals is { Length: > 0 } || list.OnThisDay != null ||
+            list.Reason == MorningPaper.NoResults;
+        if (local.Hour >= 7 && local.TimeOfDay < deadline && decision != "hold" &&
+            (settled || local.TimeOfDay >= LastCall && supported))
         {
             Directory.CreateDirectory(Path.Combine(root, "public"));
             Save(Published(date), Public(next, source), false);

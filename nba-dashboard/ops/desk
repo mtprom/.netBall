@@ -14,10 +14,12 @@ case "${1-}" in
     run choose "$2" "$3" ;;
   scheduled)
     # Invoke every 15 minutes. Run in Chicago time even on a UTC host.
+    [[ ${DAILY_AUTO:-} == 1 ]] || exit 0
     slot=$(TZ=America/Chicago date +%H%M)
     case "$slot" in
-      0600|0745) run sync-yesterday ;;
-      0630|0645|07[0134][05]|08[0134][05]) run tick ;;
-    esac ;;
+      0600|0630|0645|07[0134][05]|08[0134][05]|0900) ;;
+      *) exit 0 ;;
+    esac
+    run morning ;;
   *) echo 'Usage: ops/desk show | coverage | choose VERSION A|B|C|hold|reset | scheduled' >&2; exit 64 ;;
 esac
