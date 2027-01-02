@@ -487,6 +487,32 @@ public class SeasonDeskTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ACorrectedPointTotalIsToldOnceTheLogAgrees()
+    {
+        using var http = new HttpClient();
+        var nba = new ListClient(http, log);
+        Assert.NotNull(await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName));
+        var line = log.FindIndex(l => l.Date == Night && l.PlayerId == 1);
+        var other = log.FindIndex(l => l.Date == Night && l.TeamId == 1 && l.PlayerId != 1 && l.Points > 0);
+        foreach (var (at, change) in new[] { (line, -1), (other, 1) })
+        {
+            var row = await db.PlayerGameStats.SingleAsync(p => p.GameId == log[at].GameId && p.PlayerId == log[at].PlayerId);
+            row.Points += change;
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        // The NBA's own log still has the old number, and then it can't be reached.
+        Assert.NotEmpty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
+        nba.Down = true;
+        Assert.NotEmpty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
+        nba.Down = false;
+        foreach (var (at, change) in new[] { (line, -1), (other, 1) }) log[at] = log[at] with { Points = log[at].Points + change };
+        Assert.Empty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
+        nba.Down = true;
+        Assert.Empty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
+    }
+
+    [Fact]
     public async Task LateEvidenceKeepsWhatTheEditorWrote()
     {
         var edition = Night.AddDays(1);
