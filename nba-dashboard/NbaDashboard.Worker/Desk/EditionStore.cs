@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -87,7 +88,21 @@ public class EditionStore(string root, string source)
     private FileStream Lock()
     {
         Directory.CreateDirectory(root);
-        return File.Open(Path.Combine(root, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var path = Path.Combine(root, ".lock");
+        var timer = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException ex)
+            {
+                if (timer.Elapsed >= TimeSpan.FromSeconds(2))
+                    throw new IOException("Cannot acquire edition lock. Check storage and retry.", ex);
+                Thread.Sleep(25);
+            }
+        }
     }
 
     private static void Save(string path, object value, bool replace)
@@ -97,23 +112,56 @@ public class EditionStore(string root, string source)
         File.Move(tmp, path, replace);
     }
 
-    public PublishedEdition? Release(DateOnly date)
+    public PublishedEdition? Release(DateOnly date) => LoadRelease(date, source);
+
+    private PublishedEdition? LoadRelease(DateOnly date, string? expectedSource)
     {
         var path = Published(date);
-        if (!File.Exists(path)) return null;
-        var issue = JsonSerializer.Deserialize<PublishedEdition>(File.ReadAllText(path), Json);
+        var error = $"Invalid public edition for {date:yyyy-MM-dd}. Stop retries and restore the verified release.";
+        PublishedEdition? issue;
+        try
+        {
+            issue = JsonSerializer.Deserialize<PublishedEdition>(File.ReadAllText(path), Json);
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        catch (JsonException ex) { throw new InvalidDataException(error, ex); }
+
         if (issue == null || issue.Edition != date || issue.GameDate != date.AddDays(-1) ||
-            issue.Source != source || issue.SchemaVersion != PublishedEdition.Schema ||
-            issue.Status is not ("complete" or "limited"))
-            throw new InvalidDataException($"Invalid public edition for {date:yyyy-MM-dd}.");
+            issue.Source is not (EditionSource.Nba or EditionSource.Fictional) ||
+            expectedSource != null && issue.Source != expectedSource || issue.SchemaVersion != PublishedEdition.Schema ||
+            issue.Status is not ("complete" or "limited") || string.IsNullOrWhiteSpace(issue.Version) ||
+            issue.Schedule is not (EditionSchedule.Played or EditionSchedule.ConfirmedEmpty or EditionSchedule.Unconfirmed) ||
+            issue.Stories == null || issue.Stories.Any(InvalidStory) ||
+            issue.Finals == null || issue.Finals.Any(string.IsNullOrWhiteSpace) ||
+            issue.TeamStories?.Any(InvalidStory) == true ||
+            issue.OnThisDay is { } past && InvalidStory(past))
+            throw new InvalidDataException(error);
         return issue;
     }
 
-    public Edition? Read(DateOnly date)
+    private static bool InvalidStory(PublishedStory? story) =>
+        story == null || string.IsNullOrWhiteSpace(story.Id) || string.IsNullOrWhiteSpace(story.GameId) ||
+        string.IsNullOrWhiteSpace(story.Headline) || story.Place == null || story.Deck == null ||
+        story.ResultText == null || story.Body == null || story.Body.Any(line => line == null) ||
+        story.Split?.Any(part => part == null || part.Label == null) == true ||
+        story.Art is { } art && (art.Graphic == null || art.Scores == null) ||
+        story.Figure is { } figure && (figure.Value == null || figure.Label == null) ||
+        story.Game is { } game && (game.Id == null || game.Status == null || game.GameDate == default) ||
+        story.Evidence is { } proof && (proof.Title == null || proof.Sample == null ||
+            proof.Columns == null || proof.Columns.Any(column => column == null) ||
+            proof.Rows == null || proof.Rows.Any(row => row == null || row.Length != proof.Columns.Length ||
+                row.Any(cell => cell == null))) ||
+        story.Related == null || story.Related.Any(string.IsNullOrWhiteSpace) ||
+        story.Sources == null || story.Sources.Any(string.IsNullOrWhiteSpace);
+
+    public Edition? Read(DateOnly date) => Read(date, LoadRelease(date, null));
+
+    private Edition? Read(DateOnly date, PublishedEdition? release)
     {
         if (!File.Exists(Draft(date))) return null;
         var draft = JsonSerializer.Deserialize<Edition>(File.ReadAllText(Draft(date)), Json)!;
-        return File.Exists(Published(date)) ? draft with { Status = "published" } : draft;
+        return release != null ? draft with { Status = "published" } : draft;
     }
 
     public Edition Choose(DateTime local, string version, string action, long? revision = null) =>
@@ -150,13 +198,19 @@ public class EditionStore(string root, string source)
         return next;
     }
 
-    public Edition Tick(DateTime local, Shortlist list, bool scheduled = false)
+    public Edition Tick(DateTime local, Shortlist list, bool scheduled = false) =>
+        Tick(() => local, list, scheduled);
+
+    public Edition Tick(Func<DateTime> clock, Shortlist list, bool scheduled)
     {
         using var guard = Lock();
+        var local = clock();
         var date = DateOnly.FromDateTime(local);
         if (date != list.Edition) throw new InvalidOperationException("Wrong edition date.");
-        var old = Read(date);
-        if (old?.Status == "published") return old;
+        var release = Release(date);
+        var old = Read(date, release);
+        if (release != null) return old ??
+            throw new InvalidDataException("Published edition has no private draft. Restore the matching draft.");
         var changed = old != null && !Same(old, list);
         // A changed shortlist can never silently redirect an editor's selection.
         var decision = old == null || !changed || old.Decision == "auto" ? old?.Decision ?? "auto" : "hold";
@@ -171,7 +225,7 @@ public class EditionStore(string root, string source)
         var deadline = TimeSpan.FromMinutes(scheduled ? 541 : 540);
         var supported = !scheduled || list.Finals is { Length: > 0 } || list.OnThisDay != null ||
             list.Reason == MorningPaper.NoResults;
-        if (local.Hour >= 7 && local.TimeOfDay < deadline && decision != "hold" &&
+        if (local.Hour >= 7 && clock() < local.Date + deadline && decision != "hold" &&
             (settled || local.TimeOfDay >= LastCall && supported))
         {
             Directory.CreateDirectory(Path.Combine(root, "public"));

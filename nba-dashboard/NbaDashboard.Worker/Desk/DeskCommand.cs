@@ -82,7 +82,7 @@ public static class DeskCommand
             if (Now().TimeOfDay < new TimeSpan(6, 30, 0) || Now().TimeOfDay >= TimeSpan.FromMinutes(scheduled ? 541 : 540))
                 throw new InvalidOperationException("Outside 06:30–09:00 Chicago window.");
             var list = await Morning(nba, db, store, today, Now().TimeOfDay, root);
-            return Print(store.Tick(Now(), list, scheduled));
+            return Print(store.Tick(Now, list, scheduled));
         }
         catch (Exception ex)
         {
