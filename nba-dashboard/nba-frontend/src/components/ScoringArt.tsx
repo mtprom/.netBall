@@ -27,7 +27,17 @@ export function ScoringArt({ graphic, evidence }: { graphic: Graphic; evidence: 
     // A disclosure can be closed at mount. Show the latest games when it opens.
     const observer = new ResizeObserver(() => { chart.scrollLeft = chart.scrollWidth })
     observer.observe(chart)
-    return () => observer.disconnect()
+    // A clipped 39 can read as 9. Keep the bar and accessible score in place.
+    const labels = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        entry.target.classList.toggle("partial-score", entry.intersectionRatio < 1)
+      }
+    }, { root: chart, threshold: 1 })
+    chart.querySelectorAll("b").forEach(label => labels.observe(label))
+    return () => {
+      observer.disconnect()
+      labels.disconnect()
+    }
   }, [graphic, scores])
 
   const recent = graphic === "run" ? 3 : 1

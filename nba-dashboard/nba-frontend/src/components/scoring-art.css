@@ -20,3 +20,4 @@
 }
 .points-strip div { flex: 1 0 25px; text-align: center; }
 .points-strip span { display: block; }
+.points-strip .partial-score { opacity: 0; }
