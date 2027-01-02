@@ -72,16 +72,16 @@ public static class MorningPaper
                 if (p.Points > others)
                     candidates.Add(new(g.Id, "share", $"{name} outscored his teammates {p.Points}–{others}",
                         result, 200 + p.Points - others, p.PlayerId, p.Points, others, p.TeamId, name,
-                        Article: StoryArticle.FromBox(g, p)));
+                        Article: StoryArticle.FromBox(g, p, season?.Disputed)));
                 else if (p.Points >= 50)
                     candidates.Add(new(g.Id, "scoring", $"{name} scored {p.Points}", result,
-                        100 + p.Points, p.PlayerId, p.Points, others, p.TeamId, name, Article: StoryArticle.FromBox(g, p)));
+                        100 + p.Points, p.PlayerId, p.Points, others, p.TeamId, name, Article: StoryArticle.FromBox(g, p, season?.Disputed)));
             }
             if (Math.Abs(score.Home - score.Away) == 1)
             {
                 var (id, winner) = score.Home > score.Away ? (score.HomeId, g.HomeTeam) : (score.AwayId, g.VisitorTeam);
                 candidates.Add(new(g.Id, "finish", $"{winner.Abbreviation} won by a single point", result, 100,
-                    TeamId: id, Article: StoryArticle.FromBox(g, null)));
+                    TeamId: id, Article: StoryArticle.FromBox(g, null, season?.Disputed)));
             }
         }
 
@@ -159,14 +159,15 @@ public static class MorningPaper
     internal static List<Story> AddSeason(List<Story> picks, SeasonPicks season, IReadOnlyList<Game> games)
     {
         var ranked = season.Ranked.Where(s => s != season.Lead)
-            .Select((s, i) => Describe(s, games, i + 1)).OfType<Story>();
-        var lead = season.Lead is { } top ? Describe(top, games) : null;
+            .Select((s, i) => Describe(s, games, season.Disputed, i + 1)).OfType<Story>();
+        var lead = season.Lead is { } top ? Describe(top, games, season.Disputed) : null;
         // Ranked already meets the print threshold. Skip unnamed players even on a quiet night.
         lead ??= picks.FirstOrDefault() ?? ranked.FirstOrDefault();
         return lead == null ? picks : ranked.Concat(picks).Prepend(lead).DistinctBy(s => s.Key).Take(10).ToList();
     }
 
-    private static Story? Describe(SeasonStory season, IReadOnlyList<Game> games, int position = 0)
+    private static Story? Describe(SeasonStory season, IReadOnlyList<Game> games,
+        IReadOnlySet<(string GameId, int TeamId)> disputed, int position = 0)
     {
         var (window, featured) = (season.Window, season.Featured);
         var game = games.Single(g => g.Id == featured.GameId);
@@ -190,6 +191,6 @@ public static class MorningPaper
         };
         return new(game.Id, angle, headline, Line(game), (int)season.Score, featured.PlayerId, featured.Points,
             StoryArticle.Points(game, featured.TeamId) - featured.Points, featured.TeamId, name,
-            season.Angle == SeasonAngle.Volume ? null : scores, StoryArticle.FromSeason(game, player, season, position));
+            season.Angle == SeasonAngle.Volume ? null : scores, StoryArticle.FromSeason(game, player, season, position, disputed));
     }
 }

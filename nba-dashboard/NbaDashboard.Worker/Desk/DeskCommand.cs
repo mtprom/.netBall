@@ -76,10 +76,15 @@ public static class DeskCommand
             if (args[0] == "sync-yesterday")
             {
                 using var logs = LoggerFactory.Create(b => b.AddSimpleConsole());
-                await new SyncBoxScoresJob(nba, db, logs.CreateLogger<SyncBoxScoresJob>()).RefreshAsync(yesterday);
+                // A slow provider must leave the run time to publish, and the next run its turn. From 8:30 there
+                // is less of both.
+                var time = Now().TimeOfDay;
+                using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(time >= EditionStore.LastCall && time.Hours < 9 ? 5 : 11));
+                await new SyncBoxScoresJob(nba, db, logs.CreateLogger<SyncBoxScoresJob>()).RefreshAsync(yesterday, limit.Token);
                 // A past season arriving after the first draft would turn a season high into a career high
                 // and hold the paper, so once there is a draft it waits for tomorrow.
-                int? missing = store.Read(today) == null ? await SeasonDesk.KeepPastLogs(nba, yesterday, root) : null;
+                var drafting = time >= new TimeSpan(6, 30, 0) && time.Hours < 9;
+                int? missing = store.Read(today) == null && !drafting ? await SeasonDesk.KeepPastLogs(nba, yesterday, root) : null;
                 return Print(new { attempted = yesterday, pastSeasonsMissing = missing, verify = "desk tick" });
             }
 
@@ -113,7 +118,7 @@ public static class DeskCommand
         string? note;
         try
         {
-            board = await Scoreboard(nba, yesterday);
+            board = await Scoreboard(nba, yesterday, time);
             finals = ParseBoard(board, yesterday);
             note = await CalledOff(db, board!);
             // Every listed game was called off, because any other unfinished game stops the parse.
@@ -143,9 +148,11 @@ public static class DeskCommand
     }
 
     // The older address answers a day without games with an error, and has kept serving an evening's
-    // pregame list for weeks. The newer one is asked whenever the first answer does not settle the night.
-    private static async Task<ScoreboardV2Response?> Scoreboard(NbaStatsClient nba, DateOnly day)
+    // pregame list for weeks. The newer one is asked whenever the first answer does not settle the night,
+    // and replaces it only if it covers the same games and knows more of them to be over.
+    private static async Task<ScoreboardV2Response?> Scoreboard(NbaStatsClient nba, DateOnly day, TimeSpan time)
     {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
         ScoreboardV2Response? older = null;
         try
         {
@@ -155,18 +162,29 @@ public static class DeskCommand
                 ["LeagueID"] = "00", ["DayOffset"] = "0"
             });
             ParseBoard(older, day);
-            return older;
+            if (Listed(older)) return older;
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Trying the newer scoreboard ({ex.GetType().Name}).");
+            // The last run has a minute. After a timeout, what an earlier run confirmed is worth more.
+            if (time.Hours >= 9 && waited.Elapsed > TimeSpan.FromSeconds(15)) return older;
         }
         try
         {
-            return (await nba.GetAsync<ScoreboardV3Response>("scoreboardv3", new()
+            var newer = (await nba.GetAsync<ScoreboardV3Response>("scoreboardv3", new()
                 { ["GameDate"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["LeagueID"] = "00" }))!.AsV2(day);
+            if (!Listed(older)) return newer;
+            HashSet<string> Ids(ScoreboardV2Response board) => board.Rows("GameHeader")!.Select(row => row.Text("GAME_ID")).ToHashSet();
+            return Ids(newer).IsSupersetOf(Ids(older!)) && Over(newer) > Over(older!) ? newer : older;
         }
         catch (Exception) when (older != null) { return older; }
+
+        int Over(ScoreboardV2Response board)
+        {
+            try { return ParseBoard(board, day, finishedOnly: true).Length; }
+            catch (Exception) { return 0; }
+        }
     }
 
     // What to save when the night can't be confirmed, or null to leave the saved draft alone and retry.
@@ -201,8 +219,8 @@ public static class DeskCommand
             if (kept.Reason != null) return kept;
             if (still.Length == plain.Finals?.Length)
             {
-                var ranked = MorningPaper.Select(today, slate, games, await SeasonDesk.Latest(nba, db, today.AddDays(-1), slate, root));
-                foreach (var now in new[] { ranked, plain })
+                var season = await SeasonDesk.Latest(nba, db, today.AddDays(-1), slate, root);
+                foreach (var now in new[] { season, season?.WithoutStories() }.Select(s => MorningPaper.Select(today, slate, games, s)))
                     if (EditionStore.ClaimsVersion(now) == EditionStore.ClaimsVersion(kept)) return now with { Finals = kept.Finals, Note = kept.Note };
             }
         }

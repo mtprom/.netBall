@@ -140,6 +140,12 @@ public class SeasonDeskTests : IAsyncLifetime
         // The older one can also get stuck on the pregame list.
         list = await Run(new(http, log) { Board = Scores, Extra = ["PPD"], OlderStale = true }, store, today);
         Assert.Equal(JsonSerializer.Serialize(usual), JsonSerializer.Serialize(list));
+        // It may not replace nine known finals with a shorter or emptier list.
+        list = await Run(new(http, log) { Board = Scores, Extra = ["Halftime"], NewerGames = [] }, store, today, 8);
+        Assert.Equal(Scores.Length, list.Finals!.Length);
+        // An empty list on a night with games gets a second opinion too.
+        list = await Run(new(http, log) { NewerGames = Scores }, store, today);
+        Assert.Equal(usual.Stories.Length, list.Stories.Length);
         // When both agree that a game is unfinished, or the newer one has no answer, the night waits.
         list = await Run(new(http, log) { Board = Scores, Extra = ["Halftime"] }, store, today, 8);
         Assert.Empty(list.Stories);
@@ -465,7 +471,10 @@ public class SeasonDeskTests : IAsyncLifetime
         foreach (var checks in new[] { season!, season!.WithoutStories() })
         {
             var list = MorningPaper.Select(Night.AddDays(1), Scores, slate, checks);
-            Assert.DoesNotContain(list.Stories.Concat(list.Teams!), s => s.PlayerId == 1 || s.Headline.Contains("61"));
+            var stories = list.Stories.Concat(list.Teams!).ToArray();
+            Assert.DoesNotContain(stories, s => s.PlayerId == 1 || s.Headline.Contains("61"));
+            // Neither team's article nor its table may repeat the number.
+            Assert.DoesNotContain(stories, s => JsonSerializer.Serialize(s.Article).Contains("61"));
             Assert.Null(list.Teams!.Single(s => s.TeamId == 1).PlayerId);
             Assert.NotNull(list.Teams!.Single(s => s.TeamId == 3).PlayerId);
         }
@@ -575,6 +584,7 @@ public class SeasonDeskTests : IAsyncLifetime
         public bool OlderDown { get; init; }
         public bool OlderStale { get; init; }
         public DateOnly? NewerDate { get; init; }
+        public FinalScore[]? NewerGames { get; init; }
         public FinalScore[] Board { get; init; } = [];
         public string[] Extra { get; init; } = [];
         public string ExtraId { get; init; } = "0022300098";
@@ -624,7 +634,7 @@ public class SeasonDeskTests : IAsyncLifetime
                 return Task.FromResult((T?)(object)new ScoreboardV3Response { Scoreboard = new()
                 {
                     GameDate = NewerDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? parameters!["GameDate"],
-                    Games = [.. Board.Select(s => Game(s.Id, 3, "Final", s.HomeId, s.Home, s.AwayId, s.Away)), .. Extra.Select(text => Game(ExtraId, 1, text, 1, 0, 2, 0))]
+                    Games = [.. (NewerGames ?? Board).Select(s => Game(s.Id, 3, "Final", s.HomeId, s.Home, s.AwayId, s.Away)), .. NewerGames == null ? Extra.Select(text => Game(ExtraId, 1, text, 1, 0, 2, 0)) : []]
                 } });
             }
             if (endpoint == "scoreboardv2")

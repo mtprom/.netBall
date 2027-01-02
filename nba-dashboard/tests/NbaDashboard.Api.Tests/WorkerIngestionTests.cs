@@ -129,6 +129,16 @@ public class WorkerIngestionTests
         Assert.Equal(2, await db.PlayerGameStats.CountAsync());
         Assert.True(await db.SyncStates.AnyAsync(s => s.Key == $"boxscore_{id}"));
 
+        // The line moves to a teammate who was not listed before.
+        db.Players.Add(new Player { Id = 99, TeamId = 1610612738 });
+        await db.SaveChangesAsync();
+        box.BoxScoreTraditional.HomeTeam.Players.Single().PersonId = 99;
+        advanced.BoxScoreAdvanced.HomeTeam.Players.Single().PersonId = 99;
+        await job.RefreshAsync(date);
+        Assert.False(await db.PlayerGameStats.AnyAsync(s => s.PlayerId == 1628369));
+        Assert.False(await db.PlayerGameAdvanced.AnyAsync(s => s.PlayerId == 1628369));
+        Assert.True(await db.SyncStates.AnyAsync(s => s.Key == $"boxscore_{id}"));
+
         // An outage keeps the saved numbers but no longer vouches for them.
         online = false;
         await job.RefreshAsync(date);

@@ -378,7 +378,10 @@ public class SyncBoxScoresJob
         var allTradPlayers = trad.HomeTeam.Players
             .Select(p => (player: p, teamId: trad.HomeTeam.TeamId))
             .Concat(trad.AwayTeam.Players.Select(p => (player: p, teamId: trad.AwayTeam.TeamId)))
-            .DistinctBy(x => x.player.PersonId);
+            .DistinctBy(x => x.player.PersonId).ToList();
+        // A correction can move a line to another player. The old one would keep its points.
+        var listed = allTradPlayers.Select(x => x.player.PersonId).ToList();
+        _db.PlayerGameStats.RemoveRange(await _db.PlayerGameStats.Where(x => x.GameId == gameId && !listed.Contains(x.PlayerId)).ToListAsync(ct));
 
         foreach (var (p, teamId) in allTradPlayers)
         {
@@ -431,7 +434,9 @@ public class SyncBoxScoresJob
         var allAdvPlayers = adv.HomeTeam.Players
             .Select(p => (player: p, teamId: adv.HomeTeam.TeamId))
             .Concat(adv.AwayTeam.Players.Select(p => (player: p, teamId: adv.AwayTeam.TeamId)))
-            .DistinctBy(x => x.player.PersonId);
+            .DistinctBy(x => x.player.PersonId).ToList();
+        var measured = allAdvPlayers.Select(x => x.player.PersonId).ToList();
+        _db.PlayerGameAdvanced.RemoveRange(await _db.PlayerGameAdvanced.Where(x => x.GameId == gameId && !measured.Contains(x.PlayerId)).ToListAsync(ct));
 
         foreach (var (p, teamId) in allAdvPlayers)
         {
@@ -484,7 +489,8 @@ public class SyncBoxScoresJob
         return coverage?.IsComplete == true;
     }
 
-    // Both feeds must cover the same nonempty set of players within each game. That cannot show a player
+    // Both feeds must cover the same nonempty set of players within each game, apart from those who never
+    // entered, whom only the traditional feed lists in older seasons. That cannot show a player
     // missing from both, which MinutesShortAsync looks for. The rows must also add up to both stored scores,
     // which fails for a game saved before it was played and for an update that was cut short.
     private static IQueryable<GameCoverage> ProjectCoverage(IQueryable<Game> games) =>
@@ -492,7 +498,7 @@ public class SyncBoxScoresJob
             g.HomeScore > 0 && g.VisitorScore > 0
             && g.PlayerGameStats.Where(s => s.TeamId == g.HomeTeamId).Sum(s => s.Points) == g.HomeScore
             && g.PlayerGameStats.Where(s => s.TeamId == g.VisitorTeamId).Sum(s => s.Points) == g.VisitorScore
-            && g.PlayerGameStats.All(s => g.PlayerGameAdvanced.Any(a => a.PlayerId == s.PlayerId))
+            && g.PlayerGameStats.All(s => (s.Minutes == 0 && s.Points == 0) || g.PlayerGameAdvanced.Any(a => a.PlayerId == s.PlayerId))
             && g.PlayerGameAdvanced.All(a => g.PlayerGameStats.Any(s => s.PlayerId == a.PlayerId))));
 
     private async Task<SeasonCoverageAudit> AuditSeasonCoverageAsync(string seasonLabel, IReadOnlyCollection<string> expectedGameIds,

@@ -59,7 +59,9 @@ public static class MorningSchedule
 
         if (slot == 600) return await run("sync-yesterday");
         // While last night is incomplete, every run fetches what is still missing.
-        var incomplete = slot >= 645 && store.Read(date)?.Status is null or "waiting";
+        // A checked night that simply had no story is not incomplete.
+        var saved = store.Read(date);
+        var incomplete = slot >= 645 && saved?.Status is null or "waiting" && saved?.List is not { Reason: null, Finals: not null };
         var refresh = slot == 745 || incomplete ? await run("sync-yesterday") : 0;
         var retry = clock();
         if (DateOnly.FromDateTime(retry) != date || retry.Hour >= 9) return 1;

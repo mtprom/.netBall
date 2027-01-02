@@ -106,7 +106,7 @@ public class DeskTests : IDisposable
     {
         var store = new EditionStore(dir.FullName, EditionSource.Nba);
         var calls = new List<string>();
-        var list = Sample() with { Blocker = "Check player coverage and points.", Stories = [] };
+        var list = Sample() with { Blocker = "Check player coverage and points.", Stories = [], Reason = "One of 3 box scores didn’t pass our checks." };
         Task<int> Run(int hour, int minute) => MorningSchedule.Run(dir.FullName, () => Morning.Date.AddHours(hour).AddMinutes(minute), command =>
         {
             calls.Add(command);
@@ -123,6 +123,21 @@ public class DeskTests : IDisposable
         Assert.NotNull(store.Release(Date));
         Assert.Equal(["tick", "sync-yesterday", "tick", "sync-yesterday", "tick"], calls);
         Assert.Equal(0, await Run(7, 30));
+    }
+
+    [Fact]
+    public async Task ACheckedNightWithoutAStoryIsNotFetchedAgain()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var calls = new List<string>();
+        foreach (var at in new[] { Morning, Morning.AddMinutes(15), Morning.AddMinutes(45) })
+            await MorningSchedule.Run(dir.FullName, () => at, command =>
+            {
+                calls.Add(command);
+                store.Tick(at, Sample() with { Blocker = "Complete slate, no qualifying story.", Stories = [] }, scheduled: true);
+                return Task.FromResult(0);
+            });
+        Assert.Equal(["tick", "tick", "tick"], calls);
     }
 
     [Fact]

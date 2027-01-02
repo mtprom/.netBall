@@ -8,19 +8,21 @@ namespace NbaDashboard.Core.Editorial;
 public sealed record StoryArticle(string Place, string Summary, string[] Body, GameResult? Game,
     StoryEvidence Evidence, bool SeasonChecked)
 {
-    // A big game or a one-point win, told from that game's box score alone.
-    public static StoryArticle FromBox(Game game, PlayerGameStats? player)
+    // A big game or a one-point win, told from that game's box score alone. Nothing names a scorer for a
+    // team whose points the season log disputes.
+    public static StoryArticle FromBox(Game game, PlayerGameStats? player, IReadOnlySet<(string GameId, int TeamId)>? disputed = null)
     {
+        bool Doubt(int team) => disputed?.Contains((game.Id, team)) == true;
+        string? Leading(int team) => Doubt(team) ? null : Leaders(game, team);
         var home = Points(game, game.HomeTeamId) > Points(game, game.VisitorTeamId);
         var (winner, loser) = home ? (game.HomeTeam, game.VisitorTeam) : (game.VisitorTeam, game.HomeTeam);
         var (won, lost) = home ? (game.HomeTeamId, game.VisitorTeamId) : (game.VisitorTeamId, game.HomeTeamId);
         var final = Final(game);
         var length = final?.Overtimes switch { null or 0 => "", 1 => " in overtime", var n => $" in {n} overtimes" };
         var outcome = $"{Label(winner, loser)} beat {Label(loser, winner)} {Points(game, won)}–{Points(game, lost)}{length}.";
-        if (player == null)
-            return new(winner.City, outcome, Lines(Leaders(game, won), Leaders(game, lost)), final,
-                new("Final score", "Each total is the sum of that team’s box score.", ["Team", "PTS"],
-                    [[Label(winner, loser), Points(game, won)], [Label(loser, winner), Points(game, lost)]], 1), false);
+        var scores = new StoryEvidence("Final score", "Each total is the sum of that team’s box score.", ["Team", "PTS"],
+            [[Label(winner, loser), Points(game, won)], [Label(loser, winner), Points(game, lost)]], 1);
+        if (player == null) return new(winner.City, outcome, Lines(Leading(won), Leading(lost)), final, scores, false);
 
         var (team, other) = player.TeamId == game.HomeTeamId ? (game.HomeTeam, game.VisitorTeam) : (game.VisitorTeam, game.HomeTeam);
         var total = Points(game, player.TeamId);
@@ -30,14 +32,15 @@ public sealed record StoryArticle(string Place, string Summary, string[] Body, G
             .Select(p => new object[] { Name(p) is { Length: > 0 } name ? name : "Name not stored", p.Points }).Append(["Team total", total]).ToArray();
         return new(team.City,
             $"{outcome} {Name(player)} scored {player.Points} {(player.Points == 1 ? "point" : "points")} for {label}, and the rest of the team combined for {total - player.Points}.",
-            Lines(Leaders(game, player.TeamId == won ? lost : won)), final,
-            new($"{label} scoring", $"Every {label} player who scored on {Day(DateOnly.FromDateTime(game.Date))}.",
+            Lines(Leading(player.TeamId == won ? lost : won)), final,
+            Doubt(player.TeamId) ? scores : new($"{label} scoring", $"Every {label} player who scored on {Day(DateOnly.FromDateTime(game.Date))}.",
                 ["Player", "PTS"], scorers, 1), false);
     }
 
-    public static StoryArticle FromSeason(Game game, PlayerGameStats player, SeasonStory season, int position)
+    public static StoryArticle FromSeason(Game game, PlayerGameStats player, SeasonStory season, int position,
+        IReadOnlySet<(string GameId, int TeamId)>? disputed = null)
     {
-        var plain = FromBox(game, player);
+        var plain = FromBox(game, player, disputed);
         var (team, other) = player.TeamId == game.HomeTeamId ? (game.HomeTeam, game.VisitorTeam) : (game.VisitorTeam, game.HomeTeam);
         var (name, opponent, result, window) = (Name(player), Label(other, team), season.Result, season.Window);
         var count = window.Baseline.Count;
