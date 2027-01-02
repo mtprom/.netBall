@@ -323,7 +323,8 @@ public static class DeskArt
         var foot = large ? 130f : name ? 54f : 24f;
         if (value.Length == 0)
         {
-            Fit(canvas, story.ResultText.Replace(" · ", "  "), Serif.Value,
+            // A team and its score stay on one line.
+            Fit(canvas, string.Join(" ", story.ResultText.Split(" · ").Select(side => side.Replace(' ', '\u00a0'))), Serif.Value,
                 SKRect.Create(box.Left + side, box.Top + box.Height * 0.38f, box.Width - side * 2, box.Height * 0.5f), large ? 170 : 90, text);
         }
         else
@@ -331,7 +332,9 @@ public static class DeskArt
             using var unit = Font(Serif.Value, 100);
             var room = beside ? box.Width * 0.47f - side : box.Width - side * 2;
             var size = Math.Min(room / unit.MeasureText(value) * 100, (box.Height - foot - (large ? 150 : name ? 70 : 76)) / 0.7f);
-            var y = box.Bottom - foot;
+            if (name) size = Math.Min(size, box.Height * 0.68f);
+            // Some figures dip below the line.
+            var y = box.Bottom - foot - (large ? size * 0.04f : 0);
             var offset = Math.Max(3, size * 0.025f);
             Write(canvas, value, Serif.Value, size, box.Left + side + offset, y + offset, Ink);
             if (Contrast(ground, Paper) < 3)
@@ -343,12 +346,12 @@ public static class DeskArt
             Write(canvas, value, Serif.Value, size, box.Left + side, y, Paper);
             if (large)
             {
-                Write(canvas, label.ToUpperInvariant(), Bold.Value, 34, box.Left + side, y + 52, text);
+                Fit(canvas, label.ToUpperInvariant(), Bold.Value, SKRect.Create(box.Left + side, box.Bottom - foot + 23, box.Width * (beside ? 0.47f : 0.9f) - side, 40), 34, text);
                 if (story.PlayerName is { } player)
-                    Fit(canvas, player, Bold.Value, SKRect.Create(box.Left + side, y + 68, box.Width * (beside ? 0.47f : 0.9f) - side, 44), 34, text);
+                    Fit(canvas, player, Bold.Value, SKRect.Create(box.Left + side, box.Bottom - foot + 68, box.Width * (beside ? 0.47f : 0.9f) - side, 44), 34, text);
             }
         }
-        if (name) Fit(canvas, Short(story), Bold.Value, SKRect.Create(box.Left + side, box.Bottom - 44, box.Width * 0.5f - side, 36), 30, text);
+        if (name && value.Length > 0) Fit(canvas, Short(story), Bold.Value, SKRect.Create(box.Left + side, box.Bottom - 44, box.Width * 0.5f - side, 36), 30, text);
         canvas.Restore();
     }
 
@@ -399,21 +402,35 @@ public static class DeskArt
     private static void Table(SKCanvas canvas, StoryEvidence evidence, SKRect area)
     {
         var top = Fit(canvas, evidence.Title, Bold.Value, SKRect.Create(area.Left, area.Top, area.Width, 84), 36, Ink) + 16;
-        var rows = evidence.Rows.Take(Math.Max(1, (int)((area.Bottom - top) / 54))).ToArray();
         var count = evidence.Columns.Length;
-        var first = count > 3 ? area.Width / count : area.Width * 0.6f;
-        foreach (var row in rows)
+        string Cell(object value) => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+        if (evidence.Rows is [var only] && count > 4)
+        {
+            // One player's line reads better as big numbers than as a one-row table.
+            var wide = area.Width / 4;
+            for (var i = 1; i < count; i++)
+            {
+                var (x, y) = (area.Left + (i - 1) % 4 * wide, top + 30 + (i - 1) / 4 * 190);
+                Fit(canvas, Cell(only[i]), Serif.Value, SKRect.Create(x, y, wide - 20, 100), 88, Ink);
+                Write(canvas, evidence.Columns[i], Bold.Value, 30, x, y + 130, Muted);
+            }
+            return;
+        }
+        var first = count > 6 ? area.Width * 0.27f : count > 3 ? area.Width / count : area.Width * 0.6f;
+        void Row(Func<int, string> text, Func<int, SKTypeface> face, SKColor color)
         {
             for (var i = 0; i < count; i++)
             {
                 var x = area.Left + (i == 0 ? 0 : first + (i - 1) * (area.Width - first) / (count - 1));
                 var width = (i == 0 ? first : (area.Width - first) / (count - 1)) - 12;
-                Fit(canvas, Convert.ToString(row[i], CultureInfo.InvariantCulture) ?? "", i == evidence.Strong ? Bold.Value : Sans.Value,
-                    SKRect.Create(x, top + 8, width, 42), 34, Ink);
+                Fit(canvas, text(i), face(i), SKRect.Create(x, top + 8, width, 42), count > 6 ? 30 : 34, color);
             }
             canvas.DrawRect(area.Left, top + 52, area.Width, 2, Fill(Rule));
             top += 54;
         }
+        Row(i => evidence.Columns[i], _ => Bold.Value, Muted);
+        foreach (var row in evidence.Rows.Take(Math.Max(1, (int)((area.Bottom - top) / 54))))
+            Row(i => Cell(row[i]), i => i == evidence.Strong ? Bold.Value : Sans.Value, Ink);
     }
 
     // The licenses ask for the photographer's name wherever a portrait is shown.
