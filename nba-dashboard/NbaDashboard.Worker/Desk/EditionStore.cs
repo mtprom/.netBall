@@ -46,12 +46,15 @@ public class EditionStore(string root, string source)
     // From here an edition without a lead is published too, because no later run will do much better.
     public static readonly TimeSpan LastCall = new(8, 30, 0);
 
+    internal static string PrintedId(Shortlist list, Story s) =>
+        FormattableString.Invariant($"{list.Edition:yyyy-MM-dd}-{s.GameId}-{s.Angle}-{s.PlayerId ?? s.TeamId}");
+
     // Everything a reader may see. The lead comes first and the other picks keep their order.
     public static PublishedEdition Public(Edition edition, string source, bool reconstructed = false, bool archive = false)
     {
         var list = edition.List;
         var stories = edition.Decision == "hold" ? [] : edition.Front;
-        string Id(Story s) => FormattableString.Invariant($"{list.Edition:yyyy-MM-dd}-{s.GameId}-{s.Angle}-{s.PlayerId ?? s.TeamId}");
+        string Id(Story s) => PrintedId(list, s);
         PublishedStory Print(Story story, int place)
         {
             var article = story.Article;

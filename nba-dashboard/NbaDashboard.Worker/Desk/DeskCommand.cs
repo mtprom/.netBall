@@ -35,6 +35,8 @@ public static class DeskCommand
                 return Print(DeskDemo.Run(date, incomplete: scenario == "incomplete"));
             }
 
+            if (args is ["demo-cards", var folder]) return DeskDemo.Cards(folder);
+
             var today = DateOnly.FromDateTime(Now());
             var root = Environment.GetEnvironmentVariable("DESK_DIR") ?? "/desk";
             var store = new EditionStore(root, EditionSource.Nba);

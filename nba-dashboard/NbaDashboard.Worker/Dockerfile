@@ -12,7 +12,8 @@ RUN dotnet restore "NbaDashboard.Worker/NbaDashboard.Worker.csproj"
 
 COPY . .
 WORKDIR "/src/NbaDashboard.Worker"
-RUN dotnet publish -c Release -o /app/publish
+# Skia ships a library for every platform. Keep only this one, or the image grows by about 400 MB.
+RUN dotnet publish -c Release --use-current-runtime --self-contained false -o /app/publish
 
 FROM base AS final
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*

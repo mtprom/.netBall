@@ -15,6 +15,7 @@ public partial class TelegramDeskTests
         await Tap(Button("Hold"));
         var stale = Button("Release hold");
         var held = Current;
+        var before = picture;
         var corrected = scoreChanged
             ? limited with { Finals = ["AAA 97 · BBB 99"] }
             : limited with { Reason = "Two games pending" };
@@ -24,10 +25,10 @@ public partial class TelegramDeskTests
         bot = NewBot();
         await Tap(stale);
         Assert.Equal("hold", Current.Decision);
-        var text = card.GetProperty("text").GetString();
-        Assert.Contains(corrected.Reason!, text);
-        Assert.Contains(corrected.Finals![0], text);
-        Assert.Contains("Evidence changed", text);
+        Assert.Contains(corrected.Reason!, Caption);
+        Assert.Contains("Evidence changed", Caption);
+        // The scores are drawn, so a corrected one shows as a different picture.
+        Assert.Equal(scoreChanged, !before!.SequenceEqual(picture!));
         store.Tick(now, corrected);
         Assert.Equal(held.Revision + 1, Current.Revision);
         await Tap(Button("Release hold"));

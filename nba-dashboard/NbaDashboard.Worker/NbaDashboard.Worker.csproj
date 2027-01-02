@@ -18,6 +18,19 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.*" />
   </ItemGroup>
 
+  <!-- Draws the Telegram cards. Both packages are MIT, and the Linux one needs no system libraries. -->
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="3.*" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.*" />
+  </ItemGroup>
+
+  <!-- The cards print the paper's own portraits and type. Skia cannot read woff2, so the fonts are TTF copies. -->
+  <ItemGroup>
+    <Content Include="Desk/fonts/*" Link="art/fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../nba-frontend/src/assets/portraits/*.webp" Link="art/portraits/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../nba-frontend/src/data/portraits.json" Link="art/portraits.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\NbaDashboard.Core\NbaDashboard.Core.csproj" />
     <ProjectReference Include="..\NbaDashboard.Infrastructure\NbaDashboard.Infrastructure.csproj" />

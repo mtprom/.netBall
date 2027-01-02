@@ -8,7 +8,10 @@ namespace NbaDashboard.Worker.Desk;
 public sealed class TelegramDesk
 {
     private record Session(long Owner, long Offset = 0, DateOnly Date = default, long Card = 0,
-        int Page = 0, string Stamp = "", long Prompt = 0, string Field = "", string Key = "", long Generation = 0);
+        int Page = 0, string Stamp = "", long Prompt = 0, string Field = "", string Key = "", long Generation = 0,
+        string Screen = "front", bool Photo = false, long[]? Drafts = null, string Seen = "");
+    /// <summary>A call that carries a picture. Fields name it "photo", or "attach://photo" inside media.</summary>
+    public sealed record Upload(object Fields, byte[] Photo);
     private readonly EditionStore store;
     private readonly string path;
     private readonly Func<DateTime> now;
@@ -39,10 +42,11 @@ public sealed class TelegramDesk
         async Task<JsonElement> Call(string method, object body)
         {
             // Never emit request URLs or exceptions containing the bot token.
-            using var response = await http.PostAsJsonAsync($"https://api.telegram.org/bot{token}/{method}", body);
+            using HttpContent content = body is Upload upload ? Form(upload) : JsonContent.Create(body, body.GetType());
+            using var response = await http.PostAsync($"https://api.telegram.org/bot{token}/{method}", content);
             var json = await response.Content.ReadFromJsonAsync<JsonElement>();
             if (json.TryGetProperty("result", out var result)) return result;
-            if (method == "editMessageText" && json.TryGetProperty("description", out var error) &&
+            if (method is "editMessageText" or "editMessageMedia" && json.TryGetProperty("description", out var error) &&
                 error.GetString()!.Contains("message is not modified")) return default;
             throw new HttpRequestException($"Telegram {method} failed.", null, response.StatusCode);
         }
@@ -85,6 +89,17 @@ public sealed class TelegramDesk
         }
     }
 
+    public static MultipartFormDataContent Form(Upload upload)
+    {
+        var form = new MultipartFormDataContent();
+        foreach (var field in JsonSerializer.SerializeToElement(upload.Fields).EnumerateObject())
+            form.Add(new StringContent(field.Value.ValueKind == JsonValueKind.String ? field.Value.GetString()! : field.Value.GetRawText()), field.Name);
+        var photo = new ByteArrayContent(upload.Photo);
+        photo.Headers.ContentType = new("image/jpeg");
+        form.Add(photo, "photo", "card.jpg");
+        return form;
+    }
+
     private void Save(Session next)
     {
         using (var file = File.Create(path + ".tmp"))
@@ -119,8 +134,16 @@ public sealed class TelegramDesk
             chat.GetProperty("id").GetInt64() == state.Owner && sender.GetProperty("id").GetInt64() == state.Owner;
     }
 
+    // The prefix redraws today's card after the bot itself changes.
     private static string Stamp(Edition e, DateTime time) =>
-        $"{e.Version}-{e.Revision}-{e.Status}-{(time.Hour < 7 ? "open" : "closed")}";
+        $"picture-{e.Version}-{e.Revision}-{e.Status}-{(time.Hour < 7 ? "open" : "closed")}";
+
+    private async Task Delete(long message)
+    {
+        // Only tidies the chat. Telegram refuses after two days, or when the editor got there first.
+        try { await call("deleteMessage", new { chat_id = state.Owner, message_id = message }); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+    }
 
     private async Task Refresh(bool resend = false)
     {
@@ -132,77 +155,142 @@ public sealed class TelegramDesk
         if (state.Stamp == stamp && !resend) return;
         var fresh = resend || date != state.Date || state.Card == 0;
         var stories = e.List.Stories;
-        var lead = Array.IndexOf(stories, e.Lead);
-        var page = fresh || state.Page >= stories.Length ? Math.Max(0, lead) : state.Page;
+        // Ranks move when the evidence does, so follow the story and not its number.
+        var page = fresh ? -1 : Array.FindIndex(stories, s => s.Key == state.Key);
+        // New evidence and publication go back to the front page, where the notice and the stamp are.
+        var seen = $"{e.Version}-{e.Status}";
+        var screen = page < 0 || state.Seen != seen ? "front" : state.Screen;
+        page = Math.Max(0, page);
         var generation = state.Generation + 1;
+        var open = time.Hour < 7 && e.Status != "published";
+        var held = e.Decision == "hold";
+        Dictionary<string, object> Button(string label, string action, string? style = null)
+        {
+            var button = new Dictionary<string, object> { ["text"] = label, ["callback_data"] = $"{generation}:{page}:{action}" };
+            if (style != null) button["style"] = style;
+            return button;
+        }
+        var holding = held ? Button("Release hold", "release", "success") : Button("Hold", "hold", "danger");
+        var stampText = e.Status == "published" ? "PUBLISHED" : held ? "HELD" : null;
         var rows = new List<object[]>();
-        object Button(string text, string action) => new { text, callback_data = $"{generation}:{page}:{action}" };
-        var text = $"Morning Paper · {date:MMM d}\n";
+        var caption = "";
+        string plain;
+        Func<byte[]> draw;
         if (stories.Length == 0)
         {
-            var held = e.Decision == "hold";
-            text += e.List.Blocker ?? "No NBA games yesterday.";
-            text += e.Status == "published" ? "\n\nPublished without a lead story."
-                : held ? "\n\nOn hold. Nothing will run."
-                : e.List.Blocker == null ? "\n\nThe quiet-day edition is scheduled for 7 AM."
-                : "\n\nIf this doesn’t clear, an edition without a lead may run at 8:30 AM.";
-            if (time.Hour < 7 && e.Status != "published")
-                rows.Add([held ? Button("Release hold", "release") : Button("Hold", "hold")]);
+            screen = "front";
+            var title = e.List.Blocker ?? "No NBA games yesterday";
+            plain = string.Join("\n", [title, .. e.List.Finals ?? []]);
+            caption = e.Status == "published" ? "Published without a lead story."
+                : held ? "Nothing prints until you release it."
+                : e.List.Blocker == null ? "Out at 7:00 AM"
+                : "If this doesn’t clear, an edition without a lead may run at 8:30 AM.";
+            draw = () => DeskArt.Empty(e, title, stampText);
+            if (open) rows.Add([holding]);
         }
         else
         {
-            var story = stories[page];
-            var slot = Array.FindIndex(e.Front, s => s.Key == story.Key);
-            var copy = e.Copy?.GetValueOrDefault(story.Key);
-            var headline = copy?.Headline ?? story.Headline;
-            var intro = copy?.Intro ?? story.Article?.Summary ?? story.Result;
-            var position = slot switch { 0 => "Lead", -1 => "Reading Room", _ => $"Brief {slot}" };
-            text += $"{e.Status} · Automatic lead A · {position}\n{(char)('A' + page)} · {page + 1} of {stories.Length}\n{headline}\n";
-            if (page == lead && e.Tagline != null) text += $"“{e.Tagline}”\n";
-            text += $"{intro}\n{story.Result} · Game {story.GameId}\n";
-            text += story.Article?.SeasonChecked == true ? "Season log checked" : "Box score only";
-            if (story.Points != null) text += $" · {story.Player} {story.Points} points";
-            if (stories.Length > 1) rows.Add([Button("‹ Previous", "prev"), Button("Next ›", "next")]);
-            if (time.Hour < 7 && e.Status != "published")
+            var cards = DeskArt.Cards(e);
+            var card = cards[page];
+            var copy = e.Copy?.GetValueOrDefault(stories[page].Key);
+            var intro = copy?.Intro ?? stories[page].Article?.Summary ?? stories[page].Result;
+            var editable = open && !held;
+            plain = card.Story.Headline;
+            draw = () => DeskArt.Story(card, page, cards.Length, card.Slot == 0 ? e.Tagline : null);
+            switch (screen)
             {
-                text += "\n\nEdit until 7 AM Chicago time.";
-                if (e.Decision == "hold") rows.Add([Button("Release hold", "release")]);
-                else
-                {
-                    if (page != lead) rows.Add([Button($"Choose {(char)('A' + page)}", "pick")]);
-                    rows.Add([Button("Brief 1", "brief1"), Button("Brief 2", "brief2"), Button("Demote", "off")]);
-                    rows.Add([Button("Next headline", "cycle"), Button("Edit headline", "headline"), Button("Edit intro", "intro")]);
-                    if (page == lead)
-                        rows.Add(e.Tagline == null ? [Button("Add tagline", "tag")] :
-                            [Button("Edit tagline", "tag"), Button("Remove tagline", "clear")]);
-                    rows.Add([Button("Hold", "hold")]);
-                }
+                case "all":
+                    plain = string.Join("\n", cards.Select((c, i) => $"{i + 1}. {c.Story.Headline}"));
+                    draw = () => DeskArt.All(cards);
+                    rows.AddRange(cards.Select((_, i) => Button($"{i + 1}", $"s{i}")).Chunk(5));
+                    rows.Add([Button("Front page", "front")]);
+                    break;
+                case "proof":
+                    plain = $"{intro}\n{card.Story.ResultText}";
+                    draw = () => DeskArt.Proof(card, intro);
+                    rows.Add([Button("‹ Back", "story")]);
+                    break;
+                case "move" when editable:
+                    rows.Add([.. new[] { "Lead", "Brief 1", "Brief 2" }.Select((name, i) => (name, i)).Where(x => x.i != card.Slot)
+                        .Select(x => Button(x.name, x.i == 0 ? "pick" : $"brief{x.i}"))]);
+                    rows.Add(card.Slot < 0 ? [Button("‹ Back", "story")] : [Button("‹ Back", "story"), Button("Take off the page", "off")]);
+                    break;
+                case "words" when editable:
+                    caption = intro;
+                    rows.Add([Button("Headline", "headline"), Button("Intro", "intro"), Button("Swap headline", "cycle")]);
+                    if (card.Slot == 0)
+                        rows.Add(e.Tagline == null ? [Button("Add tagline", "tag")] : [Button("Edit tagline", "tag"), Button("Remove tagline", "clear")]);
+                    rows.Add([Button("‹ Back", "story")]);
+                    break;
+                case "front":
+                    var front = cards.Select((c, i) => (c, i)).Where(x => x.c.Slot >= 0).OrderBy(x => x.c.Slot).ToArray();
+                    plain = string.Join("\n", front.Select(x => $"{(x.c.Slot == 0 ? "Lead" : $"Brief {x.c.Slot}")}: {x.c.Story.Headline}"));
+                    draw = () => DeskArt.Front(e, cards, stampText);
+                    caption = e.Status == "published" ? "This is today’s paper."
+                        : held ? "Nothing prints until you release it."
+                        : e.List.Blocker ?? (open ? "Out at 7:00 AM" : "Editing closed.");
+                    rows.Add([.. front.Select(x => Button(DeskArt.Short(x.c.Story), $"s{x.i}"))]);
+                    var more = Button($"See all {cards.Length}", "all");
+                    rows.Add(open ? [more, holding] : [more]);
+                    break;
+                default:
+                    // Also where an editing menu lands once editing has closed.
+                    screen = "story";
+                    rows.Add(cards.Length > 1 ? [Button("‹", "prev"), Button("Front page", "front"), Button("›", "next")] : [Button("Front page", "front")]);
+                    if (editable && card.Slot != 0) rows.Add([Button("Make it the lead", "pick", "primary")]);
+                    rows.Add(editable ? [Button("Words", "words"), Button("Move", "move"), Button("Proof", "proof")] : [Button("Proof", "proof")]);
+                    break;
             }
-            else if (e.Status != "published") text += "\nEditing closed.";
         }
-        if (e.Notice != null) text += $"\n{e.Notice}";
-        if (e.List.Reason != null) text += $"\n{e.List.Reason}";
-        if (e.List.Finals is { Length: > 0 } finals)
-            text += "\n" + string.Join("\n", finals);
-        if (e.List.Note != null) text += $"\n\n{e.List.Note}";
+        if (screen == "front")
+            caption = string.Join("\n", new[] { caption, e.Notice, e.List.Reason }.Where(line => line != null));
+        // A rehearsal is labelled here, so the label stays on every screen.
+        if (e.List.Note != null) caption = $"{caption}\n{e.List.Note}".Trim();
+        if (caption.Length > 1000) caption = caption[..1000];
+
+        byte[]? picture = null;
+        // Words are enough to edit with, so a picture that cannot be drawn never takes the controls away.
+        try { picture = draw(); }
+        catch (Exception ex) { Console.Error.WriteLine($"Telegram picture failed ({ex.GetType().Name}). Sending words."); }
+
         var markup = new { inline_keyboard = rows };
-        var card = state.Card;
-        if (fresh)
+        var message = state.Card;
+        async Task<long> Send()
         {
-            var sent = await call("sendMessage", new { chat_id = state.Owner, link_preview_options = new { is_disabled = true }, text, reply_markup = markup });
-            card = sent.GetProperty("message_id").GetInt64();
+            if (picture != null)
+            {
+                try
+                {
+                    var shown = await call("sendPhoto", new Upload(new { chat_id = state.Owner, caption, reply_markup = markup }, picture));
+                    return shown.GetProperty("message_id").GetInt64();
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest) { picture = null; }
+            }
+            var sent = await call("sendMessage", new { chat_id = state.Owner, link_preview_options = new { is_disabled = true },
+                text = $"{plain}\n\n{caption}".Trim(), reply_markup = markup });
+            return sent.GetProperty("message_id").GetInt64();
         }
+        // Telegram cannot turn a picture back into words.
+        if (fresh || picture == null && state.Photo) message = await Send();
         else
         {
-            try { await call("editMessageText", new { chat_id = state.Owner, message_id = card, link_preview_options = new { is_disabled = true }, text, reply_markup = markup }); }
-            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            try
             {
-                // The editor may have deleted the card.
-                await Refresh(true);
-                return;
+                if (picture != null)
+                    await call("editMessageMedia", new Upload(new { chat_id = state.Owner, message_id = message,
+                        media = new { type = "photo", media = "attach://photo", caption }, reply_markup = markup }, picture));
+                else
+                    await call("editMessageText", new { chat_id = state.Owner, message_id = message, link_preview_options = new { is_disabled = true },
+                        text = $"{plain}\n\n{caption}".Trim(), reply_markup = markup });
             }
+            // The editor may have deleted the card.
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest) { message = await Send(); }
         }
-        Save(state with { Card = card, Date = date, Page = page, Stamp = stamp, Prompt = 0, Generation = generation, Key = stories.ElementAtOrDefault(page)?.Key ?? "" });
+        var (old, prompt) = (state.Date == date && state.Card != message ? state.Card : 0, state.Prompt);
+        Save(state with { Card = message, Date = date, Page = page, Stamp = stamp, Prompt = 0, Generation = generation,
+            Key = stories.ElementAtOrDefault(page)?.Key ?? "", Screen = screen, Photo = picture != null, Seen = seen });
+        if (old != 0) await Delete(old);
+        if (prompt != 0) await Delete(prompt);
     }
 
     private async Task Tap(JsonElement query)
@@ -216,20 +304,30 @@ public sealed class TelegramDesk
             var e = store.Read(DateOnly.FromDateTime(time));
             var parts = data.GetString()!.Split(':');
             if (e == null || parts.Length != 3 || parts[0] != state.Generation.ToString() || state.Stamp != Stamp(e, time) || state.Date != e.List.Edition ||
-                parts[1] != state.Page.ToString() || (state.Page >= e.List.Stories.Length && parts[2] is not ("hold" or "reset" or "release"))) return;
+                parts[1] != state.Page.ToString() || (state.Page >= e.List.Stories.Length && parts[2] is not ("hold" or "release"))) return;
             var action = parts[2];
-            if (action is "next" or "prev")
+            var count = e.List.Stories.Length;
+            var target = action switch
             {
-                var n = e.List.Stories.Length;
-                Save(state with { Page = (state.Page + (action == "next" ? 1 : n - 1)) % n, Stamp = "", Prompt = 0 });
-                feedback = "Browsing only";
+                "next" => (state.Page + 1) % count,
+                "prev" => (state.Page + count - 1) % count,
+                ['s', .. var number] when int.TryParse(number, out var n) && n >= 0 && n < count => n,
+                "front" or "all" or "story" or "proof" or "move" or "words" => state.Page,
+                _ => -1
+            };
+            if (target >= 0)
+            {
+                // Browsing changes only the card.
+                var screen = action is "front" or "all" or "proof" or "move" or "words" ? action : "story";
+                Save(state with { Page = target, Key = e.List.Stories[target].Key, Screen = screen, Stamp = "" });
+                feedback = "";
                 return;
             }
             if (time.Hour >= 7 || e.Status == "published") return;
             if (action is "release" or "hold")
             {
                 store.Choose(time, e.Version, action, e.Revision);
-                feedback = action == "hold" ? "Publication held" : "Selection saved";
+                feedback = action == "hold" ? "Held" : "Released";
             }
             else if (e.Decision != "hold" && state.Key == e.List.Stories[state.Page].Key)
             {
@@ -243,21 +341,19 @@ public sealed class TelegramDesk
                         _ => EditionStore.StorySlot.OffPage
                     };
                     store.Move(time, e.Version, e.Revision, state.Key, slot);
-                    feedback = "Placement saved";
+                    // Back to the front page, where the change shows.
+                    Save(state with { Screen = "front", Stamp = "" });
+                    feedback = action switch { "pick" => "New lead", "off" => "Off the page", _ => "Moved" };
                 }
                 else if (action is "cycle" or "clear")
                 {
                     store.Write(time, e.Version, e.Revision, state.Key, action == "clear" ? "tag" : action, null);
-                    feedback = "Copy updated";
+                    feedback = "Saved";
                 }
                 else if (action is "headline" or "intro" || action == "tag" && state.Key == e.Lead?.Key)
                 {
-                    var field = action == "tag" ? "tagline" : action;
-                    var sent = await call("sendMessage", new { chat_id = state.Owner,
-                        text = $"Reply with the public {field} for story {(char)('A' + state.Page)}. One line, up to {(action == "tag" ? 120 : action == "intro" ? 500 : 160)} UTF-16 units.",
-                        reply_markup = new { force_reply = true } });
-                    Save(state with { Prompt = sent.GetProperty("message_id").GetInt64(), Field = action });
-                    feedback = "Reply to the prompt";
+                    await Ask(action, $"New {(action == "tag" ? "tagline" : action)} for {DeskArt.Short(DeskArt.Cards(e)[state.Page].Story)}? Reply with one line, up to {Limit(action)} characters.");
+                    feedback = "";
                 }
             }
         }
@@ -269,6 +365,16 @@ public sealed class TelegramDesk
         }
     }
 
+    private static int Limit(string field) => field switch { "tag" => 120, "intro" => 500, _ => 160 };
+
+    private async Task Ask(string field, string text)
+    {
+        var old = state.Prompt;
+        var sent = await call("sendMessage", new { chat_id = state.Owner, text, reply_markup = new { force_reply = true } });
+        Save(state with { Prompt = sent.GetProperty("message_id").GetInt64(), Field = field });
+        if (old != 0) await Delete(old);
+    }
+
     private async Task Reply(JsonElement m)
     {
         if (!m.TryGetProperty("from", out var from) || !Private(m, from) || !m.TryGetProperty("text", out var body)) return;
@@ -277,22 +383,30 @@ public sealed class TelegramDesk
         var e = store.Read(DateOnly.FromDateTime(time));
         if (text is "/desk" or "/start")
         {
-            if (e == null) await call("sendMessage", new { chat_id = state.Owner, text = "Waiting for today's shortlist." });
+            if (e == null) await call("sendMessage", new { chat_id = state.Owner, text = "Today’s paper isn’t ready yet. It arrives around 6:30 AM." });
             else await Refresh(true);
             return;
         }
         if (!m.TryGetProperty("reply_to_message", out var reply)) return;
-        var feedback = "That prompt expired. Open /desk to edit the current lead.";
+        var feedback = "That one expired. Send /desk for a fresh card.";
         if (e != null && time.Hour < 7 && state.Stamp == Stamp(e, time) && state.Prompt != 0 &&
             state.Prompt == reply.GetProperty("message_id").GetInt64() && state.Date == e.List.Edition &&
             e.List.Stories.ElementAtOrDefault(state.Page)?.Key == state.Key)
         {
-            try
+            var typed = m.TryGetProperty("message_id", out var own) ? own.GetInt64() : 0;
+            long[] drafts = [.. state.Drafts ?? [], typed];
+            try { store.Write(time, e.Version, e.Revision, state.Key, state.Field, text); }
+            catch (InvalidOperationException ex)
             {
-                store.Write(time, e.Version, e.Revision, state.Key, state.Field, text);
-                feedback = "Copy saved.";
+                // Their wording stays in the chat to copy from until a version of it is saved.
+                Save(state with { Drafts = drafts });
+                await Ask(state.Field, $"{ex.Message}\n\nReply here to try again.");
+                return;
             }
-            catch (InvalidOperationException ex) { feedback = ex.Message; }
+            // The redrawn card is the receipt. Only the back of the card prints the intro.
+            Save(state with { Screen = state.Field == "intro" ? "proof" : "story", Stamp = "", Drafts = null });
+            foreach (var draft in drafts.Where(id => id != 0)) await Delete(draft);
+            return;
         }
         await call("sendMessage", new { chat_id = state.Owner, text = feedback });
     }

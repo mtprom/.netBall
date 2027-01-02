@@ -48,6 +48,27 @@ public static class DeskDemo
         return (scores.ToArray(), games.ToArray());
     }
 
+    // Draws every Telegram picture from the fictional slate. Shows whether this machine can draw at all.
+    public static int Cards(string folder)
+    {
+        var date = new DateOnly(2026, 12, 12);
+        var (scores, games) = Fixture(date);
+        var list = MorningPaper.Select(date, scores, games);
+        var edition = new Edition(list, EditionStore.VersionOf(list), "auto", "ready");
+        var cards = DeskArt.Cards(edition);
+        Directory.CreateDirectory(folder);
+        foreach (var (name, picture) in new[]
+        {
+            ("front", DeskArt.Front(edition, cards, null)), ("held", DeskArt.Front(edition, cards, "HELD")),
+            ("story", DeskArt.Story(cards[0], 0, cards.Length, "The long way home.")), ("finish", DeskArt.Story(cards[^1], cards.Length - 1, cards.Length, null)),
+            ("proof", DeskArt.Proof(cards[0], cards[0].Story.Deck)), ("all", DeskArt.All(cards)),
+            ("empty", DeskArt.Empty(edition with { List = Shortlist.Quiet(date) }, "No NBA games yesterday", null))
+        })
+            File.WriteAllBytes(Path.Combine(folder, $"{name}.jpg"), picture);
+        Console.WriteLine($"Drew the cards in {folder}.");
+        return 0;
+    }
+
     public static object Run(string? choice = null) => Run(new DateOnly(2026, 12, 12), false, choice);
 
     public static object Run(DateOnly date, bool incomplete = false, string? choice = null)
