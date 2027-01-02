@@ -99,6 +99,80 @@ public class WorkerIngestionTests
     }
 
     [Fact]
+    public async Task SyncBoxScores_RefreshSavesACorrectionThatAnOrdinaryRunSkips()
+    {
+        using var db = CreateDbContext();
+        const string id = "0022400070";
+        var date = new DateOnly(2024, 11, 24);
+        var box = CreateTraditionalResponse(id);
+        var advanced = CreateAdvancedResponse(id);
+        var online = true;
+        var client = new ScriptedNbaStatsClient((endpoint, _) => endpoint switch
+        {
+            "leaguegamefinder" => CreateGameFinderResponse(id, "2024-11-24"),
+            "boxscoretraditionalv3" => online ? box : null,
+            "boxscoreadvancedv3" => online ? advanced : null,
+            _ => null,
+        });
+        var job = new SyncBoxScoresJob(client, db, NullLogger<SyncBoxScoresJob>.Instance);
+        await job.RunAsync(date);
+        box.BoxScoreTraditional.HomeTeam.Players.Single().Statistics.Points = 27;
+        advanced.BoxScoreAdvanced.HomeTeam.Players.Single().Statistics.PIE = 0.5;
+
+        await job.RunAsync(date);
+        Assert.Equal(28, (await db.Games.SingleAsync()).HomeScore);
+
+        await job.RefreshAsync(date);
+        Assert.Equal(27, (await db.Games.SingleAsync()).HomeScore);
+        Assert.Equal(27, (await db.PlayerGameStats.SingleAsync(s => s.PlayerId == 1628369)).Points);
+        Assert.Equal(0.5m, (await db.PlayerGameAdvanced.SingleAsync(a => a.PlayerId == 1628369)).Pie);
+        Assert.Equal(2, await db.PlayerGameStats.CountAsync());
+        Assert.True(await db.SyncStates.AnyAsync(s => s.Key == $"boxscore_{id}"));
+
+        // An outage keeps the saved numbers but no longer vouches for them.
+        online = false;
+        await job.RefreshAsync(date);
+        Assert.Equal(27, (await db.Games.SingleAsync()).HomeScore);
+        Assert.False(await db.SyncStates.AnyAsync(s => s.Key == $"boxscore_{id}"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SyncBoxScores_ARosterWithoutPointsIsNotABoxScore(bool bothTeams)
+    {
+        using var db = CreateDbContext();
+        const string id = "0022500900";
+        var box = CreateTraditionalResponse(id);
+        box.BoxScoreTraditional.HomeTeam.Players.Single().Statistics.Points = 0;
+        if (bothTeams) box.BoxScoreTraditional.AwayTeam.Players.Single().Statistics.Points = 0;
+        var client = new ScriptedNbaStatsClient((endpoint, _) => endpoint switch
+        {
+            "leaguegamefinder" => CreateGameFinderResponse(id, "2026-03-07"),
+            "boxscoretraditionalv3" => box,
+            "boxscoreadvancedv3" => CreateAdvancedResponse(id),
+            _ => null,
+        });
+        var job = new SyncBoxScoresJob(client, db, NullLogger<SyncBoxScoresJob>.Instance);
+        await job.RunAsync(new DateOnly(2026, 3, 7));
+        Assert.Empty(db.Games);
+        Assert.Empty(db.PlayerGameStats);
+        Assert.Equal("missing_traditional", (await db.SyncStates.SingleAsync(s => s.Key == $"boxscore_retry_{id}")).Value);
+
+        // A game already saved that way is found again and repaired.
+        box = CreateTraditionalResponse(id);
+        await job.RunAsync(new DateOnly(2026, 3, 7));
+        var game = await db.Games.SingleAsync();
+        game.HomeScore = game.VisitorScore = 0;
+        foreach (var line in db.PlayerGameStats) line.Points = 0;
+        await db.SaveChangesAsync();
+        Assert.Equal(1, (await job.InspectSeasonAsync(2025)).IncompleteGames);
+        await job.RunForSeasonAsync(2025);
+        Assert.Equal((28, 24), (game.HomeScore, game.VisitorScore));
+        Assert.Equal(1, (await job.InspectSeasonAsync(2025)).CompleteGames);
+    }
+
+    [Fact]
     public async Task SyncBoxScores_OlderGameDoesNotUndoATrade()
     {
         using var db = CreateDbContext();
@@ -109,6 +183,10 @@ public class WorkerIngestionTests
         moved.JerseyNum = "77";
         traded.BoxScoreTraditional.HomeTeam.Players.Remove(moved);
         traded.BoxScoreTraditional.AwayTeam.Players.Add(moved);
+        // Boston still needs someone who scored, or this is not a finished box score.
+        var stayed = CreateTraditionalResponse("0022400050").BoxScoreTraditional.HomeTeam.Players.Single();
+        stayed.PersonId = 1627759;
+        traded.BoxScoreTraditional.HomeTeam.Players.Add(stayed);
         var dates = new Dictionary<string, string> { ["2024-10-24"] = "0022400010", ["2024-11-20"] = "0022400050", ["2024-11-22"] = "0022400060" };
         var client = new ScriptedNbaStatsClient((endpoint, parameters) => endpoint switch
         {

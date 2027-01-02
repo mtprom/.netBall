@@ -76,7 +76,7 @@ public static class DeskCommand
             if (args[0] == "sync-yesterday")
             {
                 using var logs = LoggerFactory.Create(b => b.AddSimpleConsole());
-                await new SyncBoxScoresJob(nba, db, logs.CreateLogger<SyncBoxScoresJob>()).RunAsync(yesterday);
+                await new SyncBoxScoresJob(nba, db, logs.CreateLogger<SyncBoxScoresJob>()).RefreshAsync(yesterday);
                 // A past season arriving after the first draft would turn a season high into a career high
                 // and hold the paper, so once there is a draft it waits for tomorrow.
                 int? missing = store.Read(today) == null ? await SeasonDesk.KeepPastLogs(nba, yesterday, root) : null;

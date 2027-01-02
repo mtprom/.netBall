@@ -26,7 +26,7 @@ public class SyncBoxScoresJob
     {
         if (targetDate.HasValue)
         {
-            await RunForDateAsync(targetDate.Value, ct);
+            await RunForDateAsync(targetDate.Value, refresh: false, ct);
             return;
         }
 
@@ -39,11 +39,14 @@ public class SyncBoxScoresJob
         foreach (var date in dates)
         {
             ct.ThrowIfCancellationRequested();
-            await RunForDateAsync(date, ct);
+            await RunForDateAsync(date, refresh: false, ct);
         }
 
         _logger.LogInformation("SyncBoxScoresJob complete for rolling sweep");
     }
+
+    // Downloads a whole night again and saves any correction, even to games that look complete.
+    public Task RefreshAsync(DateOnly date, CancellationToken ct = default) => RunForDateAsync(date, refresh: true, ct);
 
     // Compare with the provider even when a completed-season cursor exists. No writes.
     public async Task<SeasonCoverageAudit> InspectSeasonAsync(int seasonStartYear, CancellationToken ct = default)
@@ -182,7 +185,7 @@ public class SyncBoxScoresJob
         await _db.SaveChangesAsync(ct);
     }
 
-    private async Task RunForDateAsync(DateOnly date, CancellationToken ct)
+    private async Task RunForDateAsync(DateOnly date, bool refresh, CancellationToken ct)
     {
         var dateStr = date.ToString("yyyy-MM-dd");
         _logger.LogInformation("SyncBoxScoresJob starting for {Date}", dateStr);
@@ -203,7 +206,7 @@ public class SyncBoxScoresJob
             ct.ThrowIfCancellationRequested();
 
             var season = await UpsertSeasonAsync(SeasonStartYearForDate(gameDate), ct);
-            if (await IsGameAlreadyCompleteAsync(gameId, ct))
+            if (!refresh && await IsGameAlreadyCompleteAsync(gameId, ct))
             {
                 completed++;
                 continue;
@@ -325,7 +328,9 @@ public class SyncBoxScoresJob
             ct);
 
         var trad = tradResp?.BoxScoreTraditional;
-        if (trad == null)
+        // Before a game starts the NBA lists both rosters with no points. That is not a box score, and
+        // saving it would hide the real one.
+        if (trad == null || trad.HomeTeam.Players.Sum(p => p.Statistics.Points) == 0 || trad.AwayTeam.Players.Sum(p => p.Statistics.Points) == 0)
         {
             _logger.LogWarning("No traditional data for {GameId}", gameId);
             return new GameSyncAttempt(false, "missing_traditional");
@@ -383,34 +388,31 @@ public class SyncBoxScoresJob
 
             if (existing == null)
             {
-                _db.PlayerGameStats.Add(new PlayerGameStats
-                {
-                    GameId = gameId,
-                    PlayerId = p.PersonId,
-                    TeamId = teamId,
-                    StartPosition = p.Position,
-                    Minutes = s.MinutesDecimal(),
-                    Points = s.Points,
-                    Rebounds = s.ReboundsTotal,
-                    Assists = s.Assists,
-                    Steals = s.Steals,
-                    Blocks = s.Blocks,
-                    Turnovers = s.Turnovers,
-                    PersonalFouls = s.FoulsPersonal,
-                    PlusMinus = (int)s.PlusMinusPoints,
-                    FieldGoalsMade = s.FieldGoalsMade,
-                    FieldGoalsAttempted = s.FieldGoalsAttempted,
-                    FieldGoalPct = (decimal)s.FieldGoalsPercentage,
-                    ThreePointersMade = s.ThreePointersMade,
-                    ThreePointersAttempted = s.ThreePointersAttempted,
-                    ThreePointPct = (decimal)s.ThreePointersPercentage,
-                    FreeThrowsMade = s.FreeThrowsMade,
-                    FreeThrowsAttempted = s.FreeThrowsAttempted,
-                    FreeThrowPct = (decimal)s.FreeThrowsPercentage,
-                    OffensiveRebounds = s.ReboundsOffensive,
-                    DefensiveRebounds = s.ReboundsDefensive,
-                });
+                existing = new PlayerGameStats { GameId = gameId, PlayerId = p.PersonId };
+                _db.PlayerGameStats.Add(existing);
             }
+            existing.TeamId = teamId;
+            existing.StartPosition = p.Position;
+            existing.Minutes = s.MinutesDecimal();
+            existing.Points = s.Points;
+            existing.Rebounds = s.ReboundsTotal;
+            existing.Assists = s.Assists;
+            existing.Steals = s.Steals;
+            existing.Blocks = s.Blocks;
+            existing.Turnovers = s.Turnovers;
+            existing.PersonalFouls = s.FoulsPersonal;
+            existing.PlusMinus = (int)s.PlusMinusPoints;
+            existing.FieldGoalsMade = s.FieldGoalsMade;
+            existing.FieldGoalsAttempted = s.FieldGoalsAttempted;
+            existing.FieldGoalPct = (decimal)s.FieldGoalsPercentage;
+            existing.ThreePointersMade = s.ThreePointersMade;
+            existing.ThreePointersAttempted = s.ThreePointersAttempted;
+            existing.ThreePointPct = (decimal)s.ThreePointersPercentage;
+            existing.FreeThrowsMade = s.FreeThrowsMade;
+            existing.FreeThrowsAttempted = s.FreeThrowsAttempted;
+            existing.FreeThrowPct = (decimal)s.FreeThrowsPercentage;
+            existing.OffensiveRebounds = s.ReboundsOffensive;
+            existing.DefensiveRebounds = s.ReboundsDefensive;
         }
         await _db.SaveChangesAsync(ct);
 
@@ -439,26 +441,23 @@ public class SyncBoxScoresJob
 
             if (existing == null)
             {
-                _db.PlayerGameAdvanced.Add(new PlayerGameAdvanced
-                {
-                    GameId = gameId,
-                    PlayerId = p.PersonId,
-                    TeamId = teamId,
-                    Minutes = s.MinutesDecimal(),
-                    OffRating = (decimal)s.OffensiveRating,
-                    DefRating = (decimal)s.DefensiveRating,
-                    NetRating = (decimal)s.NetRating,
-                    AstPct = (decimal)s.AssistPercentage,
-                    OrebPct = (decimal)s.OffensiveReboundPercentage,
-                    DrebPct = (decimal)s.DefensiveReboundPercentage,
-                    RebPct = (decimal)s.ReboundPercentage,
-                    EfgPct = (decimal)s.EffectiveFieldGoalPercentage,
-                    TsPct = (decimal)s.TrueShootingPercentage,
-                    UsgPct = (decimal)s.UsagePercentage,
-                    Pace = (decimal)s.Pace,
-                    Pie = (decimal)s.PIE,
-                });
+                existing = new PlayerGameAdvanced { GameId = gameId, PlayerId = p.PersonId };
+                _db.PlayerGameAdvanced.Add(existing);
             }
+            existing.TeamId = teamId;
+            existing.Minutes = s.MinutesDecimal();
+            existing.OffRating = (decimal)s.OffensiveRating;
+            existing.DefRating = (decimal)s.DefensiveRating;
+            existing.NetRating = (decimal)s.NetRating;
+            existing.AstPct = (decimal)s.AssistPercentage;
+            existing.OrebPct = (decimal)s.OffensiveReboundPercentage;
+            existing.DrebPct = (decimal)s.DefensiveReboundPercentage;
+            existing.RebPct = (decimal)s.ReboundPercentage;
+            existing.EfgPct = (decimal)s.EffectiveFieldGoalPercentage;
+            existing.TsPct = (decimal)s.TrueShootingPercentage;
+            existing.UsgPct = (decimal)s.UsagePercentage;
+            existing.Pace = (decimal)s.Pace;
+            existing.Pie = (decimal)s.PIE;
         }
         await _db.SaveChangesAsync(ct);
 
@@ -486,10 +485,13 @@ public class SyncBoxScoresJob
     }
 
     // Both feeds must cover the same nonempty set of players within each game. That cannot show a player
-    // missing from both, which MinutesShortAsync looks for.
+    // missing from both, which MinutesShortAsync looks for. The rows must also add up to both stored scores,
+    // which fails for a game saved before it was played and for an update that was cut short.
     private static IQueryable<GameCoverage> ProjectCoverage(IQueryable<Game> games) =>
         games.Select(g => new GameCoverage(g.Id,
-            g.PlayerGameStats.Any()
+            g.HomeScore > 0 && g.VisitorScore > 0
+            && g.PlayerGameStats.Where(s => s.TeamId == g.HomeTeamId).Sum(s => s.Points) == g.HomeScore
+            && g.PlayerGameStats.Where(s => s.TeamId == g.VisitorTeamId).Sum(s => s.Points) == g.VisitorScore
             && g.PlayerGameStats.All(s => g.PlayerGameAdvanced.Any(a => a.PlayerId == s.PlayerId))
             && g.PlayerGameAdvanced.All(a => g.PlayerGameStats.Any(s => s.PlayerId == a.PlayerId))));
 
