@@ -20,6 +20,11 @@ public static class DeskCommand
     {
         try
         {
+            if (args is ["archive-preview"])
+            {
+                ArchiveReplay.Run(Console.In, Console.Out);
+                return 0;
+            }
             if (args is ["demo"] or ["demo", _]) return Print(DeskDemo.Run(args.ElementAtOrDefault(1)));
             if (args is ["demo", ..])
             {

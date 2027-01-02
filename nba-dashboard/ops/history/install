@@ -1,0 +1,29 @@
+#!/bin/bash
+# Only a checked schema dump produced by our isolated PG16 trial is accepted.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+db=$(cat trial-db)
+[[ "$db" =~ ^trial_[0-9]+$ ]]
+stage() { docker exec -i netball-history-check psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$db"; }
+target() { docker exec -i nba-dashboard-db-1 sh -ec 'exec psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'; }
+test "$(echo 'SELECT current_database()' | target)" = nba_dashboard
+stage < check.sql
+if [[ $(echo "SELECT to_regnamespace('history_v570') IS NULL" | target) = t ]]; then
+    # CREATE SCHEMA in the dump also fails on a concurrent install. Never clean existing tables.
+    backup=$(mktemp ../backups/history-v570-XXXXXXXX.dump)
+    docker exec netball-history-check pg_dump -Fc -Z 1 -U postgres -d "$db" --schema=history_v570 > "$backup"
+    sha256sum "$backup" > "$backup.sha256"
+    docker exec -i nba-dashboard-db-1 sh -ec 'exec pg_restore -1 --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$backup"
+fi
+# Fresh restores have no planner statistics. Scope ANALYZE to this schema.
+target <<'SQL'
+SELECT format('ANALYZE %I.%I;', schemaname, relname)
+FROM pg_stat_user_tables WHERE schemaname='history_v570' AND last_analyze IS NULL \gexec
+SQL
+target < check.sql
+inventory='SELECT * FROM history_v570.sources ORDER BY source; SELECT reason,count(*) FROM history_v570.quarantine GROUP BY reason ORDER BY reason; SELECT count(*),sum(appearances),sum(points) FROM history_v570.coverage;'
+expected=$(echo "$inventory" | stage)
+actual=$(echo "$inventory" | target)
+test -n "$expected"
+diff -u <(echo "$expected") <(echo "$actual")
