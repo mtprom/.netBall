@@ -91,6 +91,13 @@ public class EditionStore(string root, string source)
     public static string VersionOf(Shortlist list) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
+            claims = ClaimsVersion(list), list.Reason, finals = list.Finals ?? [], list.Note
+        }, Json)))[..16];
+
+    // Pre-copy drafts used this fingerprint before the score strip was versioned.
+    internal static string ClaimsVersion(Shortlist list) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
             list.Edition, list.Blocker, list.Schedule,
             stories = list.Stories.Select(Claim)
         }, Json)))[..16];
@@ -99,7 +106,14 @@ public class EditionStore(string root, string source)
     private static Claimed Claim(Story s) => new(s.GameId, s.Angle, s.PlayerId, s.Points, s.Teammates, s.Headline, s.Result);
 
     // Compares the lists themselves. A draft saved by an earlier release has an older kind of version.
-    private static bool Same(Edition draft, Shortlist list) => VersionOf(draft.List) == VersionOf(list);
+    private static bool Same(Edition draft, Shortlist list)
+    {
+        // The earliest drafts had no score strip to correct.
+        var previous = draft.List.Finals == null && draft.Version != VersionOf(draft.List)
+            ? draft.List with { Finals = list.Finals }
+            : draft.List;
+        return VersionOf(previous) == VersionOf(list);
+    }
 
     // Season stories can arrive after an editor has chosen from the plain list. That is not new
     // evidence against the choice, so keep the list the editor saw instead of holding the paper.
@@ -291,7 +305,7 @@ public class EditionStore(string root, string source)
         var placement = old?.Placement;
         var saved = new Dictionary<string, string>(old?.SavedTaglines ?? []);
         var copy = new Dictionary<string, StoryCopy>(old?.Copy ?? []);
-        var notice = old?.Notice;
+        var notice = changed ? "Evidence changed. Review the updated edition." : old?.Notice;
         if (old != null)
         {
             if (old.Tagline != null && old.Front.FirstOrDefault() is { } previous)
@@ -300,7 +314,7 @@ public class EditionStore(string root, string source)
             foreach (var story in old.List.Stories)
             {
                 if (current.TryGetValue(story.Key, out var candidate) && Claim(story) == Claim(candidate) &&
-                    (old.Copy == null && old.History == null && old.Version != VersionOf(old.List) ||
+                    (old.Copy == null && old.History == null && old.Version != ClaimsVersion(old.List) && old.Version != VersionOf(old.List) ||
                      JsonSerializer.Serialize(story with { Priority = 0 }) == JsonSerializer.Serialize(candidate with { Priority = 0 }))) continue;
                 changed = true;
                 saved.Remove(story.Key);

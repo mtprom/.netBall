@@ -156,7 +156,6 @@ public sealed class TelegramDesk
             text += $"{intro}\n{story.Result} · Game {story.GameId}\n";
             text += story.Article?.SeasonChecked == true ? "Season log checked" : "Box score only";
             if (story.Points != null) text += $" · {story.Player} {story.Points} points";
-            if (e.Notice != null) text += $"\n{e.Notice}";
             if (stories.Length > 1) rows.Add([Button("‹ Previous", "prev"), Button("Next ›", "next")]);
             if (time.Hour < 7 && e.Status != "published")
             {
@@ -175,6 +174,10 @@ public sealed class TelegramDesk
             }
             else if (e.Status != "published") text += "\nEditing closed.";
         }
+        if (e.Notice != null) text += $"\n{e.Notice}";
+        if (e.List.Reason != null) text += $"\n{e.List.Reason}";
+        if (e.List.Finals is { Length: > 0 } finals)
+            text += "\n" + string.Join("\n", finals);
         if (e.List.Note != null) text += $"\n\n{e.List.Note}";
         var markup = new { inline_keyboard = rows };
         var card = state.Card;
