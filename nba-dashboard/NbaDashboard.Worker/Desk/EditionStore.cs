@@ -77,11 +77,13 @@ public class EditionStore(string root, string source)
         }
         // A team whose story is already in the paper has no second copy here.
         var printed = stories.Select(Id).ToHashSet();
+        var room = edition.Decision == "hold" ? [] : list.Stories.Where(s => printed.Add(Id(s))).ToArray();
         var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
         return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,
             limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, list.Note,
             stories.Select(Print).ToArray(), list.Finals ?? [], list.OnThisDay is { } past ? Print(past, 1) : null,
-            list.Teams?.Where(s => !printed.Contains(Id(s))).Select(s => Print(s, 1)).ToArray());
+            list.Teams?.Where(s => !printed.Contains(Id(s))).Select(s => Print(s, 1)).ToArray(),
+            room.Select(s => Print(s, 1)).ToArray());
     }
 
     // Names what an editor chose from. It covers the claims and not the file's layout, so adding a

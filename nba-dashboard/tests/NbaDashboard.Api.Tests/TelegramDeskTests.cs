@@ -160,7 +160,7 @@ public partial class TelegramDeskTests : IDisposable
     {
         store.Tick(now, Shortlist.Unconfirmed(list.Edition));
         await bot.Poll();
-        Assert.Contains("runs at 8:30 AM", card.GetProperty("text").GetString());
+        Assert.Contains("may run at 8:30 AM", card.GetProperty("text").GetString());
         await Tap(Button("Hold"));
         Assert.Equal("held", Current.Status);
         Assert.Contains("On hold", card.GetProperty("text").GetString());

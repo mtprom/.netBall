@@ -21,7 +21,7 @@ At about 6:30 AM Chicago time the bot sends a card when a draft becomes availabl
 - Send /desk for a fresh card. Previous and Next browse up to ten ranked stories without changing the draft. Choose promotes a story. Brief 1 and Brief 2 insert it behind the lead, and Demote removes it from the front. A vacant earlier slot fills first.
 - Next headline cycles generated wording. Edit headline (160 UTF-16 units), Edit intro (500) and Add tagline (120, lead only) take one plain line as a direct reply to the latest prompt. Check the updated card. The tagline moves the intro to the opening paragraph. Moving a story preserves its copy. A new card, navigation or a draft change expires the prompt.
 - For numbers, use the featured scorer and the verified total, such as “Lake scored 51 points”, or repeat the exact headline, result or summary. Review claims yourself. Checks flag unfamiliar names, numbers and comparison words but cannot verify arbitrary prose. Corrections retire affected edits and retain private history. If the lead disappears, the highest ranked remaining story takes over. Check /desk for refreshed evidence.
-- Hold blocks every retry until Release hold. Editing closes at 7 AM Chicago time. Without a reply the saved edition runs at 7, or at 8:30 without a lead if verification remains blocked. Polling is independent of publication.
+- Hold blocks every retry until Release hold. Editing closes at 7 AM Chicago time. The desk targets 7 AM and can publish without a lead from 8:30 until 9 AM if verification remains blocked. An outage can prevent publication. Demoted and unplaced picks appear in the Reading Room with their current headline and intro. Taglines apply only to the lead. Polling is independent of publication.
 
 ## One-time Linux setup
 

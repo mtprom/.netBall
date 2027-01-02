@@ -18,7 +18,7 @@ export function writeTeamEdition(id: number | null) {
 
 /** The paper's own story about a team comes before the one written only for its edition. */
 export const teamStory = (paper: Paper, team: number): Story | null =>
-  [...paper.stories, ...paper.teamStories ?? []].find(story => story.teamId === team) ?? null
+  [...paper.stories, ...paper.readingRoom ?? [], ...paper.teamStories ?? []].find(story => story.teamId === team) ?? null
 
 /** The paper with the team's story in front. The regular stories follow it. */
 export const teamPaper = (paper: Paper, story: Story): Paper =>

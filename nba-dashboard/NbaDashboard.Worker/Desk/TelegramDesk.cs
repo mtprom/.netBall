@@ -138,8 +138,8 @@ public sealed class TelegramDesk
             text += e.List.Blocker ?? "No NBA games yesterday.";
             text += e.Status == "published" ? "\n\nPublished without a lead story."
                 : held ? "\n\nOn hold. Nothing will run."
-                : e.List.Blocker == null ? "\n\nThe quiet-day edition runs at 7 AM."
-                : "\n\nIf this doesn’t clear, an edition without a lead runs at 8:30 AM.";
+                : e.List.Blocker == null ? "\n\nThe quiet-day edition is scheduled for 7 AM."
+                : "\n\nIf this doesn’t clear, an edition without a lead may run at 8:30 AM.";
             if (time.Hour < 7 && e.Status != "published")
                 rows.Add([held ? Button("Release hold", "release") : Button("Hold", "hold")]);
         }

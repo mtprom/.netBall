@@ -38,8 +38,16 @@ public partial class TelegramDeskTests
         await Reply(sent, "Lake at the buzzer");
         await Tap(Button("Brief 2"));
         await Tap(Button("Choose J"));
-        var print = EditionStore.Public(Current, "fictional").Stories[0];
+        var issue = EditionStore.Public(Current, "fictional");
+        Assert.Equal(7, issue.ReadingRoom.Length);
+        Assert.Equal(10, issue.Stories.Concat(issue.ReadingRoom).Select(s => s.Id).Distinct().Count());
+        var print = issue.Stories[0];
         Assert.Equal(("Lake · 50", "Lake at the buzzer", "  Lake <&> the crowd  "), (print.Headline, print.Deck, print.Body[0]));
+        await Tap(Button("Demote"));
+        var room = EditionStore.Public(Current, "fictional").ReadingRoom;
+        var moved = Assert.Single(room, story => story.Id == print.Id);
+        Assert.Equal(("Lake · 50", "  Lake <&> the crowd  "), (moved.Headline, moved.Deck));
+        await Tap(Button("Choose J"));
         await Tap(Button("Edit headline"));
         var pending = sent;
         var corrected = ten with { Stories = [.. ten.Stories[..9], sample with
