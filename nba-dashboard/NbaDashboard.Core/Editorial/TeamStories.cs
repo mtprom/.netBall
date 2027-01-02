@@ -7,18 +7,13 @@ namespace NbaDashboard.Core.Editorial;
 // Only for a slate that passed every check, so a team missing from the list did not play.
 internal static class TeamStories
 {
-    // Candidates come best first.
-    public static Story[] From(IReadOnlyList<Game> games, IReadOnlyList<Story> candidates, SeasonPicks? season)
+    // Ranked comes best first.
+    public static Story[] From(IReadOnlyList<Game> games, IReadOnlyList<Story> ranked, SeasonPicks? season)
     {
         return games.OrderBy(g => g.Id, StringComparer.Ordinal)
             .SelectMany(g => new[] { Best(g, g.VisitorTeamId), Best(g, g.HomeTeamId) }).ToArray();
 
-        Story Best(Game game, int team)
-        {
-            var own = candidates.Where(c => c.TeamId == team).ToList();
-            if (season != null) own = MorningPaper.AddSeason(own, season.For(team), games);
-            return own.FirstOrDefault() ?? Report(game, team, season?.Disputed);
-        }
+        Story Best(Game game, int team) => ranked.FirstOrDefault(c => c.TeamId == team) ?? Report(game, team, season?.Disputed);
     }
 
     // The team's leading scorer and the result. A shared lead, a player without a stored name, or points

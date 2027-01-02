@@ -64,8 +64,8 @@ public class EditionStore(string root, string source)
             return new(Id(story), article?.Place ?? "", copy?.Headline ?? story.Headline, tagline ?? intro ?? "",
                 [.. tagline == null ? [] : summary, .. article?.Body ?? []], article?.Game, story.Result, story.GameId,
                 story.TeamId, story.PlayerId, story.Player,
-                story.Points is { } points ? new(points.ToString(CultureInfo.InvariantCulture), "Points")
-                    : story.Angle == "finish" ? new("1", "Point margin") : null,
+                story.Figure ?? (story.Points is { } points ? new(points.ToString(CultureInfo.InvariantCulture), "Points")
+                    : story.Angle == "finish" ? new("1", "Point margin") : null),
                 story is { Points: { } own, Teammates: { } rest } ? [new(story.Player ?? "Featured player", own), new("Teammates", rest)] : null,
                 graphic != null && story.Scores is { } scores ? new(graphic, scores) : null, article?.Evidence,
                 // A game from an earlier year has nothing to do with last night, even with the same team.

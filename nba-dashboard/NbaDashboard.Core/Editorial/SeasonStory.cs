@@ -74,9 +74,11 @@ public sealed record SeasonStory(SeasonAngle Angle, ScoringWindow Window, TeamRe
 // The season stories strong enough to print, best first. Only one from LeadScore up can lead.
 public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> Briefs)
 {
-    // Every printable story, for the team editions.
+    // Every printable story, for the full list and the team editions.
     internal IReadOnlyList<SeasonStory> Ranked { get; init; } = [];
-    public SeasonPicks For(int team) => Pick([.. Ranked.Where(s => s.Featured.TeamId == team)]) with { Disputed = Disputed };
+
+    // What the other kinds of story are checked against, or null to leave them out.
+    public NightFacts? Facts { get; init; }
 
     // Teams whose points last night differ between the box score and the season log. Nobody knows
     // which is right, so no single-game claim about one of their players may print either.
@@ -86,7 +88,7 @@ public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> B
     public SeasonPicks WithoutStories() => new(null, []) { Disputed = Disputed };
 
     private const decimal LeadScore = 75m;
-    private const decimal PrintScore = 50m;
+    internal const decimal PrintScore = 50m;
 
     public static SeasonPicks From(IEnumerable<SeasonStory> stories)
     {
