@@ -1,0 +1,112 @@
+early,1946-11-27,1946-11-26,archive only
+early,1949-12-26,1949-12-25,archive only
+early,1954-02-14,1954-02-13,archive only
+early,1957-01-21,1957-01-20,archive only
+early,1962-03-03,1962-03-02,archive only
+early,1967-12-17,1967-12-16,archive only
+early,1972-01-10,1972-01-09,archive only
+early,1978-04-10,1978-04-09,archive only
+early,1983-12-14,1983-12-13,archive only
+early,1987-02-27,1987-02-26,archive only
+early,1990-03-29,1990-03-28,archive only
+early,1994-04-25,1994-04-24,archive only
+early,1996-11-03,1996-11-02,archive only
+early,2006-01-23,2006-01-22,archive only
+early,2012-02-05,2012-02-04,archive only
+dense,2015-11-21,2015-11-20,eleven or more games
+dense,2015-11-28,2015-11-27,eleven or more games
+missing-delayed,2016-01-24,2016-01-23,blizzard postponements
+trend,2016-01-31,2016-01-30,a scoring streak in the top three
+trend,2016-03-15,2016-03-14,a slump in the top three
+breakthrough,2016-03-16,2016-03-15,a career high leads
+breakthrough,2016-04-14,2016-04-13,a 60-point game
+playoffs-special,2016-04-21,2016-04-20,first round
+quiet,2016-10-30,2016-10-29,"games, but no rule is met"
+dense,2016-11-24,2016-11-23,eleven or more games
+trend,2017-02-09,2017-02-08,a slump in the top three
+quiet,2017-02-21,2017-02-20,no games of any kind
+breakthrough,2017-03-12,2017-03-11,a career high leads
+breakthrough,2017-03-25,2017-03-24,a 60-point game
+dense,2017-04-01,2017-03-31,eleven or more games
+dense,2017-11-04,2017-11-03,eleven or more games
+trend,2018-01-09,2018-01-08,a slump in the top three
+breakthrough,2018-03-12,2018-03-11,a career high leads
+dense,2018-03-18,2018-03-17,eleven or more games
+trend,2018-03-20,2018-03-19,a scoring streak in the top three
+playoffs-special,2018-05-29,2018-05-28,conference final game 7
+playoffs-special,2018-10-11,2018-10-10,preseason
+quiet,2018-10-17,2018-10-16,"games, but no rule is met"
+trend,2018-11-05,2018-11-04,a slump in the top three
+trend,2018-11-28,2018-11-27,a scoring streak in the top three
+breakthrough,2019-01-24,2019-01-23,a 60-point game
+dense,2019-04-11,2019-04-10,eleven or more games
+quiet,2019-10-23,2019-10-22,"games, but no rule is met"
+dense,2019-11-28,2019-11-27,eleven or more games
+breakthrough,2019-12-01,2019-11-30,a 60-point game
+dense,2019-12-29,2019-12-28,eleven or more games
+trend,2020-01-23,2020-01-22,a slump in the top three
+trend,2020-01-27,2020-01-26,a scoring streak in the top three
+quiet,2020-02-15,2020-02-14,no games of any kind
+boundary,2020-02-29,2020-02-28,"leap year: edition of Feb 29 is the next day, provider Feb 28"
+breakthrough,2020-03-08,2020-03-07,a career high leads
+missing-delayed,2020-03-12,2020-03-11,season suspended during the night
+quiet,2020-12-30,2020-12-29,"games, but no rule is met"
+breakthrough,2021-01-04,2021-01-03,a 60-point game
+missing-delayed,2021-01-13,2021-01-12,Covid postponements
+dense,2021-01-23,2021-01-22,eleven or more games
+trend,2021-01-27,2021-01-26,a slump in the top three
+breakthrough,2021-02-12,2021-02-11,a career high leads
+dense,2021-02-13,2021-02-12,eleven or more games
+trend,2021-04-11,2021-04-10,a scoring streak in the top three
+quiet,2022-02-22,2022-02-21,no games of any kind
+trend,2022-12-03,2022-12-02,a scoring streak in the top three
+quiet,2023-02-23,2023-02-22,no games of any kind
+dense,2023-04-03,2023-04-02,eleven or more games
+dense,2023-04-08,2023-04-07,eleven or more games
+playoffs-special,2023-04-12,2023-04-11,play-in
+playoffs-special,2023-12-10,2023-12-09,NBA Cup final
+breakthrough,2023-12-14,2023-12-13,a 60-point game
+boundary,2024-01-01,2023-12-31,"edition of Jan 1, provider date in the old year"
+quiet,2024-01-11,2024-01-10,"games, but no rule is met"
+missing-delayed,2024-01-18,2024-01-17,postponed after a death
+playoffs-special,2024-02-19,2024-02-18,All-Star Game
+dense,2024-02-28,2024-02-27,eleven or more games
+boundary,2024-02-29,2024-02-28,leap year: edition of Feb 29
+boundary,2024-03-01,2024-02-29,provider date Feb 29
+boundary,2024-03-10,2024-03-09,edition on the day clocks go forward
+breakthrough,2024-03-17,2024-03-16,a career high leads
+dense,2024-03-26,2024-03-25,eleven or more games
+playoffs-special,2024-06-18,2024-06-17,Finals
+boundary,2024-11-03,2024-11-02,edition on the day clocks go back
+trend,2025-01-08,2025-01-07,a slump in the top three
+missing-delayed,2025-01-10,2025-01-09,postponed for wildfires
+missing-delayed,2025-01-23,2025-01-22,postponed for snow
+dense,2025-01-26,2025-01-25,eleven or more games
+dense,2025-01-28,2025-01-27,eleven or more games
+quiet,2025-02-19,2025-02-18,no games of any kind
+trend,2025-02-24,2025-02-23,a scoring streak in the top three
+breakthrough,2025-03-18,2025-03-17,a career high leads
+playoffs-special,2025-04-16,2025-04-15,play-in
+playoffs-special,2025-06-23,2025-06-22,Finals game 7
+playoffs-special,2025-12-17,2025-12-16,NBA Cup final
+breakthrough,2025-12-19,2025-12-18,a career high leads
+quiet,2026-02-15,2026-02-14,no games of any kind
+missing-delayed,2026-03-08,2026-03-07,games stored with every number at zero
+missing-delayed,2026-03-24,2026-03-23,games stored with every number at zero
+dense,2026-03-26,2026-03-25,eleven or more games
+missing-delayed,2026-04-06,2026-04-05,games stored with every number at zero
+missing-delayed,2026-04-13,2026-04-12,games stored with every number at zero
+dense,2026-10-24,2026-10-23,eleven or more games
+current,2026-10-25,2026-10-24,this season
+current,2026-10-26,2026-10-25,this season
+quiet,2026-10-29,2026-10-28,"games, but no rule is met"
+trend,2026-10-31,2026-10-30,a slump in the top three
+current,2026-11-03,2026-11-02,this season
+current,2026-11-08,2026-11-07,this season
+current,2026-11-09,2026-11-08,this season
+current,2026-11-11,2026-11-10,this season
+trend,2026-11-19,2026-11-18,a scoring streak in the top three
+current,2026-11-22,2026-11-21,this season
+dense,2026-11-28,2026-11-27,eleven or more games
+current,2026-12-02,2026-12-01,this season
+breakthrough,2026-12-05,2026-12-04,a career high leads

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Rehearsal only. Serves frozen NBA responses. With LIVE=1, records a missing one from the real site.
+for url; do :; done
+ep=${url#*stats.nba.com/stats/}; name=$(printf %s "$ep" | tr -c 'A-Za-z0-9=._-' '_')
+echo "$(date -u +%FT%TZ) $ep" >> /desk/requests.log 2>/dev/null
+ls /scenario 2>/dev/null | grep -qx offline && exit 28
+short=${ep%%\?*}
+for f in "/scenario/$name" "/scenario/$short"; do [ -e "$f" ] && { [ -s "$f" ] || exit 28; cat "$f"; exit 0; }; done
+[ -s "/frozen/$name" ] && { cat "/frozen/$name"; exit 0; }
+[ "${LIVE:-}" = 1 ] || { echo "no frozen $name" >> /desk/requests.log; exit 7; }
+t=/frozen/.$name.$RANDOM
+env -u LD_PRELOAD /usr/bin/curl.real "$@" > "$t"; c=$?
+head -c1 "$t" | grep -q '{' || { echo "live failed $c $(head -c 200 "$t" | tr '\n' ' ')" >> /desk/requests.log; rm "$t"; exit 22; }
+mv "$t" "/frozen/$name"; cat "/frozen/$name"
