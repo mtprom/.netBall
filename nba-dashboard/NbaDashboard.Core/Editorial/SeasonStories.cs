@@ -90,7 +90,7 @@ public static class SeasonStories
         boxes.All(b => (b.Minutes == 0 && b.Line.Points == 0) || games.Contains(b.Line));
 
     // Each team's result in every game of the log. Line names the game, date and team.
-    private static IEnumerable<(PlayerLine Line, TeamResult Result)> Results(IEnumerable<PlayerLine> log) =>
+    internal static IEnumerable<(PlayerLine Line, TeamResult Result)> Results(IEnumerable<PlayerLine> log) =>
         log.GroupBy(l => (l.GameId, l.Date)).SelectMany(game =>
         {
             var teams = game.GroupBy(l => l.TeamId).Select(t => (Line: t.First(), Points: t.Sum(l => l.Points))).ToArray();
@@ -98,5 +98,5 @@ public static class SeasonStories
                 ? new[] { (a.Line, new TeamResult(a.Points, b.Line.TeamId, b.Points)), (b.Line, new TeamResult(b.Points, a.Line.TeamId, a.Points)) } : [];
         });
 
-    private static DateOnly Day(Game game) => DateOnly.FromDateTime(game.Date);
+    internal static DateOnly Day(Game game) => DateOnly.FromDateTime(game.Date);
 }

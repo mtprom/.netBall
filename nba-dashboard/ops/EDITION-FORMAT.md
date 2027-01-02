@@ -49,7 +49,7 @@ In a complete edition a team in neither list didn't play, and the page says so a
 | `headline`, `deck`, `body` | The headline, a summary, and more paragraphs. An editor's tagline replaces the lead's deck, and the summary then opens the body. `body` can be empty. |
 | `place` | The featured team's city, or empty |
 | `game` | The final, with team IDs, scores and overtimes. Null when stored minutes can't prove the number of overtimes. Print `resultText` then. |
-| `figure`, `split` | The number on the poster, and the player's points against the rest of the team |
+| `figure`, `split` | The number on the poster, such as points, steals or straight wins, and the player's points against the rest of the team |
 | `art` | Set for career highs (with every score of the career), season highs, slumps and streaks: `breakout`, `drop` or `run`, with every score this season, oldest first |
 | `evidence` | A titled table. `strong` is the column to emphasize, counted from zero. |
 | `related` | IDs of stories here that share a game or team |

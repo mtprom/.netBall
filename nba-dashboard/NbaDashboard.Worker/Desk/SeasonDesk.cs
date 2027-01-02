@@ -71,7 +71,56 @@ public static class SeasonDesk
     {
         var stored = await Stored(db, day);
         return SeasonPicks.From([.. await TryCareerHighs(db, day, log, root), .. SeasonStories.Find(day, log, stored)])
-            with { Disputed = SeasonStories.Disputed(day, log, stored) };
+            with { Disputed = SeasonStories.Disputed(day, log, stored), Facts = await TryFacts(db, day, log, stored, root) };
+    }
+
+    // Everything the other kinds of story are checked against. Without it the scoring stories still run.
+    private static async Task<NightFacts?> TryFacts(AppDbContext db, DateOnly day, IReadOnlyList<PlayerLine> log, IReadOnlyList<Game> stored, string root)
+    {
+        try { return NightFacts.From(day, log, stored, await TryPast(db, day, root)); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Wider story search skipped ({ex.GetType().Name}).");
+            return null;
+        }
+    }
+
+    // Tried twice, because losing it between two runs would take a story from a draft an editor has seen.
+    private static async Task<PlayerLine[]> TryPast(AppDbContext db, DateOnly day, string root)
+    {
+        for (var attempt = 1; ; attempt++)
+            try { return await PastSeasons(db, day, root); }
+            catch (Exception ex)
+            {
+                if (attempt < 2) continue;
+                Console.Error.WriteLine($"Earlier seasons skipped ({ex.GetType().Name}).");
+                return [];
+            }
+    }
+
+    // How far back a losing run against one team, or a return to an old team, is looked up.
+    private const int SeasonsBack = 8;
+
+    // Finished seasons whose games and scores are the same in the database and the kept log, newest
+    // first. Stops at the first that is missing or differs, because a run cannot be followed past a gap.
+    private static async Task<PlayerLine[]> PastSeasons(AppDbContext db, DateOnly day, string root)
+    {
+        var past = new List<PlayerLine>();
+        for (var year = SeasonOf(day) - 1; year >= Math.Max(FirstSeason, SeasonOf(day) - SeasonsBack) && File.Exists(PastFile(root, year)); year--)
+        {
+            var log = await Past(root, year);
+            var prefix = IdPrefix(year);
+            var games = await db.Games.Where(g => g.Id.StartsWith(prefix) && !g.Postseason)
+                .Select(g => new { g.Id, g.Date, g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore }).ToListAsync();
+            var scores = games.SelectMany(g => new TeamNight[]
+            {
+                new(g.Id, DateOnly.FromDateTime(g.Date), g.HomeTeamId, g.HomeScore, g.VisitorTeamId, g.VisitorScore),
+                new(g.Id, DateOnly.FromDateTime(g.Date), g.VisitorTeamId, g.VisitorScore, g.HomeTeamId, g.HomeScore)
+            });
+            if (!NightFacts.Results(log).ToHashSet().SetEquals(scores)) break;
+            past.AddRange(log);
+        }
+        return [.. past];
     }
 
     // Without the career check the same nights are still told as season highs.
@@ -378,21 +427,25 @@ public static class SeasonDesk
 
     public static IReadOnlyList<PlayerLine> Parse(LeagueGameFinderResponse? response, DateOnly through)
     {
-        var log = Lines(response).Where(l => l.Date <= through).ToArray();
+        var log = Lines(response, detail: true).Where(l => l.Date <= through).ToArray();
         // A log without last night is not ready yet. Do not keep it.
         return log.Any(l => l.Date == through) ? log : throw new InvalidDataException($"The season log has no games on {through}.");
     }
 
-    private static List<PlayerLine> Lines(LeagueGameFinderResponse? response)
+    // Detail triples the size of a kept log, and only the current season needs it.
+    private static List<PlayerLine> Lines(LeagueGameFinderResponse? response, bool detail = false)
     {
         var set = response?.ResultSets.FirstOrDefault() ?? throw new InvalidDataException("Missing season log.");
         int Column(string name) => set.Headers.IndexOf(name) is >= 0 and var i ? i
             : throw new InvalidDataException($"Missing {name}.");
         var (game, date, team, player, pts) =
             (Column("GAME_ID"), Column("GAME_DATE"), Column("TEAM_ID"), Column("PLAYER_ID"), Column("PTS"));
-        // Only the "last time" line needs these, and it is left out without them.
+        // Stories about more than points need these, and are left out without them.
         var (reb, ast) = (set.Headers.IndexOf("REB"), set.Headers.IndexOf("AST"));
-        int? Extra(List<JsonElement> row, int at) => at >= 0 && at < row.Count && row[at].ValueKind == JsonValueKind.Number ? row[at].GetInt32() : null;
+        var rest = new[] { "STL", "BLK", "FGM", "FGA", "FG3M", "FTM", "PLUS_MINUS" }.Select(name => set.Headers.IndexOf(name)).ToArray();
+        int? Extra(List<JsonElement> row, int at) => at >= 0 && at < row.Count && row[at].ValueKind == JsonValueKind.Number && row[at].TryGetInt32(out var n) ? n : null;
+        BoxDetail? Detail(List<JsonElement> row) => detail && rest.Select(at => Extra(row, at)).ToArray() is
+            [{ } steals, { } blocks, { } made, { } attempts, { } threes, { } free, { } margin] ? new(steals, blocks, made, attempts, threes, free, margin) : null;
         var log = new List<PlayerLine>();
         foreach (var row in set.RowSet)
         {
@@ -400,7 +453,7 @@ public static class SeasonDesk
             var id = row[game].GetString()!;
             if (!id.StartsWith("002", StringComparison.Ordinal)) continue;
             if (row[pts].ValueKind != JsonValueKind.Number) throw new InvalidDataException($"Missing points in {id}.");
-            log.Add(new(id, day, row[team].GetInt32(), row[player].GetInt32(), row[pts].GetInt32(), Extra(row, reb), Extra(row, ast)));
+            log.Add(new(id, day, row[team].GetInt32(), row[player].GetInt32(), row[pts].GetInt32(), Extra(row, reb), Extra(row, ast), Detail(row)));
         }
         return log;
     }

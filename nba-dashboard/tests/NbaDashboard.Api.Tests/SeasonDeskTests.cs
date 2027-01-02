@@ -530,6 +530,8 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Equal("auto", draft.Decision);
         var next = EditionStore.KeepChoice(store.Read(edition), ranked, plain);
         Assert.Same(plain, next);
+        // The same holds for any list the draft could have been made from, in any place.
+        Assert.Same(plain, EditionStore.KeepChoice(store.Read(edition), ranked, ranked with { Stories = [.. ranked.Stories.Take(1)] }, plain));
         next = next with { Note = draft.List.Note, Stories = [.. next.Stories.Select(s => s with { LastTime = "The last was in 2020." })] };
         var done = store.Tick(early.AddMinutes(30), next);
         Assert.Equal("published", done.Status);
@@ -550,6 +552,23 @@ public class SeasonDeskTests : IAsyncLifetime
     }
 
     [Fact]
+    public void TheSeasonLogKeepsTheWholeLineWhenTheProviderSendsIt()
+    {
+        static LeagueGameFinderResponse Answer(params string[] leftOut)
+        {
+            (string Name, object Value)[] cells = [("PTS", 30), ("GAME_ID", "0022300001"), ("GAME_DATE", "2023-12-09"), ("TEAM_ID", 1), ("PLAYER_ID", 2), ("REB", 4), ("AST", 5),
+                ("PLUS_MINUS", -6), ("FTM", 7), ("FG3M", 3), ("FGA", 20), ("FGM", 10), ("BLK", 1), ("STL", 9)];
+            var sent = cells.Where(c => !leftOut.Contains(c.Name)).ToArray();
+            return new() { ResultSets = [new GameFinderResultSet { Headers = sent.Select(c => c.Name).ToList(),
+                RowSet = [sent.Select(c => JsonSerializer.SerializeToElement(c.Value)).ToList()] }] };
+        }
+        Assert.Equal(new BoxDetail(9, 1, 10, 20, 3, 7, -6), Assert.Single(SeasonDesk.Parse(Answer(), Night)).Detail);
+        // Part of a line proves nothing, and the points still count.
+        var part = Assert.Single(SeasonDesk.Parse(Answer("STL"), Night));
+        Assert.Equal((null, 30, 4), (part.Detail, part.Points, part.Rebounds));
+    }
+
+    [Fact]
     public async Task AStoryBelowTheLeadScoreLeadsOnlyWhenNothingElseCan()
     {
         var slate = await SeasonDesk.Slate(db, Night);
@@ -565,8 +584,8 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Single(brief.Briefs);
 
         var paper = MorningPaper.Select(edition, scores, slate, brief);
-        Assert.Equal(new[] { "Player 1 scored 60", "Player 3 scored 39, topping a personal season high of 29" },
-            paper.Stories.Take(2).Select(s => s.Headline));
+        Assert.Equal(new[] { "Player 1 scored 60", "Player 2 scored 50", "Player 3 scored 39, topping a personal season high of 29" },
+            paper.Stories.Take(3).Select(s => s.Headline));
 
         // With the single-game stories gone, it is the best true story of the night.
         void Move(int from, int to, int points)

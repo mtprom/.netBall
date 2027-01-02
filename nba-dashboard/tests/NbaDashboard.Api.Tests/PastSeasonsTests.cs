@@ -103,6 +103,24 @@ public class PastSeasonsTests : IAsyncLifetime
         Assert.Equal(new object[] { "Jan 10, 2022", "BOS", 28, "W 104–76" }, story.Evidence.Rows[1]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALosingRunAgainstOneTeamIsFollowedOnlyThroughSeasonsThatAgree(bool gap)
+    {
+        Add(new(2021, 11, 20), 9, rival: 40);
+        var middle = Add(new(2022, 11, 20), 9);
+        Add(Night, 12, rival: 60);
+        if (gap) middle.VisitorScore = 75;
+        await Save();
+        var paper = await SeasonDesk.Replay(db, logs[2023], Night.AddDays(1), EditionSource.Fictional, dir.FullName);
+        var story = paper.Stories.Concat(paper.ReadingRoom).SingleOrDefault(s => s.Id.Contains("-jinx-"));
+        Assert.Equal(gap ? null : "Boston beat Oklahoma City after 97 straight regular-season losses to them", story?.Headline);
+        if (gap) return;
+        Assert.Equal(new StoryFigure("97", "Straight losses to them"), story!.Figure);
+        Assert.Contains("was on November 20, 2021.", story.Deck);
+    }
+
     [Fact]
     public async Task ATeamsReportNamesTheLastTimeOnlyForABigGame()
     {

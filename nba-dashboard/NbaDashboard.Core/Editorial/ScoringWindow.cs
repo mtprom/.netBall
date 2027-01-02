@@ -1,12 +1,16 @@
 namespace NbaDashboard.Core.Editorial;
 
+// The rest of a box score line, for stories about more than points, rebounds and assists.
+public sealed record BoxDetail(int Steals, int Blocks, int Made, int Attempts, int Threes, int FreeThrows, int PlusMinus);
+
 // One line of the provider's season player log. It lists only players who entered the game.
-// Rebounds and assists are null in logs kept by an earlier release.
+// Rebounds and assists are null in logs kept by an earlier release. Detail is kept for the current season only.
 public sealed record PlayerLine(string GameId, DateOnly Date, int TeamId, int PlayerId, int Points,
-    int? Rebounds = null, int? Assists = null)
+    int? Rebounds = null, int? Assists = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BoxDetail? Detail = null)
 {
     // Season stories make claims about points alone, so a later rebound correction must not undo them.
-    // LastTime compares the other two itself.
+    // LastTime and NightFacts compare the others themselves.
     public bool Equals(PlayerLine? other) => other is not null &&
         (GameId, Date, TeamId, PlayerId, Points) == (other.GameId, other.Date, other.TeamId, other.PlayerId, other.Points);
     public override int GetHashCode() => HashCode.Combine(GameId, Date, TeamId, PlayerId, Points);
