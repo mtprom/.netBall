@@ -468,6 +468,33 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Equal("Player 3 scored 39, topping a personal season high of 29", Assert.Single(quiet.Stories).Headline);
     }
 
+    [Fact]
+    public async Task UnnamedQuietCandidatesLeaveTheFirstPrintableStoryInCharge()
+    {
+        var slate = await SeasonDesk.Slate(db, Night);
+        var game = slate.Single(g => g.HomeTeamId == 3);
+        var scores = new FinalScore(game.Id, 3, game.HomeScore, 4, game.VisitorScore);
+        SeasonStory High(int player, int baseline)
+        {
+            PlayerLine Row(string id, DateOnly date, int points) => new(id, date, 3, player, points);
+            var points = game.PlayerGameStats.Single(p => p.PlayerId == player).Points;
+            var window = ScoringWindow.Measure(Enumerable.Range(1, 5).Select(i => Row($"{i}", Night.AddDays(-i), baseline))
+                .Append(Row(game.Id, Night, points)), game.Id)!;
+            return new(SeasonAngle.High, window, new(game.HomeScore, 4, game.VisitorScore), null, null, []);
+        }
+        var rows = game.PlayerGameStats.ToDictionary(p => p.PlayerId);
+        rows[301].Points += 25;
+        rows[303].Points -= 10;
+        rows[304].Points -= 10;
+        rows[305].Points -= 5;
+        var picks = SeasonPicks.From([High(3, 25), High(301, 27)]);
+        Assert.Null(picks.Lead);
+        Assert.Equal(2, picks.Briefs.Count);
+        game.PlayerGameStats.Single(p => p.PlayerId == 3).Player = new();
+        var list = MorningPaper.Select(Night.AddDays(1), [scores], [game], picks);
+        Assert.Equal(301, list.Stories.First().PlayerId);
+    }
+
     private sealed class ListClient(HttpClient http, IEnumerable<PlayerLine> log)
         : NbaStatsClient(http, NullLogger<NbaStatsClient>.Instance)
     {

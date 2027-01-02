@@ -16,13 +16,12 @@ At about 6:30 AM Chicago time the bot sends a card when a draft becomes availabl
 >
 > ‹ Previous　 Next ›<br>
 > Choose B<br>
-> Reset to auto　 Hold
+> Hold
 
-- Use **Previous** and **Next** to browse up to three stories. The lead stays unchanged until you tap **Choose**.
-- On the selected story, tap **Add tagline** and reply directly to the prompt. For example, “A night the home crowd will remember.” Your exact words appear below the headline. One line, up to 120 UTF-16 units. Check spelling and factual claims yourself. The bot does no rewriting.
-- **Edit tagline** and **Remove tagline** let you revise it. Switching leads, resetting, holding or a change to the lead’s facts clears the tagline. Opening a new card or navigating cancels a pending reply.
-- **Hold** blocks publication. **Reset to auto** restores the automatic pick. Send /desk for a fresh card. Only the newest card accepts actions.
-- Do nothing and the verified lead publishes at 7 AM Chicago time. Edits close then, including on a delayed publication. A changed shortlist places a manual pick on hold. An automatic pick can change after revalidation. With no qualifying story, or with facts still missing at 8:30 AM, an edition without a lead runs instead. A confirmed day without games runs at 7 AM. To stop either one, tap **Hold** before 7 AM. A Telegram outage leaves the last saved decision in force.
+- Send /desk for a fresh card. Previous and Next browse up to ten ranked stories without changing the draft. Choose promotes a story. Brief 1 and Brief 2 insert it behind the lead, and Demote removes it from the front. A vacant earlier slot fills first.
+- Next headline cycles generated wording. Edit headline (160 UTF-16 units), Edit intro (500) and Add tagline (120, lead only) take one plain line as a direct reply to the latest prompt. Check the updated card. The tagline moves the intro to the opening paragraph. Moving a story preserves its copy. A new card, navigation or a draft change expires the prompt.
+- For numbers, use the featured scorer and the verified total, such as “Lake scored 51 points”, or repeat the exact headline, result or summary. Review claims yourself. Checks flag unfamiliar names, numbers and comparison words but cannot verify arbitrary prose. Corrections retire affected edits and retain private history. If the lead disappears, the highest ranked remaining story takes over. Check /desk for refreshed evidence.
+- Hold blocks every retry until Release hold. Editing closes at 7 AM Chicago time. The desk targets 7 AM and can publish without a lead from 8:30 until 9 AM if verification remains blocked. An outage can prevent publication. Demoted and unplaced picks appear in the Reading Room with their current headline and intro. Taglines apply only to the lead. Polling is independent of publication.
 
 ## One-time Linux setup
 

@@ -21,6 +21,52 @@ public class DeskTests : IDisposable
         return MorningPaper.Select(Date, scores, games);
     }
 
+    [Fact]
+    public void OpposingScorersAndTheirFinishCanShareThePage()
+    {
+        var (scores, games) = DeskDemo.Fixture(Date);
+        var game = games[2];
+        foreach (var team in game.PlayerGameStats.GroupBy(p => p.TeamId))
+        {
+            var rows = team.OrderBy(p => p.PlayerId).ToArray();
+            rows[0].Points = team.Sum(p => p.Points) - 52;
+            foreach (var row in rows.Skip(1)) row.Points = 13;
+        }
+        var list = MorningPaper.Select(Date, [scores[2]], [game]);
+        Assert.Equal(new int?[] { 60, 50, null }, list.Stories.Select(s => s.PlayerId));
+    }
+
+    [Fact]
+    public void TenEditorChoicesKeepTheirRanksAcrossMovesAndPublication()
+    {
+        var (scores, games) = DeskDemo.Fixture(Date);
+        var dense = Enumerable.Range(0, 12).Select(i =>
+        {
+            var game = DeskDemo.Fixture(Date).Games[0];
+            game.Id = $"002demo{i:D3}";
+            return game;
+        }).ToArray();
+        var list = MorningPaper.Select(Date, dense.Reverse().Select(g => scores[0] with { Id = g.Id }).ToArray(), dense);
+        Assert.Equal(dense.Take(10).Select(g => g.Id), list.Stories.Select(s => s.GameId));
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var draft = store.Tick(Morning, list);
+        var keys = list.Stories.Select(s => s.Key).ToArray();
+        Assert.Equal(keys.Take(3), draft.Front.Select(s => s.Key));
+        draft = store.SetTagline(Morning, draft.Version, draft.Revision, "Original lead");
+        var moved = store.Move(Morning, draft.Version, draft.Revision, keys[9], EditionStore.StorySlot.Lead);
+        Assert.Throws<InvalidOperationException>(() =>
+            store.Move(Morning, draft.Version, draft.Revision, keys[0], EditionStore.StorySlot.Lead));
+        store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var brief = store.Move(Morning, moved.Version, moved.Revision, keys[9], EditionStore.StorySlot.SecondBrief);
+        Assert.Equal(new[] { keys[0], keys[1], keys[9] }, brief.Front.Select(s => s.Key));
+        Assert.Equal("Original lead", brief.Tagline);
+        Assert.Equal(keys, brief.List.Stories.Select(s => s.Key));
+        store.Move(Morning, brief.Version, brief.Revision, keys[1], EditionStore.StorySlot.OffPage);
+        store.Tick(Morning.AddMinutes(30), list);
+        Assert.Equal(new[] { dense[0].Id, dense[9].Id },
+            Page()!.Value.GetProperty("stories").EnumerateArray().Select(s => s.GetProperty("gameId").GetString()));
+    }
+
     [Theory]
     [InlineData("2024-03-01", "2024-02-29", false)]
     [InlineData("2024-03-01", "2024-02-29", true)]
@@ -186,7 +232,7 @@ public class DeskTests : IDisposable
         var draft = store.Tick(Morning, Sample());
         store.Choose(Morning, draft.Version, "hold");
         Assert.Null(store.Tick(Morning, Sample()).Lead);
-        store.Choose(Morning, draft.Version, "B");
+        Assert.Throws<InvalidOperationException>(() => store.Choose(Morning, draft.Version, "B"));
         var changed = store.Tick(Morning, new(Date, null, Sample().Stories[1..]));
         Assert.Equal("hold", changed.Decision);
         Assert.Equal("held", changed.Status);

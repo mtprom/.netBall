@@ -171,7 +171,7 @@ public static class DeskCommand
             {
                 var ranked = MorningPaper.Select(today, slate, games, await SeasonDesk.Latest(nba, db, today.AddDays(-1), slate, root));
                 foreach (var now in new[] { ranked, plain })
-                    if (EditionStore.VersionOf(now) == EditionStore.VersionOf(kept)) return now with { Finals = kept.Finals, Note = kept.Note };
+                    if (EditionStore.ClaimsVersion(now) == EditionStore.ClaimsVersion(kept)) return now with { Finals = kept.Finals, Note = kept.Note };
             }
         }
         return MorningPaper.Changed(today, still) with { Note = kept.Note };

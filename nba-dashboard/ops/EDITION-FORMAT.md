@@ -15,7 +15,8 @@ One file per morning at `/editions/YYYY-MM-DD.json`, written once by the desk an
 | `note` | A sentence naming any game postponed or canceled that night, or saying that season stories couldn’t be checked, or null. Print it with any edition. |
 | `stories` | The lead first, then up to two more |
 | `onThisDay` | One story from the same month and day in an earlier year, or null. It can come with any state. Its `game.gameDate` is that game's own date and its `related` is empty. |
-| `teamStories` | One story for each team that played and isn't featured in `stories`, for a reader who follows that team. Null unless the edition is `complete` and `played`. |
+| `readingRoom` | Remaining shortlisted stories in rank order, including demotions, with current headline and intro edits. Older schema 2 files omit this array. Treat absence as empty. |
+| `teamStories` | One story for each team that played and isn't featured in `stories` or `readingRoom`, for a reader who follows that team. Null unless the edition is `complete` and `played`. |
 | `finals` | Score lines the scoreboard and the stored game agree on, such as `MIN 123 · SAS 126`, visitor first |
 
 ## States
@@ -34,7 +35,7 @@ A published file never changes, so an edition without stories waits for the last
 
 ## Team editions
 
-A reader can choose a team on the Daily page. The choice is kept in that browser, and the regular paper is the default. The page then leads with the team's story from `stories`, or else from `teamStories`, and the regular stories follow.
+A reader can choose a team on the Daily page. The choice is kept in that browser, and the regular paper is the default. The page then leads with the team's story from `stories`, then `readingRoom`, then `teamStories`, and the regular stories follow.
 
 The desk picks each team's story with the paper's own rules. A team without a qualifying story gets a `report`: its leading scorer and the result, from the checked box score. If players share the lead, the headline gives only the result. An editor's choice of lead doesn't change these.
 

@@ -71,17 +71,21 @@ function published(story: unknown, gameDate: string): asserts story is Story {
  */
 export function readPublished(data: unknown, source: "nba" | "fictional", day?: string): Paper {
   record(data)
-  const { edition, gameDate, status, schedule, reason, reconstructed, note, stories, finals, onThisDay = null, teamStories = null } = data
+  const { edition, gameDate, status, schedule, reason, reconstructed, note, stories, readingRoom = [], finals, onThisDay = null, teamStories = null } = data
   check(data.schemaVersion === 2 && data.source === source && text(data.version))
   check(date(edition) && date(gameDate) && Date.parse(edition) - Date.parse(gameDate) === 864e5 && (day === undefined || edition === day))
   check((status === "complete" || status === "limited")
     && (schedule === "played" || schedule === "confirmedEmpty" || schedule === "unconfirmed"))
   check((reason === null || text(reason)) && (note === null || text(note)) && typeof reconstructed === "boolean")
   check(Array.isArray(stories) && list(finals))
-  const read = stories.map((story: unknown) => {
+  check(Array.isArray(readingRoom) && (!readingRoom.length || (stories.length && status === "complete" && schedule === "played")))
+  const readStory = (story: unknown) => {
     published(story, gameDate)
     return story
-  })
+  }
+  const front = stories.map(readStory)
+  const room = readingRoom.map(readStory)
+  const read = [...front, ...room]
   if (onThisDay !== null) {
     record(onThisDay)
     // The game has its own date. Without a game the headline still names the year.
@@ -104,8 +108,10 @@ export function readPublished(data: unknown, source: "nba" | "fictional", day?: 
   check(status === "limited" ? stories.length === 0 && (schedule === "unconfirmed" || reason !== null)
     : reason === null && schedule !== "unconfirmed")
   check(schedule === "played" || (stories.length === 0 && finals.length === 0))
-  return { edition, gameDate, status, schedule, reason, reconstructed, note, stories: read, finals, onThisDay, teamStories: teams }
+  return { edition, gameDate, status, schedule, reason, reconstructed, note, stories: front, readingRoom: room, finals, onThisDay, teamStories: teams }
 }
 
 /** Every story a reader can open, with the one from an earlier year last. */
-export const allStories = (paper: Paper) => (paper.onThisDay ? [...paper.stories, paper.onThisDay] : paper.stories)
+export const allStories = (paper: Paper) => [
+  ...paper.stories, ...paper.readingRoom ?? [], ...paper.onThisDay ? [paper.onThisDay] : [],
+]

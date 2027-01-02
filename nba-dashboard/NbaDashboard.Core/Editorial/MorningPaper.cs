@@ -9,7 +9,12 @@ public record FinalScore(string Id, int HomeId, int Home, int AwayId, int Away);
 public record Story(string GameId, string Angle, string Headline, string Result, int Priority,
     int? PlayerId = null, int? Points = null, int? Teammates = null,
     int? TeamId = null, string? Player = null, int[]? Scores = null, StoryArticle? Article = null,
-    string? LastTime = null);
+    string? LastTime = null)
+{
+    // One performance can change angle as season evidence arrives.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Key => FormattableString.Invariant($"{GameId}-{PlayerId?.ToString(CultureInfo.InvariantCulture) ?? Angle}");
+}
 // Blocker is for the editor. Reason is what a reader may see when the edition runs without stories.
 // Teams has one story for each team that played, or null when the slate wasn't fully checked.
 // OnThisDay comes from an earlier year, so it can run with any edition and nobody has to choose it.
@@ -80,17 +85,13 @@ public static class MorningPaper
             }
         }
 
-        var picks = new List<Story>();
         var ordered = candidates.OrderByDescending(c => c.Priority)
             .ThenBy(c => c.GameId, StringComparer.Ordinal).ThenBy(c => c.PlayerId).ToArray();
-        foreach (var story in ordered)
-            if (!picks.Any(p => p.GameId == story.GameId || p.Angle == story.Angle))
-                picks.Add(story);
-        if (season != null) picks = AddSeason(picks, season, games);
+        var picks = season == null ? ordered : AddSeason([.. ordered], season, games).ToArray();
         var teams = TeamStories.From(games, ordered, season);
         // Nothing wrong with the slate, so a reader sees a complete edition without a lead.
-        return picks.Count == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals, Teams: teams)
-            : new(edition, null, picks.Take(3).ToArray(), Finals: finals, Teams: teams);
+        return picks.Length == 0 ? new(edition, "Complete slate, no qualifying story.", [], Finals: finals, Teams: teams)
+            : new(edition, null, picks.Take(10).ToArray(), Finals: finals, Teams: teams);
     }
 
     // One big game from an earlier year. The caller has checked it against that season's log.
@@ -152,26 +153,17 @@ public static class MorningPaper
             rows.Where(p => p.TeamId == team).Sum(p => p.Points) == total;
     }
 
-    // On a morning with no other lead, the best ranked story leads from this score. Set it to
-    // 75, the score that normally earns a lead, to leave those mornings without a paper.
-    private const decimal QuietLead = 50m;
 
     // A ranked story strong enough to lead goes first, then the single-game rules' first pick,
     // then the best quieter story. Ranked briefs follow, and single-game picks fill what is left.
     internal static List<Story> AddSeason(List<Story> picks, SeasonPicks season, IReadOnlyList<Game> games)
     {
-        var briefs = season.Briefs.Select((s, i) => Describe(s, games, i + 1)).OfType<Story>().ToArray();
-        var lead = season.Lead is { } top ? Describe(top, games) : picks.FirstOrDefault()
-            ?? (season.Briefs.FirstOrDefault() is { } best && best.Score >= QuietLead ? Describe(best, games) : null);
-        if (lead is null) return picks;
-        var merged = new List<Story> { lead };
-        foreach (var story in briefs)
-            if (!merged.Any(m => m.GameId == story.GameId && m.PlayerId == story.PlayerId))
-                merged.Add(story);
-        foreach (var story in picks)
-            if (!merged.Any(m => m.GameId == story.GameId))
-                merged.Add(story);
-        return merged;
+        var ranked = season.Ranked.Where(s => s != season.Lead)
+            .Select((s, i) => Describe(s, games, i + 1)).OfType<Story>();
+        var lead = season.Lead is { } top ? Describe(top, games) : null;
+        // Ranked already meets the print threshold. Skip unnamed players even on a quiet night.
+        lead ??= picks.FirstOrDefault() ?? ranked.FirstOrDefault();
+        return lead == null ? picks : ranked.Concat(picks).Prepend(lead).DistinctBy(s => s.Key).Take(10).ToList();
     }
 
     private static Story? Describe(SeasonStory season, IReadOnlyList<Game> games, int position = 0)

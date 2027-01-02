@@ -11,7 +11,7 @@ function withoutUnknownTeams(paper: Paper): Paper {
     playerId: known(story.teamId) ? story.playerId : null,
     game: story.game && known(story.game.homeTeamId) && known(story.game.visitorTeamId) ? story.game : null,
   })
-  return { ...paper, teamStories: null, stories: paper.stories.map(plain), onThisDay: paper.onThisDay && plain(paper.onThisDay) }
+  return { ...paper, teamStories: null, readingRoom: paper.readingRoom?.map(plain), stories: paper.stories.map(plain), onThisDay: paper.onThisDay && plain(paper.onThisDay) }
 }
 
 /** The demo takes only files marked fictional. Every other page takes only real editions for the day. */

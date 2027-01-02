@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { readPublished } from "../src/api/daily.ts"
+import { allStories, readPublished } from "../src/api/daily.ts"
 
 const dll = fileURLToPath(new URL("../../NbaDashboard.Worker/bin/Debug/net8.0/NbaDashboard.Worker.dll", import.meta.url))
 const day = "2024-03-01"
@@ -15,6 +15,19 @@ function demo(scenario) {
 
 const paper = demo("complete").paper
 const nba = { ...paper, source: "nba" }
+
+test("off-page articles remain readable once and older files still open", () => {
+  const [lead, ...readingRoom] = nba.stories
+  const file = { ...nba, stories: [lead], readingRoom }
+  const issue = readPublished(file, "nba")
+  assert.deepEqual(issue.stories, [lead])
+  assert.deepEqual(allStories(issue).slice(0, 3), nba.stories)
+  assert.throws(() => readPublished({ ...file, readingRoom: [lead] }, "nba"))
+  assert.throws(() => readPublished({ ...file, readingRoom: [null] }, "nba"))
+  const older = { ...nba }
+  delete older.readingRoom
+  assert.deepEqual(readPublished(older, "nba").readingRoom, [])
+})
 
 test("the desk's published file reads whole, with articles, evidence and a stated source", () => {
   const read = readPublished(paper, "fictional", day)
