@@ -3,6 +3,8 @@
 **/node_modules
 **/.env*
 nba-frontend
+!nba-frontend/src/assets/portraits/*.webp
+!nba-frontend/src/data/portraits.json
 tests
 ops
 api-test
