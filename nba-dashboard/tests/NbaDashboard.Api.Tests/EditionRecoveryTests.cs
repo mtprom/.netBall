@@ -21,18 +21,22 @@ public class EditionRecoveryTests : IDisposable
     [InlineData("headline")]
     [InlineData("split")]
     [InlineData("evidence")]
+    [InlineData("readingRoom")]
     [InlineData("truncated")]
     public void CorruptReleaseStopsEveryRetry(string field)
     {
         var (scores, games) = DeskDemo.Fixture(Date);
         var list = MorningPaper.Select(Date, scores, games);
         var tick = Early.AddHours(1);
+        var draft = Store.Tick(Early, list);
+        Store.Move(Early, draft.Version, draft.Revision, list.Stories[^1].Key, EditionStore.StorySlot.OffPage);
         Store.Tick(tick, list);
         var issue = JsonNode.Parse(File.ReadAllText(FileName))!;
         if (field == "headline") issue["stories"]![0]![field] = null;
         else if (field == "split") issue["stories"]![0]![field] = JsonNode.Parse("[null]");
         else if (field == "evidence") issue["stories"]![0]![field] = new JsonObject();
         else if (field == "stories") issue[field] = null;
+        else if (field == "readingRoom") issue[field]![0]!["headline"] = "";
         else issue.AsObject().Remove(field);
         var damaged = field == "truncated" ? "{" : issue.ToJsonString();
         File.WriteAllText(FileName, damaged);
@@ -40,6 +44,18 @@ public class EditionRecoveryTests : IDisposable
         Assert.Throws<InvalidDataException>(() => Store.Read(Date));
         Assert.Throws<InvalidDataException>(() => Store.Tick(tick, list));
         Assert.Equal(damaged, File.ReadAllText(FileName));
+    }
+
+    [Fact]
+    public void EditionsFromBeforeTheReadingRoomPicksStillRead()
+    {
+        var (scores, games) = DeskDemo.Fixture(Date);
+        Store.Tick(Early.AddHours(1), MorningPaper.Select(Date, scores, games));
+        var issue = JsonNode.Parse(File.ReadAllText(FileName))!.AsObject();
+        Assert.True(issue.Remove("readingRoom"));
+        File.WriteAllText(FileName, issue.ToJsonString());
+        Assert.Equal("complete", Store.Release(Date)?.Status);
+        Assert.Equal("published", Store.Read(Date)?.Status);
     }
 
     [Fact]

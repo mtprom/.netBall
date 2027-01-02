@@ -144,7 +144,12 @@ public class EditionStore(string root, string source)
     private static void Save(string path, object value, bool replace)
     {
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Json));
+        // On disk before the rename, or a power cut could leave an empty edition that stops every retry.
+        using (var file = File.Create(tmp))
+        {
+            JsonSerializer.Serialize(file, value, Json);
+            file.Flush(flushToDisk: true);
+        }
         File.Move(tmp, path, replace);
     }
 
@@ -171,6 +176,8 @@ public class EditionStore(string root, string source)
             issue.Stories == null || issue.Stories.Any(InvalidStory) ||
             issue.Finals == null || issue.Finals.Any(string.IsNullOrWhiteSpace) ||
             issue.TeamStories?.Any(InvalidStory) == true ||
+            // Files published before the Reading Room picks were added have none.
+            issue.ReadingRoom?.Any(InvalidStory) == true ||
             issue.OnThisDay is { } past && InvalidStory(past))
             throw new InvalidDataException(error);
         return issue;
