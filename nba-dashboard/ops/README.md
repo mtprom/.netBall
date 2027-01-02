@@ -37,7 +37,7 @@ Each morning the desk also ranks season stories: a new season high of 20 or more
 
 **Proposed rule, awaiting the owner's confirmation.** A player gets a season story only when every stored game this season matches the NBA's season player log (`leaguegamelog`): the same games, team and points. Stored box scores cannot prove this themselves, because the stored team score is a sum of the same player rows, a missed scoreless game can fake a slump, and a correction made after the 07:45 refresh is never saved. A mismatch withholds that player and nobody else. Both sources are the NBA, so a mistake it makes in both goes unnoticed. This is not the independent roster ADR-014 asks for, and it covers one season only.
 
-The log is requested until it covers last night in full, then kept as `season-DATE.json` in the private desk folder. If the request fails, the paper still runs on the three single-game rules. A choice made from those stays in place if season stories arrive later. The endpoint has been tested with made-up responses only. Check a live response before relying on it.
+The log is requested until it covers last night in full, then kept as `season-DATE.json` in the private desk folder. If the request fails, the paper still runs on the three single-game rules. A choice made from those stays in place if season stories arrive later. Live answers were checked on January 2, 2027.
 
 To rebuild a past edition from a stored season, without writing to the database or publishing:
 
@@ -46,6 +46,12 @@ dc run --rm --no-deps worker desk replay 2024-01-15 > 2024-01-15.json
 ```
 
 The result is marked `reconstructed`, and the page labels it. Seasons before 2015-16 are refused, because only current team names are stored. See [the edition format](EDITION-FORMAT.md) for every field and state.
+
+## Twenty wider kinds of story
+
+Triple-doubles, near misses, big nights for rebounds, assists, threes, steals and blocks, long runs, returns, old teams, bench and quick scorers, duels, upsets, team runs and skids, ended runs, reversals, losing runs against one team and wins with fewer baskets share one 0 to 100 scale with the season stories. The rules and starting scores are fixed in [NightStories.cs](../NbaDashboard.Core/Editorial/NightStories.cs). A 50-point game or a player who outscored his teammates counts as 74.9 and a one-point win as 60. On the front page a third story of one kind gives way to another kind within 20 points, as set in [FrontPage.cs](../NbaDashboard.Core/Editorial/FrontPage.cs).
+
+Each claim needs the season log and the stored box scores to agree. "By anyone this season" needs that for the whole league. A losing run against one team and a return to an old team look back up to eight seasons and stop at the first season whose stored games differ from its log. If any of this fails, the season stories and single-game rules still make the paper.
 
 ## Career highs
 

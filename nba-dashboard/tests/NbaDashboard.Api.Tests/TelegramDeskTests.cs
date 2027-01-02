@@ -42,7 +42,7 @@ public partial class TelegramDeskTests : IDisposable
     {
         var upload = payload as TelegramDesk.Upload;
         if (upload != null && refusePictures)
-            throw new HttpRequestException("refused", null, refusal);
+            throw refusal == System.Net.HttpStatusCode.OK ? new JsonException("an HTML error page") : new HttpRequestException("refused", null, refusal);
         var request = JsonSerializer.SerializeToElement(upload?.Fields ?? payload);
         if (method == "getUpdates")
         {
@@ -261,6 +261,7 @@ public partial class TelegramDeskTests : IDisposable
 
     [Theory]
     [InlineData(System.Net.HttpStatusCode.BadRequest)]
+    [InlineData(System.Net.HttpStatusCode.OK)]
     [InlineData(System.Net.HttpStatusCode.BadGateway)]
     public async Task WordsStayEditableWhenPicturesFail(System.Net.HttpStatusCode status)
     {

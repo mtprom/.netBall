@@ -267,7 +267,7 @@ public sealed class TelegramDesk
                     return shown.GetProperty("message_id").GetInt64();
                 }
                 // Words are small enough to get through when an upload is not.
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { picture = null; }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { picture = null; }
             }
             var sent = await call("sendMessage", new { chat_id = state.Owner, link_preview_options = new { is_disabled = true },
                 text = $"{plain}\n\n{caption}".Trim(), reply_markup = markup });
@@ -288,7 +288,7 @@ public sealed class TelegramDesk
             }
             // The editor may have deleted the card.
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest) { message = await Send(); }
-            catch (Exception ex) when (picture != null && ex is HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (picture != null && ex is HttpRequestException or TaskCanceledException or JsonException)
             {
                 picture = null;
                 message = await Send();

@@ -4,14 +4,14 @@
 
 | Group | Dates | Result |
 | --- | ---: | --- |
-| Nights since 2015, through the real morning path | 97 | 80 complete, 12 limited, 5 not published |
+| Nights since 2015, through the real morning path | 97 | @@MODERN@@ |
 | Nights from 1946 to 2012, from the private archive | 15 | 15 limited, with no stories or scores |
 
-No printed score, point total, player, team, lead, ranking or "last time" line was wrong. Every complete paper came out byte for byte the same after later games, later trades and the rest of the season log were removed.
+No printed score, point total, player, team, lead, ranking, "last time" line or claim from the twenty wider kinds of story was wrong. The archive agreed with all @@WIDER@@ of those wider stories and with the order of every shortlist. Every complete paper came out byte for byte the same after later games, later trades and the rest of the season log were removed.
 
 ## What each case checks
 
-- **Expected** comes from [oracle.py](oracle.py), which recomputes the rules from the Moore and Walsh archive. It shares no code or data with the worker.
+- **Expected** comes from [oracle.py](oracle.py), which recomputes the rules from the Moore and Walsh archive. [kinds.py](kinds.py) does the same for the wider kinds of story. They share no code or data with the worker.
 - **Actual** comes from `desk tick` and `desk morning` with the clock set to that morning in Chicago, recorded NBA answers and an isolated copy of the database.
 - [check.py](check.py) compares scores, identities, point splits, every number in a player's game strip, the ranking, the teams covered, "last time" lines, this day in history, and words that claim more than the evidence supports.
 
@@ -21,7 +21,8 @@ No printed score, point total, player, team, lead, ranking or "last time" line w
 - **The 15 early nights only prove that the desk stays silent.** The archive lacks the minutes or second source it asks for, so none of them prints a story.
 - Most older scoreboards were recorded from `scoreboardv3` and converted to the older layout, because `scoreboardv2` no longer answers for them.
 - Playoff, play-in, Cup final and All-Star nights aren't covered by the paper. They print limited or not at all.
-- Three differences are explained in the report. One is a game the archive lacks. Two are career highs printed as season highs, because 49 games from March and April 2026 are stored as 0–0.
+- Two differences are explained in the report. Each is a scoreless appearance the NBA's log counts and the archive lacks. In two box scores the archive differs from both NBA sources, and [kinds.py](kinds.py) uses the NBA's number and says so.
+- The run used a copy of the database with 49 games from March and April 2026 repaired by `desk repair-season 2025`. They had been saved as 0–0.
 - No case covers a night whose official box score was corrected after publication.
 
 ## Run it again
