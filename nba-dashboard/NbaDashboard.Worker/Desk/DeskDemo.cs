@@ -66,7 +66,7 @@ public static class DeskDemo
             if (choice != null) draft = desk.Choose(morning, draft.Version, choice);
             // What an editor might write. Only this fictional lead has one.
             if (draft.Lead is { GameId: "002demo001", PlayerId: 10 })
-                draft = desk.SetTagline(morning, draft.Version, draft.Revision,
+                draft = desk.SetDemoTagline(morning, draft,
                     "Sam Rivers nearly doubled his previous high, jumping from 30 to 54 points.");
             var published = desk.Tick(morning.AddMinutes(30), list);
             return new { synthetic = true, edition = date, gameDate = date.AddDays(-1), draft,

@@ -4,7 +4,7 @@ using NbaDashboard.Worker.Desk;
 
 namespace NbaDashboard.Api.Tests;
 
-public class TelegramDeskTests : IDisposable
+public partial class TelegramDeskTests : IDisposable
 {
     private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory();
     private DateTime now = new(2026, 12, 12, 6, 30, 0);
@@ -81,9 +81,9 @@ public class TelegramDeskTests : IDisposable
         var prompt = sent;
         bot = NewBot();
         await Reply(prompt, "  The long way home.  ");
-        Assert.Equal("The long way home.", Current.Tagline);
+        Assert.Equal("  The long way home.  ", Current.Tagline);
         await Reply(prompt, "Duplicate");
-        Assert.Equal("The long way home.", Current.Tagline);
+        Assert.Equal("  The long way home.  ", Current.Tagline);
         store.Tick(now.AddMinutes(15), list);
         now = now.AddMinutes(30);
         store.Tick(now, list);
@@ -91,7 +91,7 @@ public class TelegramDeskTests : IDisposable
         var file = Path.Combine(dir.FullName, "public", "2026-12-12.json");
         var paper = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file));
         var lead = paper.GetProperty("stories")[0];
-        Assert.Equal("The long way home.", lead.GetProperty("deck").GetString());
+        Assert.Equal("  The long way home.  ", lead.GetProperty("deck").GetString());
         Assert.Equal("Alex Lake scored 51", lead.GetProperty("headline").GetString());
         Assert.DoesNotContain("Add tagline", card.GetRawText());
     }
@@ -107,7 +107,7 @@ public class TelegramDeskTests : IDisposable
         Assert.Equal("auto", Current.Decision);
         await Tap(hold);
         Assert.Equal("held", Current.Status);
-        await Tap(Button("Reset to auto"));
+        await Tap(Button("Release hold"));
         await Tap(hold);
         Assert.Equal("auto", Current.Decision);
         var latest = Button("Hold");
@@ -164,7 +164,7 @@ public class TelegramDeskTests : IDisposable
         await Tap(Button("Hold"));
         Assert.Equal("held", Current.Status);
         Assert.Contains("On hold", card.GetProperty("text").GetString());
-        await Tap(Button("Reset to auto"));
+        await Tap(Button("Release hold"));
         Assert.Equal("auto", Current.Decision);
     }
 }

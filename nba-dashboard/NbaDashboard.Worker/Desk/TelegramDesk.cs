@@ -8,7 +8,7 @@ namespace NbaDashboard.Worker.Desk;
 public sealed class TelegramDesk
 {
     private record Session(long Owner, long Offset = 0, DateOnly Date = default, long Card = 0,
-        int Page = 0, string Stamp = "", long Prompt = 0);
+        int Page = 0, string Stamp = "", long Prompt = 0, string Field = "", string Key = "", long Generation = 0);
     private readonly EditionStore store;
     private readonly string path;
     private readonly Func<DateTime> now;
@@ -128,8 +128,9 @@ public sealed class TelegramDesk
         var stories = e.List.Stories;
         var lead = Array.IndexOf(stories, e.Lead);
         var page = fresh || state.Page >= stories.Length ? Math.Max(0, lead) : state.Page;
+        var generation = state.Generation + 1;
         var rows = new List<object[]>();
-        object Button(string text, string action) => new { text, callback_data = $"{stamp}:{page}:{action}" };
+        object Button(string text, string action) => new { text, callback_data = $"{generation}:{page}:{action}" };
         var text = $"Morning Paper · {date:MMM d}\n";
         if (stories.Length == 0)
         {
@@ -140,23 +141,37 @@ public sealed class TelegramDesk
                 : e.List.Blocker == null ? "\n\nThe quiet-day edition runs at 7 AM."
                 : "\n\nIf this doesn’t clear, an edition without a lead runs at 8:30 AM.";
             if (time.Hour < 7 && e.Status != "published")
-                rows.Add([held ? Button("Reset to auto", "reset") : Button("Hold", "hold")]);
+                rows.Add([held ? Button("Release hold", "release") : Button("Hold", "hold")]);
         }
         else
         {
             var story = stories[page];
-            var decision = lead < 0 ? "On hold" : $"Lead {(char)('A' + lead)}" + (e.Decision == "auto" ? " · automatic" : "");
-            text += $"{decision}  /  {e.Status}\n\n{(char)('A' + page)} · {page + 1} of {stories.Length}\n{story.Headline}\n";
+            var slot = Array.FindIndex(e.Front, s => s.Key == story.Key);
+            var copy = e.Copy?.GetValueOrDefault(story.Key);
+            var headline = copy?.Headline ?? story.Headline;
+            var intro = copy?.Intro ?? story.Article?.Summary ?? story.Result;
+            var position = slot switch { 0 => "Lead", -1 => "Reading Room", _ => $"Brief {slot}" };
+            text += $"{e.Status} · Automatic lead A · {position}\n{(char)('A' + page)} · {page + 1} of {stories.Length}\n{headline}\n";
             if (page == lead && e.Tagline != null) text += $"“{e.Tagline}”\n";
-            text += $"{story.Result}\nGame {story.GameId}";
+            text += $"{intro}\n{story.Result} · Game {story.GameId}\n";
+            text += story.Article?.SeasonChecked == true ? "Season log checked" : "Box score only";
+            if (story.Points != null) text += $" · {story.Player} {story.Points} points";
+            if (e.Notice != null) text += $"\n{e.Notice}";
             if (stories.Length > 1) rows.Add([Button("‹ Previous", "prev"), Button("Next ›", "next")]);
             if (time.Hour < 7 && e.Status != "published")
             {
-                text += "\n\nEdit until 7 AM Chicago time. Changing the lead clears its tagline.";
-                if (page != lead) rows.Add([Button($"Choose {(char)('A' + page)}", "pick")]);
-                else if (e.Tagline == null) rows.Add([Button("Add tagline", "tag")]);
-                else rows.Add([Button("Edit tagline", "tag"), Button("Remove tagline", "clear")]);
-                rows.Add([Button("Reset to auto", "reset"), Button("Hold", "hold")]);
+                text += "\n\nEdit until 7 AM Chicago time.";
+                if (e.Decision == "hold") rows.Add([Button("Release hold", "release")]);
+                else
+                {
+                    if (page != lead) rows.Add([Button($"Choose {(char)('A' + page)}", "pick")]);
+                    rows.Add([Button("Brief 1", "brief1"), Button("Brief 2", "brief2"), Button("Demote", "off")]);
+                    rows.Add([Button("Next headline", "cycle"), Button("Edit headline", "headline"), Button("Edit intro", "intro")]);
+                    if (page == lead)
+                        rows.Add(e.Tagline == null ? [Button("Add tagline", "tag")] :
+                            [Button("Edit tagline", "tag"), Button("Remove tagline", "clear")]);
+                    rows.Add([Button("Hold", "hold")]);
+                }
             }
             else if (e.Status != "published") text += "\nEditing closed.";
         }
@@ -165,12 +180,12 @@ public sealed class TelegramDesk
         var card = state.Card;
         if (fresh)
         {
-            var sent = await call("sendMessage", new { chat_id = state.Owner, text, reply_markup = markup });
+            var sent = await call("sendMessage", new { chat_id = state.Owner, link_preview_options = new { is_disabled = true }, text, reply_markup = markup });
             card = sent.GetProperty("message_id").GetInt64();
         }
         else
         {
-            try { await call("editMessageText", new { chat_id = state.Owner, message_id = card, text, reply_markup = markup }); }
+            try { await call("editMessageText", new { chat_id = state.Owner, message_id = card, link_preview_options = new { is_disabled = true }, text, reply_markup = markup }); }
             catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest)
             {
                 // The editor may have deleted the card.
@@ -178,7 +193,7 @@ public sealed class TelegramDesk
                 return;
             }
         }
-        Save(state with { Card = card, Date = date, Page = page, Stamp = stamp, Prompt = 0 });
+        Save(state with { Card = card, Date = date, Page = page, Stamp = stamp, Prompt = 0, Generation = generation, Key = stories.ElementAtOrDefault(page)?.Key ?? "" });
     }
 
     private async Task Tap(JsonElement query)
@@ -191,8 +206,8 @@ public sealed class TelegramDesk
             var time = now();
             var e = store.Read(DateOnly.FromDateTime(time));
             var parts = data.GetString()!.Split(':');
-            if (e == null || parts.Length != 3 || parts[0] != state.Stamp || parts[0] != Stamp(e, time) ||
-                parts[1] != state.Page.ToString() || (state.Page >= e.List.Stories.Length && parts[2] is not ("hold" or "reset"))) return;
+            if (e == null || parts.Length != 3 || parts[0] != state.Generation.ToString() || state.Stamp != Stamp(e, time) || state.Date != e.List.Edition ||
+                parts[1] != state.Page.ToString() || (state.Page >= e.List.Stories.Length && parts[2] is not ("hold" or "reset" or "release"))) return;
             var action = parts[2];
             if (action is "next" or "prev")
             {
@@ -202,26 +217,42 @@ public sealed class TelegramDesk
                 return;
             }
             if (time.Hour >= 7 || e.Status == "published") return;
-            if (action is "pick" or "reset" or "hold")
+            if (action is "release" or "hold")
             {
-                store.Choose(time, e.Version, action == "pick" ? ((char)('A' + state.Page)).ToString() : action, e.Revision);
+                store.Choose(time, e.Version, action, e.Revision);
                 feedback = action == "hold" ? "Publication held" : "Selection saved";
             }
-            else if (e.Lead == e.List.Stories[state.Page] && action == "tag")
+            else if (e.Decision != "hold" && state.Key == e.List.Stories[state.Page].Key)
             {
-                var sent = await call("sendMessage", new { chat_id = state.Owner,
-                    text = $"Reply with the public tagline for “{e.Lead.Headline}” (one line, up to 120 characters).",
-                    reply_markup = new { force_reply = true } });
-                Save(state with { Prompt = sent.GetProperty("message_id").GetInt64() });
-                feedback = "Reply to the prompt";
-            }
-            else if (e.Lead == e.List.Stories[state.Page] && action == "clear")
-            {
-                store.SetTagline(time, e.Version, e.Revision, null);
-                feedback = "Tagline removed";
+                if (action is "pick" or "brief1" or "brief2" or "off")
+                {
+                    var slot = action switch
+                    {
+                        "pick" => EditionStore.StorySlot.Lead,
+                        "brief1" => EditionStore.StorySlot.FirstBrief,
+                        "brief2" => EditionStore.StorySlot.SecondBrief,
+                        _ => EditionStore.StorySlot.OffPage
+                    };
+                    store.Move(time, e.Version, e.Revision, state.Key, slot);
+                    feedback = "Placement saved";
+                }
+                else if (action is "cycle" or "clear")
+                {
+                    store.Write(time, e.Version, e.Revision, state.Key, action == "clear" ? "tag" : action, null);
+                    feedback = "Copy updated";
+                }
+                else if (action is "headline" or "intro" || action == "tag" && state.Key == e.Lead?.Key)
+                {
+                    var field = action == "tag" ? "tagline" : action;
+                    var sent = await call("sendMessage", new { chat_id = state.Owner,
+                        text = $"Reply with the public {field} for story {(char)('A' + state.Page)}. One line, up to {(action == "tag" ? 120 : action == "intro" ? 500 : 160)} UTF-16 units.",
+                        reply_markup = new { force_reply = true } });
+                    Save(state with { Prompt = sent.GetProperty("message_id").GetInt64(), Field = action });
+                    feedback = "Reply to the prompt";
+                }
             }
         }
-        catch (InvalidOperationException) { feedback = "Edition changed. Send /desk."; }
+        catch (InvalidOperationException ex) { feedback = ex.Message; }
         finally
         {
             try { await call("answerCallbackQuery", new { callback_query_id = query.GetProperty("id").GetString(), text = feedback }); }
@@ -244,12 +275,13 @@ public sealed class TelegramDesk
         if (!m.TryGetProperty("reply_to_message", out var reply)) return;
         var feedback = "That prompt expired. Open /desk to edit the current lead.";
         if (e != null && time.Hour < 7 && state.Stamp == Stamp(e, time) && state.Prompt != 0 &&
-            state.Prompt == reply.GetProperty("message_id").GetInt64() && e.Lead != null)
+            state.Prompt == reply.GetProperty("message_id").GetInt64() && state.Date == e.List.Edition &&
+            e.List.Stories.ElementAtOrDefault(state.Page)?.Key == state.Key)
         {
             try
             {
-                store.SetTagline(time, e.Version, e.Revision, text);
-                feedback = "Tagline saved for publication.";
+                store.Write(time, e.Version, e.Revision, state.Key, state.Field, text);
+                feedback = "Copy saved.";
             }
             catch (InvalidOperationException ex) { feedback = ex.Message; }
         }

@@ -232,7 +232,7 @@ public class DeskTests : IDisposable
         var draft = store.Tick(Morning, Sample());
         store.Choose(Morning, draft.Version, "hold");
         Assert.Null(store.Tick(Morning, Sample()).Lead);
-        store.Choose(Morning, draft.Version, "B");
+        Assert.Throws<InvalidOperationException>(() => store.Choose(Morning, draft.Version, "B"));
         var changed = store.Tick(Morning, new(Date, null, Sample().Stories[1..]));
         Assert.Equal("hold", changed.Decision);
         Assert.Equal("held", changed.Status);
