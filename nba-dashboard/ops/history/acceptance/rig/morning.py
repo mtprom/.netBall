@@ -480,6 +480,7 @@ def s11_score_corrected():
     i = m.issue()
     ok(i, "not published: " + json.dumps(m.draft())[:300])
     txt = json.dumps(i)
+    ok(any(x["points"] == 49 if "points" in x else "49" in x["headline"] for x in i["stories"]), "the corrected story is missing")
     ok("Brown scored 50" not in txt and '"50"' not in txt and "50 points" not in txt, "the old 50 was printed")
     return f"draft said {[x for x in h if '50' in x]}; paper says {[s['headline'] for s in i['stories']]}; finals {[f for f in i['finals'] if 'PHI' in f]}; team story {[s['headline'] for s in i['teamStories'] if s['place'] == 'Philadelphia']}"
 
