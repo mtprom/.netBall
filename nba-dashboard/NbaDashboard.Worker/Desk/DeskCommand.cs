@@ -139,7 +139,7 @@ public static class DeskCommand
         // The finished games carry the paper, and the note names any that were called off. If a game
         // is called off on the scoreboard but stored as played, the lists differ and Select waits.
         var list = EditionStore.KeepChoice(store.Read(today), MorningPaper.Select(today, finals, games, season),
-            MorningPaper.Select(today, finals, games));
+            MorningPaper.Select(today, finals, games, season?.WithoutStories()));
         // Without the season comparison, "nothing met the bar" is only half checked.
         var missing = season == null && list.Stories.Length == 0 && list.Reason == null
             ? "Season highs, slumps and streaks couldn’t be checked for this edition." : null;

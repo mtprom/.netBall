@@ -22,8 +22,15 @@ public static class MorningSchedule
     {
         var local = clock();
         var date = DateOnly.FromDateTime(local);
-        var slot = local.Hour * 100 + local.Minute;
-        if (slot is < 600 or > 900 || local.Minute % 15 != 0 || slot == 615) return 0;
+        // A container can take a while to start. The 09:00 check has only its own minute.
+        var late = local.Hour < 9 ? local.Minute % 15 : 0;
+        var slot = local.Hour * 100 + local.Minute - late;
+        if (slot is < 600 or > 900 || slot % 100 % 15 != 0 || slot == 615) return 0;
+        if (late > 5)
+        {
+            Console.Error.WriteLine($"{local:yyyy-MM-dd HH:mm} is too late for the {slot:0000} run. The next one retries.");
+            return 1;
+        }
 
         // Keep the lock inside the worker even if the Compose client disconnects.
         using var guard = Acquire(root, slot == 900);
@@ -51,7 +58,9 @@ public static class MorningSchedule
         }
 
         if (slot == 600) return await run("sync-yesterday");
-        var refresh = slot == 745 ? await run("sync-yesterday") : 0;
+        // While last night is incomplete, every run fetches what is still missing.
+        var incomplete = slot >= 645 && store.Read(date)?.Status is null or "waiting";
+        var refresh = slot == 745 || incomplete ? await run("sync-yesterday") : 0;
         var retry = clock();
         if (DateOnly.FromDateTime(retry) != date || retry.Hour >= 9) return 1;
         var tick = await run("tick");

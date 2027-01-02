@@ -67,7 +67,7 @@ public static class MorningPaper
             foreach (var p in g.PlayerGameStats.Where(p => p.Points >= 30 && p.Minutes > 0))
             {
                 var name = StoryArticle.Name(p);
-                if (name.Length == 0) continue;
+                if (name.Length == 0 || season?.Disputed.Contains((g.Id, p.TeamId)) == true) continue;
                 var others = (p.TeamId == score.HomeId ? score.Home : score.Away) - p.Points;
                 if (p.Points > others)
                     candidates.Add(new(g.Id, "share", $"{name} outscored his teammates {p.Points}–{others}",

@@ -102,6 +102,30 @@ public class DeskTests : IDisposable
     }
 
     [Fact]
+    public async Task EveryRunFetchesAgainWhileTheNightIsIncomplete()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var calls = new List<string>();
+        var list = Sample() with { Blocker = "Check player coverage and points.", Stories = [] };
+        Task<int> Run(int hour, int minute) => MorningSchedule.Run(dir.FullName, () => Morning.Date.AddHours(hour).AddMinutes(minute), command =>
+        {
+            calls.Add(command);
+            if (command == "tick") store.Tick(Morning.Date.AddHours(hour).AddMinutes(minute), list, scheduled: true);
+            return Task.FromResult(0);
+        });
+        await Run(6, 30);
+        Assert.Equal(["tick"], calls);
+        // A slow container start still counts as the seven o'clock run.
+        await Run(7, 2);
+        Assert.Null(store.Release(Date));
+        list = Sample();
+        await Run(7, 15);
+        Assert.NotNull(store.Release(Date));
+        Assert.Equal(["tick", "sync-yesterday", "tick", "sync-yesterday", "tick"], calls);
+        Assert.Equal(0, await Run(7, 30));
+    }
+
+    [Fact]
     public async Task ScheduledMorningRespectsLocksHoldsAndPreviousIssues()
     {
         var store = new EditionStore(dir.FullName, EditionSource.Nba);

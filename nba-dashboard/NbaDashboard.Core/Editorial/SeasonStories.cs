@@ -27,6 +27,14 @@ public static class SeasonStories
         Matches(log.Where(l => l.GameId == game.Id).ToArray(), Boxes(game).ToArray()) &&
         StoryArticle.Points(game, game.HomeTeamId) == game.HomeScore && StoryArticle.Points(game, game.VisitorTeamId) == game.VisitorScore;
 
+    public static IReadOnlySet<(string GameId, int TeamId)> Disputed(DateOnly date, IEnumerable<PlayerLine> season, IEnumerable<Game> stored)
+    {
+        var lines = season.Where(l => l.Date == date).ToLookup(l => (l.GameId, l.TeamId));
+        return stored.Where(g => Day(g) == date).SelectMany(g => new[] { (Game: g, Team: g.HomeTeamId), (Game: g, Team: g.VisitorTeamId) })
+            .Where(x => !Matches(lines[(x.Game.Id, x.Team)].ToArray(), Boxes(x.Game).Where(b => b.Line.TeamId == x.Team).ToArray()))
+            .Select(x => (x.Game.Id, x.Team)).ToHashSet();
+    }
+
     public static IEnumerable<SeasonStory> Find(DateOnly date, IEnumerable<PlayerLine> season, IEnumerable<Game> stored)
     {
         var log = season.Where(l => l.Date <= date).ToArray();

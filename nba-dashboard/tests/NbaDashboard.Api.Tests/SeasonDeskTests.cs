@@ -421,6 +421,50 @@ public class SeasonDeskTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PointsTheLogDisputesNeverReachAnyStory()
+    {
+        // The box says 61 and a teammate one fewer, so the team score still agrees with the scoreboard.
+        var rows = await db.PlayerGameStats.Where(p => p.Game.Date == Night.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) && p.TeamId == 1).ToListAsync();
+        rows.Single(p => p.PlayerId == 1).Points++;
+        rows.First(p => p.PlayerId != 1 && p.Points > 0).Points--;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        using var http = new HttpClient();
+        var season = await SeasonDesk.Latest(new ListClient(http, log), db, Night, Scores, dir.FullName);
+        var slate = await SeasonDesk.Slate(db, Night);
+        Assert.Contains(MorningPaper.Select(Night.AddDays(1), Scores, slate).Stories, s => s.PlayerId == 1);
+        foreach (var checks in new[] { season!, season!.WithoutStories() })
+        {
+            var list = MorningPaper.Select(Night.AddDays(1), Scores, slate, checks);
+            Assert.DoesNotContain(list.Stories.Concat(list.Teams!), s => s.PlayerId == 1 || s.Headline.Contains("61"));
+            Assert.Null(list.Teams!.Single(s => s.TeamId == 1).PlayerId);
+            Assert.NotNull(list.Teams!.Single(s => s.TeamId == 3).PlayerId);
+        }
+    }
+
+    [Fact]
+    public async Task LateEvidenceKeepsWhatTheEditorWrote()
+    {
+        var edition = Night.AddDays(1);
+        var early = edition.ToDateTime(new TimeOnly(6, 30));
+        var slate = await SeasonDesk.Slate(db, Night);
+        var plain = MorningPaper.Select(edition, Scores, slate);
+        var ranked = MorningPaper.Select(edition, Scores, slate, SeasonStories.Select(Night, log, games));
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var draft = store.Tick(early, plain with { Note = "One game was postponed." });
+        // Only the words change here. The lead is still the automatic one.
+        draft = store.Write(early, draft.Version, draft.Revision, draft.Lead!.Key, "headline", "A night to keep");
+        Assert.Equal("auto", draft.Decision);
+        var next = EditionStore.KeepChoice(store.Read(edition), ranked, plain);
+        Assert.Same(plain, next);
+        next = next with { Note = draft.List.Note, Stories = [.. next.Stories.Select(s => s with { LastTime = "The last was in 2020." })] };
+        var done = store.Tick(early.AddMinutes(30), next);
+        Assert.Equal("published", done.Status);
+        Assert.Equal("A night to keep", store.Release(edition)!.Stories[0].Headline);
+        Assert.Equal("The last was in 2020.", store.Release(edition)!.Stories[0].LastTime);
+    }
+
+    [Fact]
     public void ParsesOnlyRegularSeasonGamesThroughTheDate()
     {
         var response = ListClient.Response([.. log, new("0042300001", Night, 1, 1, 100)]);

@@ -44,8 +44,12 @@ public static class SeasonDesk
         }
     }
 
-    private static async Task<SeasonPicks> Picks(AppDbContext db, DateOnly day, IReadOnlyList<PlayerLine> log, string root) =>
-        SeasonPicks.From([.. await TryCareerHighs(db, day, log, root), .. SeasonStories.Find(day, log, await Stored(db, day))]);
+    private static async Task<SeasonPicks> Picks(AppDbContext db, DateOnly day, IReadOnlyList<PlayerLine> log, string root)
+    {
+        var stored = await Stored(db, day);
+        return SeasonPicks.From([.. await TryCareerHighs(db, day, log, root), .. SeasonStories.Find(day, log, stored)])
+            with { Disputed = SeasonStories.Disputed(day, log, stored) };
+    }
 
     // Without the career check the same nights are still told as season highs.
     private static async Task<IReadOnlyList<SeasonStory>> TryCareerHighs(AppDbContext db, DateOnly day, IReadOnlyList<PlayerLine> log, string root)
@@ -253,15 +257,23 @@ public static class SeasonDesk
     // A log kept by an earlier release has points only. It stays in use until its replacement arrives.
     private static bool HasRebounds(string file)
     {
-        if (!File.Exists(file)) return false;
+        if (!File.Exists(file) || new FileInfo(file).Length == 0) return false;
         using var reader = new StreamReader(file);
+        // A file cut short is fetched again.
+        reader.BaseStream.Seek(-1, SeekOrigin.End);
+        if (reader.BaseStream.ReadByte() != ']') return false;
+        reader.BaseStream.Seek(0, SeekOrigin.Begin);
         var start = new char[400];
         return new string(start, 0, reader.ReadBlock(start)).Contains($"\"{nameof(PlayerLine.Rebounds)}\":", StringComparison.Ordinal);
     }
 
     private static async Task Keep(string file, IReadOnlyList<PlayerLine> log)
     {
-        await File.WriteAllTextAsync(file + ".tmp", JsonSerializer.Serialize(log));
+        await using (var tmp = File.Create(file + ".tmp"))
+        {
+            await JsonSerializer.SerializeAsync(tmp, log);
+            tmp.Flush(flushToDisk: true);
+        }
         File.Move(file + ".tmp", file, true);
     }
 

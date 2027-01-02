@@ -76,7 +76,14 @@ public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> B
 {
     // Every printable story, for the team editions.
     internal IReadOnlyList<SeasonStory> Ranked { get; init; } = [];
-    public SeasonPicks For(int team) => Pick([.. Ranked.Where(s => s.Featured.TeamId == team)]);
+    public SeasonPicks For(int team) => Pick([.. Ranked.Where(s => s.Featured.TeamId == team)]) with { Disputed = Disputed };
+
+    // Teams whose points last night differ between the box score and the season log. Nobody knows
+    // which is right, so no single-game claim about one of their players may print either.
+    public IReadOnlySet<(string GameId, int TeamId)> Disputed { get; init; } = new HashSet<(string, int)>();
+
+    // The same doubts without the season stories, for the list an editor saw before they arrived.
+    public SeasonPicks WithoutStories() => new(null, []) { Disputed = Disputed };
 
     private const decimal LeadScore = 75m;
     private const decimal PrintScore = 50m;

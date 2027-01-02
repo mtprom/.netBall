@@ -76,14 +76,15 @@ public class EditionStore(string root, string source)
                         .. story.LastTime == null ? Array.Empty<string>() : ["Last time: every regular-season game in between, checked against the NBA’s season player logs."]],
                 story.LastTime);
         }
-        // A team whose story is already in the paper has no second copy here.
+        // A team whose story is already in the paper has no second copy here, whatever its angle.
+        var told = stories.Concat(list.Stories).Select(s => s.Key).ToHashSet();
         var printed = stories.Select(Id).ToHashSet();
         var room = edition.Decision == "hold" ? [] : list.Stories.Where(s => printed.Add(Id(s))).ToArray();
         var limited = list.Reason != null || list.Schedule == EditionSchedule.Unconfirmed;
         return new(PublishedEdition.Schema, source, list.Edition, list.Edition.AddDays(-1), edition.Version,
             limited ? "limited" : "complete", list.Schedule, list.Reason, reconstructed, list.Note,
             stories.Select(Print).ToArray(), list.Finals ?? [], list.OnThisDay is { } past ? Print(past, 1) : null,
-            list.Teams?.Where(s => !printed.Contains(Id(s))).Select(s => Print(s, 1)).ToArray(),
+            list.Teams?.Where(s => !printed.Contains(Id(s)) && (edition.Decision == "hold" || !told.Contains(s.Key))).Select(s => Print(s, 1)).ToArray(),
             room.Select(s => Print(s, 1)).ToArray());
     }
 
@@ -106,6 +107,9 @@ public class EditionStore(string root, string source)
     private sealed record Claimed(string GameId, string Angle, int? PlayerId, int? Points, int? Teammates, string Headline, string Result);
     private static Claimed Claim(Story s) => new(s.GameId, s.Angle, s.PlayerId, s.Points, s.Teammates, s.Headline, s.Result);
 
+    // Rank and the "last time" sentence are not part of what an editor wrote about.
+    private static string Evidence(Story story) => JsonSerializer.Serialize(story with { Priority = 0, LastTime = null });
+
     // Compares the lists themselves. A draft saved by an earlier release has an older kind of version.
     private static bool Same(Edition draft, Shortlist list)
     {
@@ -118,8 +122,10 @@ public class EditionStore(string root, string source)
 
     // Season stories can arrive after an editor has chosen from the plain list. That is not new
     // evidence against the choice, so keep the list the editor saw instead of holding the paper.
+    // Words an editor wrote count as a choice too. The note is added later and is not part of either list.
     public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, Shortlist plain) =>
-        draft is { Decision: not "auto" } && Same(draft, plain) && !Same(draft, ranked) ? plain : ranked;
+        draft != null && (draft.Decision != "auto" || draft.Tagline != null || draft.Copy is { Count: > 0 } || draft.SavedTaglines is { Count: > 0 }) &&
+        Same(draft, plain with { Note = draft.List.Note }) && !Same(draft, ranked with { Note = draft.List.Note }) ? plain : ranked;
 
     private FileStream Lock()
     {
@@ -203,7 +209,13 @@ public class EditionStore(string root, string source)
     private Edition? Read(DateOnly date, PublishedEdition? release)
     {
         if (!File.Exists(Draft(date))) return null;
-        var draft = JsonSerializer.Deserialize<Edition>(File.ReadAllText(Draft(date)), Json)!;
+        Edition draft;
+        // It may have held the paper, so an unreadable draft stops publication instead of starting over.
+        try { draft = JsonSerializer.Deserialize<Edition>(File.ReadAllText(Draft(date)), Json) ?? throw new JsonException(); }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"Invalid private draft for {date:yyyy-MM-dd}. Move it aside to start over.", ex);
+        }
         return release != null ? draft with { Status = "published" } : draft;
     }
 
@@ -309,13 +321,14 @@ public class EditionStore(string root, string source)
         if (text.Any(char.IsNumber) || Regex.IsMatch(text,
             @"(?ix)\b(assists?|ast|rebounds?|reb|boards?|steals?|blocks?|turnovers?|minutes?|points?|pts?|
                 double[ -]double|triple[ -]double|quadruple[ -]double|dimes?|threes?|percent|
+                by[ ](one|two)|(one|two)[ -]points?|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\w+teenth|\w+tieth|
                 zero|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|
                 fifty|sixty|seventy|eighty|ninety|hundred)\b"))
         {
             if (text == story.Headline || text == story.Result || text == story.Article?.Summary) return;
             if (story.Player is { Length: > 0 } player && story.Points is { } points)
             {
-                var surname = player.Split(' ').Last();
+                var surname = player.Split(' ').Last(part => !Regex.IsMatch(part, @"^(Jr\.?|Sr\.?|II|III|IV)$"));
                 var subject = $"(?:{Regex.Escape(player)}|{Regex.Escape(surname)})";
                 var total = points.ToString(CultureInfo.InvariantCulture);
                 var scoring = $@"{subject}(?:\s+(?:scored|scores|dropped|posted|put up|puts up)|\s*·)\s+{total}(?:\s+(?:points|pts))?";
@@ -333,7 +346,7 @@ public class EditionStore(string root, string source)
             var word = match.Value;
             if (char.IsUpper(word[0]) && word.Length > 1 ||
                 Regex.IsMatch(word,
-                    @"(?i)^(first|last|best|worst|only|ever|most|least|top|record|career|season|historic|highest|lowest|since|today|yesterday|tomorrow|all|never|longest|shortest|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$"))
+                    @"(?i)^(first|last|best|worst|only|ever|most|least|top|record|career|season|historic|highest|lowest|greatest|biggest|largest|smallest|league|history|since|today|yesterday|tomorrow|all|never|longest|shortest|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$"))
             {
                 if (Regex.IsMatch(proof, @"(?<![\p{L}\p{N}])" +
                     Regex.Escape(word) + @"(?![\p{L}\p{N}])",
@@ -388,7 +401,7 @@ public class EditionStore(string root, string source)
             {
                 if (current.TryGetValue(story.Key, out var candidate) && Claim(story) == Claim(candidate) &&
                     (old.Copy == null && old.History == null && old.Version != ClaimsVersion(old.List) && old.Version != VersionOf(old.List) ||
-                     JsonSerializer.Serialize(story with { Priority = 0 }) == JsonSerializer.Serialize(candidate with { Priority = 0 }))) continue;
+                     Evidence(story) == Evidence(candidate))) continue;
                 changed = true;
                 saved.Remove(story.Key);
                 copy.Remove(story.Key);

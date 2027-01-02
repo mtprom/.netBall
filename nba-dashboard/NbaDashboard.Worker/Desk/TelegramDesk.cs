@@ -22,7 +22,9 @@ public sealed class TelegramDesk
         path = Path.Combine(root, "telegram.json");
         now = clock;
         call = api;
-        state = File.Exists(path) ? JsonSerializer.Deserialize<Session>(File.ReadAllText(path))! : new(owner);
+        // Only the chat position is kept here. Losing it costs a repeated card, never an edit.
+        try { state = File.Exists(path) ? JsonSerializer.Deserialize<Session>(File.ReadAllText(path)) ?? new(owner) : new(owner); }
+        catch (JsonException) { state = new(owner); }
         if (state.Owner != owner) state = new(owner);
     }
 
@@ -75,7 +77,7 @@ public sealed class TelegramDesk
         while (true)
         {
             try { await desk.Poll(); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or InvalidDataException)
             {
                 Console.Error.WriteLine($"Telegram unavailable ({ex.GetType().Name}). Retrying in 30 seconds.");
                 await Task.Delay(TimeSpan.FromSeconds(30));
@@ -85,7 +87,11 @@ public sealed class TelegramDesk
 
     private void Save(Session next)
     {
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(next));
+        using (var file = File.Create(path + ".tmp"))
+        {
+            JsonSerializer.Serialize(file, next);
+            file.Flush(flushToDisk: true);
+        }
         File.Move(path + ".tmp", path, true);
         state = next;
     }

@@ -79,6 +79,23 @@ public partial class TelegramDeskTests
     }
 
     [Fact]
+    public async Task ADamagedChatFileStartsOverAndCountsInWordsAreRefused()
+    {
+        await bot.Poll();
+        File.WriteAllText(Path.Combine(dir.FullName, "telegram.json"), "");
+        bot = NewBot();
+        await bot.Poll();
+        await Tap(Button("Next ›"));
+        await Tap(Button("Edit intro"));
+        var prompt = sent;
+        foreach (var claim in new[] { "Lake won by two", "Lake made it a tenth straight", "Lake had his greatest night", "Lake led the league" })
+            await Reply(prompt, claim);
+        Assert.Empty(Current.Copy ?? []);
+        await Reply(prompt, "Lake made one quiet night loud");
+        Assert.Single(Current.Copy!);
+    }
+
+    [Fact]
     public async Task PendingIntroCannotFollowNavigationOrReleaseAHold()
     {
         await bot.Poll();
