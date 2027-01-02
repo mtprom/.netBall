@@ -124,6 +124,27 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Equal("unconfirmed", (await Run(new(http, log) { Down = true, Schedule = around }, store, today, 8)).Schedule);
     }
 
+    // The older scoreboard answers a day without games with an error.
+    [Fact]
+    public async Task TheNewerScoreboardStepsInWhenTheOlderOneFails()
+    {
+        using var http = new HttpClient();
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var (today, off) = (Night.AddDays(1), Night.AddDays(2));
+        DateOnly[] around = [Night, Night.AddDays(3)];
+        var usual = await Run(new(http, log) { Board = Scores, Extra = ["PPD"] }, store, today);
+        var list = await Run(new(http, log) { Board = Scores, Extra = ["PPD"], OlderDown = true }, store, today);
+        Assert.NotEmpty(list.Stories);
+        Assert.NotNull(list.Note);
+        Assert.Equal(JsonSerializer.Serialize(usual), JsonSerializer.Serialize(list));
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { Board = Scores, OlderDown = true, NewerDate = Night.AddDays(-1) }, store, today, 8)).Schedule);
+
+        Assert.Equal("confirmedEmpty", (await Run(new(http, log) { OlderDown = true, Schedule = around }, store, off)).Schedule);
+        // It still takes the league schedule to call a day quiet, and an answer about the right date.
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { OlderDown = true }, store, off, 8)).Schedule);
+        Assert.Equal("unconfirmed", (await Run(new(http, log) { OlderDown = true, Schedule = around, NewerDate = Night }, store, off, 8)).Schedule);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -543,6 +564,8 @@ public class SeasonDeskTests : IAsyncLifetime
         : NbaStatsClient(http, NullLogger<NbaStatsClient>.Instance)
     {
         public bool Down { get; set; }
+        public bool OlderDown { get; init; }
+        public DateOnly? NewerDate { get; init; }
         public FinalScore[] Board { get; init; } = [];
         public string[] Extra { get; init; } = [];
         public string ExtraId { get; init; } = "0022300098";
@@ -584,8 +607,19 @@ public class SeasonDeskTests : IAsyncLifetime
             CancellationToken ct = default) where T : default
         {
             if (Down) throw new HttpRequestException("Timed out.");
+            if (endpoint == "scoreboardv3")
+            {
+                static ScoreboardV3Response.Game Game(string id, int status, string text, int home, int homeScore, int away, int awayScore) => new()
+                    { GameId = id, GameStatus = status, GameStatusText = text, HomeTeam = new() { TeamId = home, Score = homeScore }, AwayTeam = new() { TeamId = away, Score = awayScore } };
+                return Task.FromResult((T?)(object)new ScoreboardV3Response { Scoreboard = new()
+                {
+                    GameDate = NewerDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? parameters!["GameDate"],
+                    Games = [.. Board.Select(s => Game(s.Id, 3, "Final", s.HomeId, s.Home, s.AwayId, s.Away)), .. Extra.Select(text => Game(ExtraId, 1, text, 1, 0, 2, 0))]
+                } });
+            }
             if (endpoint == "scoreboardv2")
             {
+                if (OlderDown) throw new JsonException("No body.");
                 Date = DateOnly.ParseExact(parameters!["GameDate"], "MM/dd/yyyy", CultureInfo.InvariantCulture);
                 return Task.FromResult((T?)(object)Scoreboard());
             }

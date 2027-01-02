@@ -113,11 +113,7 @@ public static class DeskCommand
         string? note;
         try
         {
-            board = await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
-            {
-                ["GameDate"] = yesterday.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
-                ["LeagueID"] = "00", ["DayOffset"] = "0"
-            });
+            board = await Scoreboard(nba, yesterday);
             finals = ParseBoard(board, yesterday);
             note = await CalledOff(db, board!);
             // Every listed game was called off, because any other unfinished game stops the parse.
@@ -144,6 +140,24 @@ public static class DeskCommand
         var missing = season == null && list.Stories.Length == 0 && list.Reason == null
             ? "Season highs, slumps and streaks couldn’t be checked for this edition." : null;
         return list with { Note = note != null && missing != null ? $"{note} {missing}" : note ?? missing };
+    }
+
+    private static async Task<ScoreboardV2Response?> Scoreboard(NbaStatsClient nba, DateOnly day)
+    {
+        try
+        {
+            if (await nba.GetAsync<ScoreboardV2Response>("scoreboardv2", new()
+                {
+                    ["GameDate"] = day.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
+                    ["LeagueID"] = "00", ["DayOffset"] = "0"
+                }) is { ResultSets.Count: > 0 } board) return board;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Trying the newer scoreboard ({ex.GetType().Name}).");
+        }
+        return (await nba.GetAsync<ScoreboardV3Response>("scoreboardv3", new()
+            { ["GameDate"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ["LeagueID"] = "00" }))?.AsV2(day);
     }
 
     // What to save when the night can't be confirmed, or null to leave the saved draft alone and retry.
