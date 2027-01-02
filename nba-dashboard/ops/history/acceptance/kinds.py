@@ -107,7 +107,7 @@ def kinds(day, proven):
                 m = most(lambda z: B[z.game_id, z.player_id].tpm, threes, "threes")
                 add("threes", 56 + (threes - 8) * 6 + m[0], t, pid, [f"{threes} threes"], m[1], threes)
             if e.fgm >= 8 and e.fgm == e.fga:
-                add("perfect", 62 + (int(e.fgm) - 8) * 4, t, pid, [f"took {int(e.fgm)} shots"], [p])
+                add("perfect", 62 + (int(e.fgm) - 8) * 4, t, pid, [f"took {int(e.fgm)} shots"], [p], f"{int(e.fgm)}–{int(e.fgm)}")
             if p >= 20 and x.minutes < 20:
                 add("quick", 54 + (p - 20) * 2, t, pid, [p, "less than 20 minutes"], [f"{int(e.fgm)} of {int(e.fga)} shots"])
             start = {z.player_id for z in box if isinstance(b[z.player_id].pos, str) and b[z.player_id].pos.strip()}

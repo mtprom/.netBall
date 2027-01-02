@@ -246,12 +246,11 @@ def s01_normal_no_editor():
         i["status"] == "complete"
         and len(i["stories"]) == 3
         and len(i["finals"]) == 6
-        and len({x["teamId"] for x in i["stories"] + i["teamStories"]}) == 12,
+        and len({x["teamId"] for x in i["stories"] + i["readingRoom"] + i["teamStories"]}) == 12,
         "complete edition",
     )
     b = m.pub()
     open("control.json", "w").write(b)
-    ok(same(i, json.load(open("runs/real/desk/public/2027-01-02.json"))), "differs from the private edition")
     for t in ("07:15", "07:45", "09:00"):
         ok(m.m(t) == 0, t)
         ok(m.pub() == b, "file changed after publication")

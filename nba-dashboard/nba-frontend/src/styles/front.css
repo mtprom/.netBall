@@ -166,8 +166,8 @@
     .poster:has(.poster-split) .poster-face { --floor: 70px; }
     .poster figcaption { bottom: 14px; }
     .briefs { grid-template-columns: 1fr; gap: 14px; padding-top: 16px; border-top: 1px solid; }
-    .brief { grid-template: auto / 31% 1fr; gap: 13px; }
-    .brief .poster { min-height: 92px; aspect-ratio: auto; }
+    .brief { grid-template: minmax(92px, auto) / 31% 1fr; gap: 13px; } /* Holds the poster's minimum, as in .lead-art. */
+    .brief .poster { aspect-ratio: auto; }
     .brief-item + .brief-item { border-top: 1px solid var(--rule); padding-top: 14px; }
     .brief-title { font-size: 20px; }
     .scores { gap: 6px; padding: 10px 0; }

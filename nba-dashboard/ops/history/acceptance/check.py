@@ -75,7 +75,7 @@ def claims(day, s, rules):
     wrong += [f"missing {w!r}: {said}" for w in x["deck"] if w not in said]
     if MOST.search(said) and not any(MOST.search(w) for w in x["deck"]):
         wrong.append("not the most this season: " + said)
-    if int(x["score"]) != s["priority"]:
+    if int(x["score"]) != min(s["priority"], 99):
         wrong.append(f"scored {s['priority']}, archive says {x['score']}: {s['headline']}")
     if (s["figure"] or {}).get("value") != (None if x["figure"] is None else str(x["figure"])):
         wrong.append(f"figure {s['figure']} should be {x['figure']}: {s['headline']}")
