@@ -75,7 +75,7 @@ public sealed record SeasonStory(SeasonAngle Angle, ScoringWindow Window, TeamRe
 public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> Briefs)
 {
     // Every printable story, for the team editions.
-    private IReadOnlyList<SeasonStory> Ranked { get; init; } = [];
+    internal IReadOnlyList<SeasonStory> Ranked { get; init; } = [];
     public SeasonPicks For(int team) => Pick([.. Ranked.Where(s => s.Featured.TeamId == team)]);
 
     private const decimal LeadScore = 75m;

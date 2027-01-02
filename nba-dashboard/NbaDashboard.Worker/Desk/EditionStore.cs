@@ -6,13 +6,27 @@ using NbaDashboard.Core.Editorial;
 namespace NbaDashboard.Worker.Desk;
 
 public record Edition(Shortlist List, string Version, string Decision, string Status,
-    string? Tagline = null, long Revision = 0)
+    string? Tagline = null, long Revision = 0, string[]? Placement = null,
+    Dictionary<string, string>? SavedTaglines = null)
 {
     public static string DraftStatus(Shortlist list, string decision) =>
         decision == "hold" ? "held" : list.Blocker == null ? "ready" : "waiting";
 
-    public Story? Lead => Decision == "hold" || List.Stories.Length == 0 ? null :
-        List.Stories[Decision == "auto" ? 0 : Decision[0] - 'A'];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Story[] Front
+    {
+        get
+        {
+            if (Placement != null)
+                return Placement.Select(id => List.Stories.Single(s => s.Key == id)).ToArray();
+            // Older drafts stored only the selected letter.
+            var index = Decision is "auto" or "hold" ? 0 : Decision[0] - 'A';
+            var selected = List.Stories.ElementAtOrDefault(index);
+            return List.Stories.OrderByDescending(s => ReferenceEquals(s, selected)).Take(3).ToArray();
+        }
+    }
+
+    public Story? Lead => Decision == "hold" ? null : Front.FirstOrDefault();
 }
 
 // One Linux host. Only the public subdirectory is mounted into the frontend. Source is printed in
@@ -30,8 +44,7 @@ public class EditionStore(string root, string source)
     public static PublishedEdition Public(Edition edition, string source, bool reconstructed = false)
     {
         var list = edition.List;
-        var stories = edition.Lead is { } lead
-            ? list.Stories.Where(s => !ReferenceEquals(s, lead)).Prepend(lead).ToArray() : [];
+        var stories = edition.Decision == "hold" ? [] : edition.Front;
         string Id(Story s) => FormattableString.Invariant($"{list.Edition:yyyy-MM-dd}-{s.GameId}-{s.Angle}-{s.PlayerId ?? s.TeamId}");
         PublishedStory Print(Story story, int place)
         {
@@ -110,10 +123,39 @@ public class EditionStore(string root, string source)
             if (action is not ("hold" or "reset") &&
                 (action.Length != 1 || action[0] < 'A' || action[0] >= 'A' + draft.List.Stories.Length))
                 throw new InvalidOperationException("Use a listed letter, hold or reset.");
-            var decision = action == "reset" ? "auto" : action;
-            var next = draft with { Decision = decision, Status = Edition.DraftStatus(draft.List, decision) };
-            return next with { Tagline = next.Lead == draft.Lead && action != "reset" ? draft.Tagline : null };
+            if (action == "hold") return draft with { Decision = "hold", Status = "held" };
+            if (action == "reset")
+                return draft with { Decision = "auto", Status = Edition.DraftStatus(draft.List, "auto"),
+                    Placement = null, Tagline = null, SavedTaglines = null };
+            return Place(draft, draft.List.Stories[action[0] - 'A'].Key, StorySlot.Lead);
         });
+
+    public enum StorySlot { Lead, FirstBrief, SecondBrief, OffPage }
+
+    public Edition Move(DateTime local, string version, long revision, string key, StorySlot slot) =>
+        Edit(local, version, revision, draft =>
+        {
+            if (draft.Decision == "hold") throw new InvalidOperationException("Release the hold first.");
+            return Place(draft, key, slot);
+        });
+
+    private static Edition Place(Edition draft, string key, StorySlot slot)
+    {
+        var stories = draft.List.Stories;
+        if (!Enum.IsDefined(slot) || !stories.Any(s => s.Key == key))
+            throw new InvalidOperationException("Use a listed story and slot.");
+        var front = draft.Front.Select(s => s.Key).Where(id => id != key).ToList();
+        if (slot != StorySlot.OffPage)
+            front.Insert(Math.Min((int)slot, front.Count), key);
+        if (front.Count == 0) throw new InvalidOperationException("Choose a replacement lead first.");
+        var decision = ((char)('A' + Array.FindIndex(stories, s => s.Key == front[0]))).ToString();
+        var next = draft with { Placement = front.Take(3).ToArray(), Decision = decision,
+            Status = Edition.DraftStatus(draft.List, decision) };
+        var saved = new Dictionary<string, string>(draft.SavedTaglines ?? []);
+        if (draft.Tagline != null && draft.Front.FirstOrDefault() is { } previous)
+            saved[previous.Key] = draft.Tagline;
+        return next with { Tagline = saved.GetValueOrDefault(front[0]), SavedTaglines = saved };
+    }
 
     public Edition SetTagline(DateTime local, string version, long revision, string? text) =>
         Edit(local, version, revision, draft =>
@@ -122,7 +164,10 @@ public class EditionStore(string root, string source)
             if (text != null && (text.Trim().Length is 0 or > 120 || text.Any(char.IsControl) ||
                 text.Contains('\u2028') || text.Contains('\u2029')))
                 throw new InvalidOperationException("Use one line of 1–120 characters.");
-            return draft with { Tagline = text?.Trim() };
+            var saved = new Dictionary<string, string>(draft.SavedTaglines ?? []);
+            if (text == null) saved.Remove(draft.Lead.Key);
+            else saved[draft.Lead.Key] = text.Trim();
+            return draft with { Tagline = text?.Trim(), SavedTaglines = saved };
         });
 
     private Edition Edit(DateTime local, string version, long? revision, Func<Edition, Edition> edit)
@@ -148,10 +193,13 @@ public class EditionStore(string root, string source)
         var changed = old != null && !Same(old, list);
         // A changed shortlist can never silently redirect an editor's selection.
         var decision = old == null || !changed || old.Decision == "auto" ? old?.Decision ?? "auto" : "hold";
+        var placement = changed ? null : old?.Placement;
         var next = new Edition(list, old != null && !changed ? old.Version : VersionOf(list), decision,
-            Edition.DraftStatus(list, decision), null, (old?.Revision ?? 0) + (changed ? 1 : 0));
+            Edition.DraftStatus(list, decision), null, (old?.Revision ?? 0) + (changed ? 1 : 0), placement);
         // A tagline belongs to one lead and lasts while that lead's claim does, even if the briefs change.
-        if (old?.Lead is { } was && next.Lead is { } lead && Claim(was) == Claim(lead)) next = next with { Tagline = old.Tagline };
+        if (!changed && old != null)
+            next = next with { Tagline = old.Tagline, SavedTaglines = old.SavedTaglines };
+        else if (old?.Lead is { } was && next.Lead is { } lead && Claim(was) == Claim(lead)) next = next with { Tagline = old.Tagline };
         Save(Draft(date), next, true);
         // A lead or a confirmed quiet day runs at 7. Anything less waits for the last call, in case
         // the missing facts arrive. A hold always wins, and a published file never changes.
