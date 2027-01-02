@@ -501,6 +501,8 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.Equal("auto", draft.Decision);
         var next = EditionStore.KeepChoice(store.Read(edition), ranked, plain);
         Assert.Same(plain, next);
+        // The same holds for any list the draft could have been made from, in any place.
+        Assert.Same(plain, EditionStore.KeepChoice(store.Read(edition), ranked, ranked with { Stories = [.. ranked.Stories.Take(1)] }, plain));
         next = next with { Note = draft.List.Note, Stories = [.. next.Stories.Select(s => s with { LastTime = "The last was in 2020." })] };
         var done = store.Tick(early.AddMinutes(30), next);
         Assert.Equal("published", done.Status);

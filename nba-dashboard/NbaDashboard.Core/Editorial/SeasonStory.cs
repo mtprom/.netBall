@@ -87,6 +87,9 @@ public sealed record SeasonPicks(SeasonStory? Lead, IReadOnlyList<SeasonStory> B
     // The same doubts without the season stories, for the list an editor saw before they arrived.
     public SeasonPicks WithoutStories() => new(null, []) { Disputed = Disputed };
 
+    // What an earlier run may have had when one of the optional checks failed, fullest first.
+    public IEnumerable<SeasonPicks> Lesser() => [this with { Facts = Facts?.WithoutPast() }, this with { Facts = null }, WithoutStories()];
+
     private const decimal LeadScore = 75m;
     internal const decimal PrintScore = 50m;
 

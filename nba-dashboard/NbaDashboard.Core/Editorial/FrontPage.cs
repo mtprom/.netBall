@@ -18,7 +18,7 @@ public static class FrontPage
         ["threes"] = "shooting", ["perfect"] = "shooting",
         ["bench"] = "role", ["quick"] = "role", ["quiet-star"] = "role",
         ["old-team"] = "comeback", ["return"] = "comeback",
-        ["team-run"] = "team run", ["snapped"] = "team run", ["jinx"] = "team run",
+        ["team-run"] = "team run", ["team-skid"] = "team run", ["snapped"] = "team run", ["jinx"] = "team run",
         ["upset"] = "result", ["reversal"] = "result", ["fewer-baskets"] = "result", ["finish"] = "result",
     };
 

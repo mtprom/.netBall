@@ -167,9 +167,20 @@ public static class MorningPaper
             var told = season.Ranked.Select((s, i) => (s.Score, Story: Describe(s, games, season.Disputed, i)))
                 .Where(s => s.Story != null).Select(s => new NightStory(s.Score, s.Story!));
             all.InsertRange(0, told);
-            if (season.Facts is { } facts) all.AddRange(NightStories.Find(games, facts, season.Disputed).Where(s => s.Score >= SeasonPicks.PrintScore));
+            if (season.Facts is { } facts) all.AddRange(Wider(games, facts, season.Disputed));
         }
         return all.OrderByDescending(s => s.Score).DistinctBy(s => s.Story.Key).ToList();
+    }
+
+    // An extra search. If it breaks, the scoring stories still make a paper.
+    private static NightStory[] Wider(IReadOnlyList<Game> games, NightFacts facts, IReadOnlySet<(string GameId, int TeamId)> disputed)
+    {
+        try { return [.. NightStories.Find(games, facts, disputed).Where(s => s.Score >= SeasonPicks.PrintScore)]; }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Wider story search skipped ({ex.GetType().Name}).");
+            return [];
+        }
     }
 
     private static Story? Describe(SeasonStory season, IReadOnlyList<Game> games,

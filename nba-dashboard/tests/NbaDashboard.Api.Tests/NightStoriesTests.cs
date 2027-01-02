@@ -158,9 +158,9 @@ public class NightStoriesTests
     }
 
     [Theory]
-    [InlineData(20, 14, "Player 101 has scored at least 20 in 15 straight games")]
+    [InlineData(20, 14, "Player 101 has scored at least 20 in 15 straight regular-season games")]
     [InlineData(20, 15, null)] // The next one to print is the twentieth.
-    [InlineData(30, 4, "Player 101 has scored at least 30 in 5 straight games")]
+    [InlineData(30, 4, "Player 101 has scored at least 30 in 5 straight regular-season games")]
     [InlineData(29, 4, null)]
     public void ALongRunIsToldAtSetLengths(int points, int before, string? headline)
     {
@@ -197,7 +197,7 @@ public class NightStoriesTests
         Line(Play(Night, 1, 2), 101, 22);
         var story = One("old-team")!;
         Assert.Equal("Player 101 scored 22 in a first regular-season game against Elmira since leaving", story.Headline);
-        Assert.Contains("last played for Elmira on January 20, 2023.", story.Article!.Summary);
+        Assert.Contains("last played a regular-season game for Elmira on January 20, 2023.", story.Article!.Summary);
         // Having met them once already, tonight is not the first.
         games.Insert(0, Play(Night.AddDays(-20), 1, 2));
         games.RemoveAt(games.Count - 1);
@@ -205,24 +205,52 @@ public class NightStoriesTests
     }
 
     [Theory]
-    [InlineData(7, true, "Oakton won a 7th straight game")]
+    [InlineData(7, true, "Oakton won a 7th straight regular-season game")]
     [InlineData(8, true, null)]
-    [InlineData(10, true, "Oakton won a 10th straight game")]
-    [InlineData(8, false, "Oakton lost an 8th straight game")]
+    [InlineData(10, true, "Oakton won a 10th straight regular-season game")]
+    [InlineData(8, false, "Oakton lost an 8th straight regular-season game")]
     [InlineData(7, false, null)]
     public void TeamRuns(int games, bool won, string? headline)
     {
+        Play(Night.AddDays(-games - 1), 1, 6, won ? -4 : 4);
         // A different opponent each time, so theirs is not a run as well.
         for (var i = games - 1; i >= 0; i--) Play(Night.AddDays(-i), 1, 2 + i % 5, won ? 4 : -4);
-        Assert.Equal(headline, Told().SingleOrDefault(s => s.Angle == "team-run" && s.TeamId == 1)?.Headline);
+        Assert.Equal(headline, Told().SingleOrDefault(s => s.Angle is "team-run" or "team-skid" && s.TeamId == 1)?.Headline);
+    }
+
+    [Fact]
+    public void ARunFromOpeningNightIsOnlyTheStartOfASeason()
+    {
+        // The same two teams each night, so one run is wins and the other losses, and both are told.
+        for (var i = 9; i >= 0; i--) Play(Night.AddDays(-i), 1, 2, 4);
+        var told = Told();
+        Assert.Equal(["Oakton opened the season with 10 straight wins", "Elmira opened the season with 10 straight losses"], told.Select(s => s.Headline));
+        Assert.Equal(2, told.DistinctBy(s => s.Key).Count());
+        Play(Night.AddDays(1), 2, 1);
+        games[^1].Date = games[^2].Date;
+        games.RemoveAt(games.Count - 2);
+        Assert.Equal(["Elmira won after opening the season with 9 straight losses", "Elmira beat Oakton, who had opened the season with 9 straight wins"],
+            Told().Where(s => s.Angle == "snapped").Select(s => s.Headline));
+    }
+
+    [Fact]
+    public void ABenchStoryNeedsBothTeamsStarters()
+    {
+        var game = Tonight();
+        Line(game, 106, 33);
+        Assert.NotNull(One("bench"));
+        foreach (var row in game.PlayerGameStats.Where(p => p.TeamId == 2)) row.StartPosition = "";
+        Assert.Null(One("bench"));
     }
 
     [Fact]
     public void RunsThatEndAreTold()
     {
+        Play(Night.AddDays(-9), 1, 3);
+        Play(Night.AddDays(-9), 2, 4, -4);
         for (var i = 1; i <= 6; i++) { Play(Night.AddDays(-i), 1, 3, -4); Play(Night.AddDays(-i), 2, 4, 4); }
         Play(Night, 1, 2);
-        Assert.Equal(["Oakton won after 6 straight losses", "Oakton ended Elmira’s run of 6 straight wins"],
+        Assert.Equal(["Oakton won after 6 straight regular-season losses", "Oakton ended Elmira’s run of 6 straight regular-season wins"],
             Told().Where(s => s.Angle == "snapped").Select(s => s.Headline));
     }
 
@@ -237,7 +265,7 @@ public class NightStoriesTests
     }
 
     [Theory]
-    [InlineData(25, 15, "Oakton lost to Elmira by 25, then won the rematch by 15")]
+    [InlineData(25, 15, "Oakton lost to Elmira by 25, then won the next regular-season meeting by 15")]
     [InlineData(25, 14, null)]
     [InlineData(14, 30, null)]
     public void AReversalComparesTheLastMeeting(int lost, int won, string? headline)
@@ -260,6 +288,20 @@ public class NightStoriesTests
         Assert.Contains("was on November 30, 2022.", story.Article!.Summary);
         old.RemoveAt(0);
         Assert.Null(One("jinx"));
+    }
+
+    [Fact]
+    public void LosingEarlierSeasonsCostsOnlyTheirOwnStories()
+    {
+        Play(new DateOnly(2022, 11, 30), 1, 2, past: true);
+        for (var i = 0; i < 8; i++) Play(new DateOnly(2022, 12, 1).AddDays(i), 2, 1, past: true);
+        var game = Play(Night, 1, 2);
+        Line(game, 101, 17, 11, 11);
+        string[] Angles(SeasonPicks picks) => picks.Facts == null ? [] : [.. NightStories.Find([game], picks.Facts, picks.Disputed).Select(s => s.Story.Angle)];
+        var full = new SeasonPicks(null, []) { Facts = Facts() };
+        Assert.Equal(["triple-double", "jinx"], Angles(full));
+        // The lists a draft may have been made from while something was down.
+        Assert.Equal([["triple-double"], [], []], full.Lesser().Select(Angles));
     }
 
     [Fact]

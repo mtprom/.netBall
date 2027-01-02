@@ -12,7 +12,7 @@ public sealed record TeamNight(string GameId, DateOnly Date, int Team, int Point
 // What NightStories may compare last night with. Everything comes from the provider's season log and
 // counts only where the stored games agree with it. A player or team with one mismatch is not proven,
 // and a claim about the whole league needs the whole league to agree.
-public sealed class NightFacts
+public sealed record NightFacts
 {
     public required DateOnly Day { get; init; }
     public required ILookup<int, PlayerLine> Players { get; init; }
@@ -25,6 +25,8 @@ public sealed class NightFacts
     // Finished seasons, unbroken back from last season, that the caller has checked against stored games.
     public ILookup<int, PlayerLine> PastPlayers { get; init; } = Array.Empty<PlayerLine>().ToLookup(l => l.PlayerId);
     public ILookup<int, TeamNight> PastTeams { get; init; } = Array.Empty<TeamNight>().ToLookup(t => t.Team);
+
+    public NightFacts WithoutPast() => this with { PastPlayers = Array.Empty<PlayerLine>().ToLookup(l => l.PlayerId), PastTeams = Array.Empty<TeamNight>().ToLookup(t => t.Team) };
 
     public static NightFacts From(DateOnly day, IEnumerable<PlayerLine> season, IEnumerable<Game> stored, IReadOnlyList<PlayerLine>? past = null)
     {

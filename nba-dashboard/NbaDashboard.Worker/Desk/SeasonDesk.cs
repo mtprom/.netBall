@@ -54,12 +54,25 @@ public static class SeasonDesk
     // Everything the other kinds of story are checked against. Without it the scoring stories still run.
     private static async Task<NightFacts?> TryFacts(AppDbContext db, DateOnly day, IReadOnlyList<PlayerLine> log, IReadOnlyList<Game> stored, string root)
     {
-        try { return NightFacts.From(day, log, stored, await PastSeasons(db, day, root)); }
+        try { return NightFacts.From(day, log, stored, await TryPast(db, day, root)); }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Wider story search skipped ({ex.GetType().Name}).");
             return null;
         }
+    }
+
+    // Tried twice, because losing it between two runs would take a story from a draft an editor has seen.
+    private static async Task<PlayerLine[]> TryPast(AppDbContext db, DateOnly day, string root)
+    {
+        for (var attempt = 1; ; attempt++)
+            try { return await PastSeasons(db, day, root); }
+            catch (Exception ex)
+            {
+                if (attempt < 2) continue;
+                Console.Error.WriteLine($"Earlier seasons skipped ({ex.GetType().Name}).");
+                return [];
+            }
     }
 
     // How far back a losing run against one team, or a return to an old team, is looked up.
@@ -407,7 +420,7 @@ public static class SeasonDesk
         // Stories about more than points need these, and are left out without them.
         var (reb, ast) = (set.Headers.IndexOf("REB"), set.Headers.IndexOf("AST"));
         var rest = new[] { "STL", "BLK", "FGM", "FGA", "FG3M", "FTM", "PLUS_MINUS" }.Select(name => set.Headers.IndexOf(name)).ToArray();
-        int? Extra(List<JsonElement> row, int at) => at >= 0 && at < row.Count && row[at].ValueKind == JsonValueKind.Number ? row[at].GetInt32() : null;
+        int? Extra(List<JsonElement> row, int at) => at >= 0 && at < row.Count && row[at].ValueKind == JsonValueKind.Number && row[at].TryGetInt32(out var n) ? n : null;
         BoxDetail? Detail(List<JsonElement> row) => detail && rest.Select(at => Extra(row, at)).ToArray() is
             [{ } steals, { } blocks, { } made, { } attempts, { } threes, { } free, { } margin] ? new(steals, blocks, made, attempts, threes, free, margin) : null;
         var log = new List<PlayerLine>();

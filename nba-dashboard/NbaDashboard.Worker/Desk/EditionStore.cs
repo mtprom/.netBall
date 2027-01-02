@@ -120,12 +120,12 @@ public class EditionStore(string root, string source)
         return VersionOf(previous) == VersionOf(list);
     }
 
-    // Season stories can arrive after an editor has chosen from the plain list. That is not new
+    // Season stories can arrive after an editor has chosen from a shorter list. That is not new
     // evidence against the choice, so keep the list the editor saw instead of holding the paper.
     // Words an editor wrote count as a choice too. The note is added later and is not part of either list.
-    public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, Shortlist plain) =>
+    public static Shortlist KeepChoice(Edition? draft, Shortlist ranked, params Shortlist[] lesser) =>
         draft != null && (draft.Decision != "auto" || draft.Tagline != null || draft.Copy is { Count: > 0 } || draft.SavedTaglines is { Count: > 0 }) &&
-        Same(draft, plain with { Note = draft.List.Note }) && !Same(draft, ranked with { Note = draft.List.Note }) ? plain : ranked;
+        !Same(draft, ranked with { Note = draft.List.Note }) ? lesser.FirstOrDefault(l => Same(draft, l with { Note = draft.List.Note })) ?? ranked : ranked;
 
     private FileStream Lock()
     {
