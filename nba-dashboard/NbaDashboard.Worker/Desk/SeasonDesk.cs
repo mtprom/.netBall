@@ -18,17 +18,30 @@ public static class SeasonDesk
     // This morning's ranking. A failure returns null and the single-game rules carry the paper.
     // The log is kept in the private desk folder, so a later timeout cannot change the draft
     // under an editor's choice. Stored box scores are checked against it every time.
+    // savedOnly skips the second look at a disputed log, for a run that must match the draft or has a minute left.
     public static async Task<SeasonPicks?> Latest(NbaStatsClient nba, AppDbContext db, DateOnly day,
-        IReadOnlyList<FinalScore> slate, string root)
+        IReadOnlyList<FinalScore> slate, string root, bool savedOnly = false)
     {
         try
         {
             var kept = SeasonFile(root, day);
-            if (!File.Exists(kept)) return await Picks(db, day, await Fresh(), root);
+            if (!File.Exists(kept))
+            {
+                var first = await Fresh();
+                await Keep(kept, first);
+                return await Picks(db, day, first, root);
+            }
             var picks = await Picks(db, day, JsonSerializer.Deserialize<PlayerLine[]>(await File.ReadAllTextAsync(kept))!, root);
-            if (!slate.Any(g => picks.Disputed.Contains((g.Id, g.HomeId)) || picks.Disputed.Contains((g.Id, g.AwayId)))) return picks;
+            if (savedOnly || Disputes(picks) == 0) return picks;
             // A box score corrected since the log was saved looks like a dispute. Ask whether the log has caught up.
-            try { return await Picks(db, day, await Fresh(), root); }
+            try
+            {
+                var log = await Fresh();
+                var later = await Picks(db, day, log, root);
+                if (Disputes(later) >= Disputes(picks)) return picks;
+                await Keep(kept, log);
+                return later;
+            }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Keeping the saved season log ({ex.GetType().Name}).");
@@ -42,12 +55,14 @@ public static class SeasonDesk
             return null;
         }
 
+        int Disputes(SeasonPicks picks) =>
+            slate.Sum(g => (picks.Disputed.Contains((g.Id, g.HomeId)) ? 1 : 0) + (picks.Disputed.Contains((g.Id, g.AwayId)) ? 1 : 0));
+
         async Task<IReadOnlyList<PlayerLine>> Fresh()
         {
             var log = await Log(nba, day);
             if (!Covers(log, day, slate)) throw new InvalidDataException("Last night is incomplete in the season log.");
             Directory.CreateDirectory(root);
-            await Keep(SeasonFile(root, day), log);
             return log;
         }
     }

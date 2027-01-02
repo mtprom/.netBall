@@ -507,6 +507,9 @@ public class SeasonDeskTests : IAsyncLifetime
         Assert.NotEmpty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
         nba.Down = false;
         foreach (var (at, change) in new[] { (line, -1), (other, 1) }) log[at] = log[at] with { Points = log[at].Points + change };
+        var calls = nba.Calls;
+        Assert.NotEmpty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName, savedOnly: true))!.Disputed);
+        Assert.Equal(calls, nba.Calls);
         Assert.Empty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
         nba.Down = true;
         Assert.Empty((await SeasonDesk.Latest(nba, db, Night, Scores, dir.FullName))!.Disputed);
