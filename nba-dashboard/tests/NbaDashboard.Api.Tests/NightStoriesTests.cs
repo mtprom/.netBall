@@ -90,7 +90,7 @@ public class NightStoriesTests
     [InlineData(21, 9, 9, 0, 0, "one-short", null)]
     [InlineData(21, 10, 12, 0, 0, "one-short", null)]
     [InlineData(19, 9, 12, 0, 0, "one-short", null)]
-    [InlineData(24, 10, 9, 0, 0, "unmatched", "Nobody else this season has matched Player 101’s 24 points, 10 rebounds and 9 assists")]
+    [InlineData(24, 10, 9, 0, 0, "unmatched", "Nobody else has matched Player 101’s 24 points, 10 rebounds and 9 assists in a regular-season game this season")]
     [InlineData(24, 7, 9, 0, 0, "unmatched", null)]
     [InlineData(10, 20, 2, 0, 0, "glass", "Player 101 pulled down 20 rebounds")]
     [InlineData(10, 19, 2, 0, 0, "glass", null)]
@@ -180,8 +180,18 @@ public class NightStoriesTests
     [InlineData(29, 4, null)]
     public void ALongRunIsToldAtSetLengths(int points, int before, string? headline)
     {
+        Line(Play(Night.AddDays(-2 * before - 2), 1, 2), 101, 9);
         for (var i = before; i >= 0; i--) Line(Play(Night.AddDays(-2 * i), 1, 2), 101, points);
         Assert.Equal(headline, One("long-run")?.Headline);
+    }
+
+    [Fact]
+    public void ALongRunSinceOpeningNightMayBeLongerThanTheSeason()
+    {
+        for (var i = 14; i >= 0; i--) Line(Play(Night.AddDays(-2 * i), 1, 2), 101, 20);
+        var story = One("long-run")!;
+        Assert.Equal("Player 101 has scored at least 20 in every regular-season game played this season, 15 in all", story.Headline);
+        Assert.DoesNotContain("straight", story.Headline + story.Article!.Summary + story.Figure!.Label, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

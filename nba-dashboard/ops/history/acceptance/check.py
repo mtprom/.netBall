@@ -10,7 +10,7 @@ import re
 import sys
 import unicodedata
 
-from oracle import *
+from kinds import *
 
 allG = pd.read_pickle("G.pkl")
 allday = allG.groupby("played_on").size()
@@ -61,6 +61,35 @@ longday = lambda d: (lambda x: f"{x:%B} {x.day}, {x.year}")(dt.date.fromisoforma
 BAD = re.compile(r"\b(best ever|ever|history|historic|all[- ]time|record|greatest|youngest|oldest|rookie|unprecedented|most)\b", re.I)
 
 
+MOST = re.compile(r"It was the most [a-z ]+ by anyone in a regular-season game this season\.")  # kinds.py decides when this is true
+SCORING = {"career", "season", "scoring", "share", "slump", "streak", "finish", "report", "history"}
+
+
+def claims(day, s, rules):
+    """What is wrong with one story of the wider kinds, or nothing."""
+    x = next((x for x in rules if (x["angle"], x["game"], x["player"], x["team"]) == (s["angle"], s["gameId"], s["playerId"], s["teamId"])), None)
+    if x is None:
+        return [f"the archive does not support: {s['headline']}"]
+    said = s["article"]["summary"]
+    wrong = [f"missing {w!r}: {s['headline']}" for w in x["head"] if w not in s["headline"]]
+    wrong += [f"missing {w!r}: {said}" for w in x["deck"] if w not in said]
+    if MOST.search(said) and not any(MOST.search(w) for w in x["deck"]):
+        wrong.append("not the most this season: " + said)
+    if int(x["score"]) != s["priority"]:
+        wrong.append(f"scored {s['priority']}, archive says {x['score']}: {s['headline']}")
+    if (s["figure"] or {}).get("value") != (None if x["figure"] is None else str(x["figure"])):
+        wrong.append(f"figure {s['figure']} should be {x['figure']}: {s['headline']}")
+    table = s["article"]["evidence"]
+    if table["columns"][:3] == ["Player", "MIN", "PTS"]:
+        for row in table["rows"]:
+            y = next((y for y in bygame[s["gameId"]] if norm(y.player_name) == norm(row[0])), None)
+            e = y and B[s["gameId"], y.player_id]
+            want = y and [*line(y), int(e.steals), int(e.blocks), f"{int(e.fgm)}-{int(e.fga)}"]
+            if want and want != row[2:8] or want and not row[8].startswith(f"{int(e.tpm)}-"):
+                wrong.append(f"line {row} should be {want}")
+    return wrong
+
+
 def texts(s):
     return [s["headline"], s["deck"], *s["body"], s.get("lastTime") or ""]
 
@@ -96,7 +125,7 @@ def check(cat, ed, day, why, root):
     )
     for s in st + ts + ([h] if h else []):
         for t in texts(s):
-            if BAD.search(t):
+            if BAD.search(MOST.sub("", t)):
                 P.append("superlative: " + t)
         if any(m in t for t in texts(s) for m in ["NaN", "null", "  ", "undefined"]):
             P.append("broken text")
@@ -129,9 +158,9 @@ def check(cat, ed, day, why, root):
                 continue
             own = int(g.home_score if x.team_id == g.home_id else g.away_score)
             if (
-                int(x.points) != int(s["figure"]["value"])
+                (s["id"].split("-")[4] in SCORING and int(x.points) != int(s["figure"]["value"]))
                 or x.team_id != s["teamId"]
-                or [v["value"] for v in s["split"]] != [int(x.points), own - int(x.points)]
+                or (s["split"] or s["id"].split("-")[4] in SCORING) and [v["value"] for v in s["split"]] != [int(x.points), own - int(x.points)]
             ):
                 P.append("points " + s["headline"])
             a, b = norm(x.player_name), norm(s["playerName"])
@@ -166,15 +195,25 @@ def check(cat, ed, day, why, root):
         want = {t for g in arch for t in (g.home_id, g.away_id)}
         if cov != want:
             P.append(f"teams without a story {want - cov}")
-    key = lambda x: (x["game"], x["player"] or x["angle"])
     if complete and pub["schedule"] == "played":
-        got = [(s["gameId"], s["playerId"] or s["angle"], s["angle"]) for s in draft["list"]["stories"]]
-        want = [(*key(x), x["angle"]) for x in exp]
+        printed = draft["list"]["stories"]
+        got = [(s["gameId"], s["playerId"] or s["angle"], s["angle"]) for s in printed]
+        tries = []
+        for proven in (True, False):
+            ranked, every = ranking(day, proven)
+            wider = [s for s in printed + draft["list"]["teams"] if s["angle"] not in SCORING | {"season-high", "career-high"}]
+            wrong = [w for s in wider for w in claims(day, s, every)]
+            want = [(x["game"], x["player"] or x["angle"], x["angle"]) for x in front(ranked)]
+            tries.append((len(wrong), got != want, wrong, want, ranked, len(wider), proven))
+        _, _, wrong, want, ranked, n, proven = min(tries, key=lambda t: t[:2])
+        P += wrong
+        info["wider"] = n
+        info["league"] = int(proven)
+        exp = front(ranked)
         if got != want:
-            (P if [x for x in got if x not in want] else N).append(
-                f"ranking: paper {got} archive {[(w, round(float(x.get('score') or x.get('pr')), 1), x['name'], x['points']) for w, x in zip(want, exp)]}"
-            )
-        elif want:
+            known = {(x["game"], x["player"] or x["angle"], x["angle"]) for x in ranked}
+            (P if [x for x in got if x not in known] else N).append(f"ranking: paper {got} archive {[(w, float(x['score'])) for w, x in zip(want, exp)]}")
+        else:
             info["ranked"] = len(want)
     if h:
         o = otd(ed)
@@ -234,11 +273,12 @@ if __name__ == "__main__":
         else:
             info, problems, notes, expect = check(category, edition, day, why, root)
             lead = expect[0] if expect else None
-            said = f"{lead['name'] or 'one-point finish'} {'' if lead['points'] is None else lead['points']} ({lead['angle']})" if lead else "no lead"
+            who = lead and next((r.player_name for r in bygame[lead["game"]] if r.player_id == lead["player"]), lead["team"])
+            said = f"{who} ({lead['angle']})" if lead else "no lead"
             result = [info["status"], info["schedule"], said, info["lead"], info["n"], info["ev"], info["reason"]]
             _, _, answers, _, stored = inputs[edition]
             source = "recorded NBA answers and stored box scores"
-            for field in ("last", "lastheld"):
+            for field in ("last", "lastheld", "wider", "league", "ranked"):
                 total[field] += info.get(field, 0)
         for start, reason in ((s, r) for (e, s), r in EXPLAINED.items() if e == edition):
             kept = [p for p in problems if not p.startswith(start)]

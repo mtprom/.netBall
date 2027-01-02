@@ -289,7 +289,7 @@ public class EditionStore(string root, string source)
             {
                 field = "headline";
                 var alternative = story.Player != null && story.Points != null
-                    ? $"{story.Player} · {story.Points} points" : story.Result;
+                    ? $"{story.Player} · {story.Points} {(story.Points == 1 ? "point" : "points")}" : story.Result;
                 text = draft.Copy?.GetValueOrDefault(story.Key)?.Headline == alternative ? story.Headline : alternative;
             }
             else if (text != null && !fixture) CheckCopy(story, field, text);
@@ -334,7 +334,7 @@ public class EditionStore(string root, string source)
                 var surname = player.Split(' ').Last(part => !Regex.IsMatch(part, @"^(Jr\.?|Sr\.?|II|III|IV)$"));
                 var subject = $"(?:{Regex.Escape(player)}|{Regex.Escape(surname)})";
                 var total = points.ToString(CultureInfo.InvariantCulture);
-                var scoring = $@"{subject}(?:\s+(?:scored|scores|dropped|posted|put up|puts up)|\s*·)\s+{total}(?:\s+(?:points|pts))?";
+                var scoring = $@"{subject}(?:\s+(?:scored|scores|dropped|posted|put up|puts up)|\s*·)\s+{total}(?:\s+(?:points?|pts))?";
                 var explicitPoints = $@"{subject}\s+(?:had|with)\s+{total}\s+(?:points|pts)";
                 if (Regex.IsMatch(text.Trim(), $@"\A(?:{scoring}|{explicitPoints})[.!]?\z",
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return;

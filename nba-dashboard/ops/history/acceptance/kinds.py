@@ -52,7 +52,7 @@ def kinds(day, proven):
             mine = [z for z in byplayer[pid] if z.day <= day and season(z.game_id) == y]
             before = [z for z in mine if z.day < day]
             if p >= 20 and r >= 8 and a >= 8 and late and sum(z.points >= p and z.rebounds >= r and z.assists >= a for z in so_far) == 1:
-                add("unmatched", 72 + (p - 20) * 0.5, t, pid, [p, f"{r} rebounds", f"{a} assists", "Nobody else this season"])
+                add("unmatched", 72 + (p - 20) * 0.5, t, pid, [p, f"{r} rebounds", f"{a} assists", "Nobody else has matched", "in a regular-season game this season"])
             tens = [n for n in (p, r, a, stl, blk) if n >= 10]
             if len(tens) >= 3:
                 td = lambda z: sum(n >= 10 for n in (*line(z), B[z.game_id, pid].steals, B[z.game_id, pid].blocks)) >= 3
@@ -86,7 +86,9 @@ def kinds(day, proven):
                     (dd, 10, 54 + (dd - 10) * 1.5, "a double-double"),
                 ):
                     if n >= least and n % 5 == 0:
-                        add("long-run", score, t, pid, [words, f"in {n} straight"], [longday(mine[-n].day)], n)
+                        # A run since opening night can reach back into last season, so it may not be called the whole run.
+                        said = f"in every regular-season game played this season, {n} in all" if n == len(mine) else f"in {n} straight"
+                        add("long-run", score, t, pid, [words, said], [longday(mine[-n].day)], n)
                         break
             if p >= 20:
                 career = [z for z in byplayer[pid] if z.day < day and season(z.game_id) >= max(1996, y - 8)]

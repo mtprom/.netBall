@@ -55,7 +55,7 @@ public static class NightStories
                     facts.Opened.AddDays(UnmatchedAfterDays) <= facts.Day &&
                     facts.Season.Count(l => l.Points >= pts && l.Rebounds >= reb && l.Assists >= ast) == 1)
                     yield return Player(p, "unmatched", 72 + (pts - 20) * .5m,
-                        $"Nobody else this season has matched {name}’s {pts} points, {reb} rebounds and {ast} assists",
+                        $"Nobody else has matched {name}’s {pts} points, {reb} rebounds and {ast} assists in a regular-season game this season",
                         $"Every other regular-season game by every player this season fell short of at least one of those three totals.", null, BoxLine(p));
 
                 string[] tens = [.. Tens((pts, "point"), (reb, "rebound"), (ast, "assist"), (stl, "steal"), (blk, "block"))];
@@ -82,8 +82,15 @@ public static class NightStories
                         yield return Player(p, "return", 60 + (days - 28) / 7m * 2 + pts - 20, $"{name} scored {pts} in a first regular-season game in {days} days",
                             $"The last one was on {StoryArticle.Day(before[^1].Date)}.", null, Recent(p));
                     if (LongRun(before.Append(line).ToArray()) is { } run)
-                        yield return Player(p, "long-run", run.Score, $"{name} {run.Words} straight regular-season games", $"The run covers every regular-season game {name} has played since {StoryArticle.Day(run.From)}.",
-                            new($"{run.Count}", "Straight games"), Recent(p));
+                    {
+                        // A run that began on opening night may really be longer, so it is told as the whole season so far.
+                        var all = run.Count == before.Length + 1;
+                        yield return Player(p, "long-run", run.Score,
+                            all ? $"{name} {run.Words} every regular-season game played this season, {run.Count} in all" : $"{name} {run.Words} {run.Count} straight regular-season games",
+                            all ? $"{name} first played this season on {StoryArticle.Day(run.From)}."
+                                : $"The run covers every regular-season game {name} has played since {StoryArticle.Day(run.From)}.",
+                            new($"{run.Count}", all ? "Games this season" : "Straight games"), Recent(p));
+                    }
                 }
                 if (pts >= 20 && Reunion(p) is { } left)
                     yield return Player(p, "old-team", 66 + pts - 20, $"{name} scored {pts} in a first regular-season game against {The(Other(p.TeamId))} since leaving",
@@ -142,13 +149,13 @@ public static class NightStories
 
                 if (tonight.Won && (run == 7 || run >= 10 && run % 2 == 0))
                     yield return Side(team, "team-run", 55 + (run - 7) * 4, run == all.Length ? $"{title} opened the season with {run} straight wins" : $"{title} won {(run == 18 ? "an" : "a")} {Ordinal(run)} straight regular-season game",
-                        $"The run began on {StoryArticle.Day(all[^run].Date)}.", new($"{run}", "Straight wins"), Results(all, $"{title}’s latest games"));
+                        $"The run began on {StoryArticle.Day(all[^run].Date)}.", new($"{run}", "Straight wins"), Results(all, $"{Possessive(title)} latest games"));
                 if (!tonight.Won && run >= 8 && run % 2 == 0)
                     yield return Side(team, "team-skid", 50 + (run - 8) * 3, run == all.Length ? $"{title} opened the season with {run} straight losses" : $"{title} lost {(run is 8 or 18 ? "an" : "a")} {Ordinal(run)} straight regular-season game",
-                        before.LastOrDefault(g => g.Won) is { } win ? $"The last regular-season win was on {StoryArticle.Day(win.Date)}." : null, new($"{run}", "Straight losses"), Results(all, $"{title}’s latest games"));
+                        before.LastOrDefault(g => g.Won) is { } win ? $"The last regular-season win was on {StoryArticle.Day(win.Date)}." : null, new($"{run}", "Straight losses"), Results(all, $"{Possessive(title)} latest games"));
                 if (tonight.Won && ended >= 6 && !before[^1].Won)
                     yield return Side(team, "snapped", 56 + (ended - 6) * 3, ended == before.Length ? $"{title} won after opening the season with {ended} straight losses" : $"{title} won after {ended} straight regular-season losses",
-                        null, new($"{ended}", "Losses before the win"), Results(all, $"{title}’s latest games"));
+                        null, new($"{ended}", "Losses before the win"), Results(all, $"{Possessive(title)} latest games"));
 
                 var rivals = facts.Teams[them].ToArray();
                 if (tonight.Won && rivals.LastOrDefault()?.GameId == game.Id)
@@ -243,9 +250,9 @@ public static class NightStories
             int Count(Func<PlayerLine, bool> pass) => games.Reverse().TakeWhile(pass).Count();
             var (thirty, twenty) = (Count(l => l.Points >= 30), Count(l => l.Points >= 20));
             var doubles = Count(l => new[] { l.Points, l.Rebounds ?? 0, l.Assists ?? 0 }.Count(n => n >= 10) >= 2);
-            if (thirty >= 5 && thirty % 5 == 0) return (thirty, games[^thirty].Date, $"has scored at least 30 in {thirty}", 62 + (thirty - 5) * 4);
-            if (twenty >= 15 && twenty % 5 == 0) return (twenty, games[^twenty].Date, $"has scored at least 20 in {twenty}", 55 + twenty - 15);
-            if (doubles >= 10 && doubles % 5 == 0) return (doubles, games[^doubles].Date, $"has a double-double in {doubles}", 54 + (doubles - 10) * 1.5m);
+            if (thirty >= 5 && thirty % 5 == 0) return (thirty, games[^thirty].Date, "has scored at least 30 in", 62 + (thirty - 5) * 4);
+            if (twenty >= 15 && twenty % 5 == 0) return (twenty, games[^twenty].Date, "has scored at least 20 in", 55 + twenty - 15);
+            if (doubles >= 10 && doubles % 5 == 0) return (doubles, games[^doubles].Date, "has a double-double in", 54 + (doubles - 10) * 1.5m);
             return null;
         }
 
