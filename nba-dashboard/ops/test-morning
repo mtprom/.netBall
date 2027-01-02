@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+export PATH="$scratch:$PATH"
+cat > "$scratch/docker" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == *'/app/desk-enabled'* && "$*" == *'/desk/public'* ]] || exit 78
+echo "${!#}"
+[[ ${FAIL:-} != "${!#}" ]]
+STUB
+cat > "$scratch/date" <<'STUB'
+#!/usr/bin/env bash
+[[ $TZ == America/Chicago ]] || exit 1
+
+if [[ $(uname) == Darwin ]]; then
+  /bin/date -r "$STAMP" "$@"
+else
+  /bin/date -d "@$STAMP" "$@"
+fi
+STUB
+chmod +x "$scratch/docker" "$scratch/date"
+export STAMP=1772971200 # March 8 2026 12 UTC
+unset DAILY_AUTO
+[[ -z $(./desk scheduled) ]]
+export DAILY_AUTO=1
+check() {
+  local result=0
+  STAMP=$1 ./desk scheduled > "$scratch/out" || result=$?
+  [[ $result == "${3:-0}" && $(cat "$scratch/out") == "$2" ]]
+}
+for start in 1772971200 1793538000; do
+  check "$((start-2700))" ''
+  check "$start" morning
+  check "$((start+900))" morning
+  check "$((start+1800))" morning
+  check "$((start+2700))" morning
+  check "$((start+6300))" morning
+  check "$((start+7200))" morning
+  check "$((start+8100))" ''
+done
+check "$((STAMP-3600))" morning
+FAIL=morning check "$STAMP" morning 1
+check "$STAMP" morning
+echo 'Morning schedule passed'

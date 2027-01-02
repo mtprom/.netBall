@@ -14,7 +14,9 @@ public static class DeskCommand
 {
     private static DateTime Now() => TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTime.UtcNow, "America/Chicago");
 
-    public static async Task<int> Run(string[] args)
+    public static Task<int> Run(string[] args) => Run(args, scheduled: false);
+
+    private static async Task<int> Run(string[] args, bool scheduled)
     {
         try
         {
@@ -33,6 +35,8 @@ public static class DeskCommand
             var store = new EditionStore(root, EditionSource.Nba);
             if (args is ["telegram"] or ["telegram-id"])
                 return await TelegramDesk.Start(root, Now, args[0] == "telegram-id");
+            if (args is ["morning"])
+                return await MorningSchedule.Run(root, Now, command => Run([command], scheduled: true));
             if (args is ["show"]) return Print(store.Read(today) ?? throw new InvalidOperationException("No draft today."));
             if (args is ["choose", var version, var action]) return Print(store.Choose(Now(), version, action));
             if (args is not (["coverage"] or ["tick"] or ["sync-yesterday"] or ["audit" or "repair-season" or "replay", _]))
@@ -75,10 +79,10 @@ public static class DeskCommand
             }
 
             if (store.Read(today) is { Status: "published" } done) return Print(done);
-            if (Now().TimeOfDay < new TimeSpan(6, 30, 0) || Now().Hour >= 9)
+            if (Now().TimeOfDay < new TimeSpan(6, 30, 0) || Now().TimeOfDay >= TimeSpan.FromMinutes(scheduled ? 541 : 540))
                 throw new InvalidOperationException("Outside 06:30–09:00 Chicago window.");
             var list = await Morning(nba, db, store, today, Now().TimeOfDay, root);
-            return Print(store.Tick(Now(), list));
+            return Print(store.Tick(Now, list, scheduled));
         }
         catch (Exception ex)
         {

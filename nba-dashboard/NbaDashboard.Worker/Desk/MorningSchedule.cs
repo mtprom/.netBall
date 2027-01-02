@@ -1,0 +1,60 @@
+using NbaDashboard.Core.Editorial;
+
+namespace NbaDashboard.Worker.Desk;
+
+public static class MorningSchedule
+{
+    private static FileStream? Acquire(string root, bool report)
+    {
+        try
+        {
+            return File.Open(Path.Combine(root, ".morning.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException) when (report)
+        {
+            Console.Error.WriteLine("Morning lock unavailable. Checking publication read-only.");
+            return null;
+        }
+    }
+
+    public static async Task<int> Run(string root, Func<DateTime> clock, Func<string, Task<int>> run)
+    {
+        var local = clock();
+        var date = DateOnly.FromDateTime(local);
+        var slot = local.Hour * 100 + local.Minute;
+        if (slot is < 600 or > 900 || local.Minute % 15 != 0 || slot == 615) return 0;
+
+        // Keep the lock inside the worker even if the Compose client disconnects.
+        using var guard = Acquire(root, slot == 900);
+        var store = new EditionStore(root, EditionSource.Nba);
+        if (store.Release(date) is { } release)
+        {
+            Console.WriteLine($"{date:yyyy-MM-dd} published {release.Status}");
+            return 0;
+        }
+        if (slot == 900)
+        {
+            if (guard != null && store.Read(date)?.Decision != "hold")
+            {
+                await run("tick");
+                if (store.Release(date) is { } final)
+                {
+                    Console.WriteLine($"{date:yyyy-MM-dd} published {final.Status}");
+                    return 0;
+                }
+            }
+            var draft = store.Read(date);
+            var held = draft?.Decision == "hold";
+            Console.Error.WriteLine($"{date:yyyy-MM-dd} {(held ? "held" : "gap")} {draft?.List.Blocker}");
+            return held ? 2 : 3;
+        }
+
+        if (slot == 600) return await run("sync-yesterday");
+        var refresh = slot == 745 ? await run("sync-yesterday") : 0;
+        var retry = clock();
+        if (DateOnly.FromDateTime(retry) != date || retry.Hour >= 9) return 1;
+        var tick = await run("tick");
+        return tick == 0 ? refresh : tick;
+    }
+}

@@ -67,6 +67,90 @@ public class DeskTests : IDisposable
             Page()!.Value.GetProperty("stories").EnumerateArray().Select(s => s.GetProperty("gameId").GetString()));
     }
 
+    [Fact]
+    public async Task ScheduledMorningRetriesWithoutAnEditorAndChecksTheDatedFile()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var local = Morning;
+        var calls = new List<string>();
+        Task<int> Run(int hour, int minute)
+        {
+            local = Morning.Date.AddHours(hour).AddMinutes(minute);
+            return MorningSchedule.Run(dir.FullName, () => local, command =>
+            {
+                calls.Add(command);
+                if (command == "sync-yesterday" || local.Hour == 7 && local.Minute == 0) return Task.FromResult(1);
+                store.Tick(local, Sample(), scheduled: true);
+                return Task.FromResult(0);
+            });
+        }
+
+        Assert.Equal(1, await Run(6, 0));
+        Assert.Equal(0, await Run(6, 30));
+        Assert.Null(store.Release(Date));
+        Assert.Equal(1, await Run(7, 0));
+        Assert.Null(store.Release(Date));
+        Assert.Equal(1, await Run(7, 45));
+        Assert.Equal("complete", store.Release(Date)?.Status);
+        Assert.Equal(0, await Run(7, 45));
+        Assert.Equal(0, await Run(9, 0));
+        Assert.Equal(["sync-yesterday", "tick", "tick", "sync-yesterday", "tick"], calls);
+
+        File.Delete(Path.Combine(dir.FullName, "public", "2026-12-12.json"));
+        Assert.Equal(3, await MorningSchedule.Run(dir.FullName, () => local, _ => Task.FromResult(1)));
+
+    }
+
+    [Fact]
+    public async Task ScheduledMorningRespectsLocksHoldsAndPreviousIssues()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        store.Tick(Morning.AddHours(1), Sample());
+        Task<int> Run(DateTime local) => MorningSchedule.Run(dir.FullName, () => local, command =>
+        {
+            Assert.Equal("tick", command);
+            store.Tick(local, Shortlist.Unconfirmed(Date.AddDays(1)), scheduled: true);
+            return Task.FromResult(0);
+        });
+        var next = Morning.AddDays(1);
+        using (File.Open(Path.Combine(dir.FullName, ".morning.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.ThrowsAsync<IOException>(() => Run(next));
+            Assert.Equal(3, await Run(next.AddHours(2.5)));
+        }
+        Assert.Null(store.Read(Date.AddDays(1)));
+        Assert.Equal(3, await Run(next.AddHours(2.5)));
+        Assert.Equal(0, await Run(next));
+        store.Choose(next, store.Read(Date.AddDays(1))!.Version, "hold");
+        Assert.Equal(0, await Run(next.AddHours(2)));
+        Assert.Equal(2, await Run(next.AddHours(2.5)));
+        Assert.Null(store.Release(Date.AddDays(1)));
+        Assert.Equal(Date, store.Release(Date)?.Edition);
+    }
+
+    [Fact]
+    public async Task FinalCheckRequiresVerifiedContent()
+    {
+        var store = new EditionStore(dir.FullName, EditionSource.Nba);
+        var issue = Shortlist.Unconfirmed(Date);
+        Task<int> Run(DateTime local) => MorningSchedule.Run(dir.FullName, () => local, _ =>
+        {
+            store.Tick(local, issue, scheduled: true);
+            return Task.FromResult(0);
+        });
+        Assert.Equal(0, await Run(Morning.AddHours(2)));
+        Assert.Null(store.Release(Date));
+        Assert.Equal(3, await Run(Morning.AddHours(2.5)));
+        Assert.Null(store.Release(Date));
+        var (scores, games) = DeskDemo.Fixture(Date);
+        issue = MorningPaper.WithoutEveryFinal(Date, scores.Length + 1, scores, games);
+        store.Tick(Morning.AddHours(2.5).AddMinutes(1), issue, scheduled: true);
+        Assert.Null(store.Release(Date));
+        Assert.Equal(0, await Run(Morning.AddHours(2.5)));
+        Assert.Equal("limited", store.Release(Date)?.Status);
+        Assert.NotEmpty(store.Release(Date)!.Finals);
+    }
+
     [Theory]
     [InlineData("2024-03-01", "2024-02-29", false)]
     [InlineData("2024-03-01", "2024-02-29", true)]

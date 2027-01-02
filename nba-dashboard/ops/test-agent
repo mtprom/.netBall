@@ -14,9 +14,4 @@ done
 for cmd in 'show; echo bad' 'choose stale B' 'choose FDD5B391B1A4B3AD D' scheduled sync-yesterday ''; do
   if SSH_ORIGINAL_COMMAND="$cmd" ./desk-remote 2>/dev/null; then exit 1; fi
 done
-[[ $(SLOT=0600 ./desk scheduled) == *"desk sync-yesterday" ]]
-[[ $(SLOT=0630 ./desk scheduled) == *"desk tick" ]]
-[[ $(SLOT=0700 ./desk scheduled) == *"desk tick" ]]
-[[ $(SLOT=0845 ./desk scheduled) == *"desk tick" ]]
-[[ -z $(SLOT=0900 ./desk scheduled) ]]
-echo "Agent command and schedule checks passed."
+echo "Agent command checks passed."
