@@ -146,6 +146,22 @@ public class NightStoriesTests
         Assert.Empty(Told().Select(s => s.Angle).Intersect(["threes", "perfect", "quick", "bench", "quiet-star"]));
     }
 
+    [Fact]
+    public void OnlyTheStoryAboutPlusMinusNeedsItToMatch()
+    {
+        var game = Tonight(20);
+        Line(game, 101, 24, 10, 9);
+        Shoot(Row(game, 107), 0);
+        Row(game, 107).PlusMinus = 24;
+        Settle(game);
+        string[] Both(PlayerLine[] log) => [.. Told(log).Select(s => s.Angle).Where(a => a is "unmatched" or "quiet-star")];
+        Assert.Equal(["unmatched", "quiet-star"], Both(Log(games)));
+        // One point off for somebody else that night leaves the best plus-minus in doubt, and nothing more.
+        var log = Log(games);
+        Row(game, 205).PlusMinus--;
+        Assert.Equal(["unmatched"], Both(log));
+    }
+
     [Theory]
     [InlineData(36, 35, "Player 201 scored 36 against Player 101’s 35")]
     [InlineData(36, 34, null)]

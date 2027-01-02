@@ -73,9 +73,10 @@ public sealed record NightFacts
             boxes.All(b => (b.Row.Minutes == 0 && b.Row.Points == 0) || log.Any(l => l.GameId == b.Row.GameId));
     }
 
-    // Rebounds, assists and the rest may be missing from an older log. What is there has to match.
+    // Rebounds, assists and the rest may be missing from an older log. What is there has to match, except
+    // plus-minus. The two sources often differ by a point there, and only the story that prints it has to care.
     public static bool Same(PlayerLine l, PlayerGameStats p) =>
         (l.TeamId, l.PlayerId, l.Points) == (p.TeamId, p.PlayerId, p.Points) &&
         (l.Rebounds ?? p.Rebounds, l.Assists ?? p.Assists) == (p.Rebounds, p.Assists) &&
-        (l.Detail is null || l.Detail == new BoxDetail(p.Steals, p.Blocks, p.FieldGoalsMade, p.FieldGoalsAttempted, p.ThreePointersMade, p.FreeThrowsMade, p.PlusMinus));
+        (l.Detail is null || l.Detail with { PlusMinus = p.PlusMinus } == new BoxDetail(p.Steals, p.Blocks, p.FieldGoalsMade, p.FieldGoalsAttempted, p.ThreePointersMade, p.FreeThrowsMade, p.PlusMinus));
 }

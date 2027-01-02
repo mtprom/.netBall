@@ -111,7 +111,7 @@ public static class NightStories
                 if (pts >= 20 && p.StartPosition == "" && Starters(game.HomeTeamId) == 5 && Starters(game.VisitorTeamId) == 5 && rows.Count(r => r.Points >= pts) == 1)
                     yield return Player(p, "bench", 48 + (pts - 20) * 1.5m, $"{name} came off the bench and outscored everyone with {pts}",
                         $"No starter on either team scored more than {rows.Where(r => r.StartPosition != "").Max(r => r.Points)}.", null, BoxLine(p));
-                if (pts <= 5 && p.PlusMinus >= 20 && Margin(p.TeamId) > 0 && p.PlusMinus == rows.Max(r => r.PlusMinus))
+                if (pts <= 5 && p.PlusMinus >= 20 && Margin(p.TeamId) > 0 && p.PlusMinus == rows.Max(r => r.PlusMinus) && rows.All(r => Line(r).Detail!.PlusMinus == r.PlusMinus))
                     yield return Player(p, "quiet-star", 52 + (p.PlusMinus - 20) * 1.5m,
                         $"{name} {(pts == 0 ? "went scoreless" : $"scored {pts}")}, and {The(p.TeamId)} won those minutes by {p.PlusMinus}",
                         $"Nobody in the game had a better plus-minus, the scoring margin while a player is on the court.", new($"+{p.PlusMinus}", "Plus-minus"), BoxLine(p));
