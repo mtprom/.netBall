@@ -1,0 +1,8 @@
+#!/bin/bash
+# at NAME "YYYY-MM-DD HH:MM" command...   Chicago wall clock, one worker command in its own container.
+set -euo pipefail; cd ~/netball-data/rehearsal; umask 022
+name=$1 when=$2; shift 2; mkdir -p runs/$name/desk/public runs/$name/scenario frozen
+utc=$(date -u -d "TZ=\"America/Chicago\" $when" '+%F %T')
+exec docker run --rm --pull never --network netball-rehearsal -e LIVE=${LIVE:-} -e DESK_DIR=/desk \
+ -e FAKETIME="@$utc" -e ConnectionStrings__Default="Host=netball-rehearsal-db;Username=postgres;Database=${DB:-base}" \
+ -v $PWD/runs/$name/desk:/desk -v $PWD/runs/$name/scenario:/scenario:ro -v $PWD/frozen:/frozen netball-rehearsal-rig desk "$@"

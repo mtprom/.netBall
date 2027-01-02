@@ -67,7 +67,7 @@ The desk walks back through the season logs to the first night anyone matched it
 
 This needs rebounds and assists in the logs. A `log-YEAR.json` kept by an earlier release has points only, so it is downloaded once more and stays in use until then.
 
-Career highs, this day in history and this sentence need the log of each finished season. The first `sync-yesterday` run of the day, at 06:00, downloads the missing ones, newest first, one request each, and keeps them as `log-YEAR.json` in the private desk folder. It stops at the first failure and carries on the next morning. Once the day's draft exists it downloads nothing, because a season arriving then could hold the paper. It prints how many are missing as `pastSeasonsMissing`. Career highs start once all of them are there. This day in history starts with the first, and "last time" reaches back as far as the logs run without a gap. The mornings themselves only read the files. No past season has been downloaded from the live endpoint yet.
+Career highs, this day in history and this sentence need the log of each finished season. The first `sync-yesterday` run of the day, at 06:00, downloads the missing ones, newest first, one request each, and keeps them as `log-YEAR.json` in the private desk folder. It stops at the first failure and carries on the next morning. Once the day's draft exists it downloads nothing, because a season arriving then could hold the paper. It prints how many are missing as `pastSeasonsMissing`. Career highs start once all of them are there. This day in history starts with the first, and "last time" reaches back as far as the logs run without a gap. The mornings themselves only read the files. All 30 were downloaded from the live endpoint on January 2, 2027.
 
 ## Bring the server back
 
@@ -105,7 +105,7 @@ At 09:00 run one final evidence check for unpublished, unheld drafts or missing 
 
 Run `ops/test-morning` and `ops/test-agent` offline with Bash. The fake clock and Compose stub exercise the host entry point. DeskTests exercise the worker with temporary editions.
 
-The live path expects scoreboardv2 GameHeader and LineScore for yesterday. That address returns an error for a day without games and can get stuck on a pregame list, so scoreboardv3 is asked whenever it does not settle the night. It compares final scores and IDs with stored games, matches traditional and advanced player/team identities and reconciles scoring. It blocks mixed or unsupported slates, including playoffs. Verify the live response format and feed availability on the box. Publication is single-host only. No automatic correction of released editions. Remove the cron line to pause future editions. Preserve /var/lib/netball/desk and the database volume.
+The live path expects scoreboardv2 GameHeader and LineScore for yesterday. That address returns an error for a day without games and can get stuck on a pregame list, so scoreboardv3 is asked whenever it does not settle the night. It compares final scores and IDs with stored games, matches traditional and advanced player/team identities and reconciles scoring. It blocks mixed or unsupported slates, including playoffs. When a corrected box score disagrees with the saved season log, it asks for the log once more. Both scoreboard formats were checked against live answers on January 2, 2027. Publication is single-host only. No automatic correction of released editions. Remove the cron line to pause future editions. Preserve /var/lib/netball/desk and the database volume.
 
 ## Optional alternative for Codex users
 

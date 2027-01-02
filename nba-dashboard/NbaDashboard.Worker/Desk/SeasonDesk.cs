@@ -24,23 +24,31 @@ public static class SeasonDesk
         try
         {
             var kept = SeasonFile(root, day);
-            IReadOnlyList<PlayerLine> log;
-            if (File.Exists(kept))
-                log = JsonSerializer.Deserialize<PlayerLine[]>(await File.ReadAllTextAsync(kept))!;
-            else
+            if (!File.Exists(kept)) return await Picks(db, day, await Fresh(), root);
+            var picks = await Picks(db, day, JsonSerializer.Deserialize<PlayerLine[]>(await File.ReadAllTextAsync(kept))!, root);
+            if (!slate.Any(g => picks.Disputed.Contains((g.Id, g.HomeId)) || picks.Disputed.Contains((g.Id, g.AwayId)))) return picks;
+            // A box score corrected since the log was saved looks like a dispute. Ask whether the log has caught up.
+            try { return await Picks(db, day, await Fresh(), root); }
+            catch (Exception ex)
             {
-                log = await Log(nba, day);
-                if (!Covers(log, day, slate)) throw new InvalidDataException("Last night is incomplete in the season log.");
-                Directory.CreateDirectory(root);
-                await Keep(kept, log);
+                Console.Error.WriteLine($"Keeping the saved season log ({ex.GetType().Name}).");
+                return picks;
             }
-            return await Picks(db, day, log, root);
         }
         catch (Exception ex)
         {
             // Never let this optional layer stop the morning paper.
             Console.Error.WriteLine($"Season stories skipped ({ex.GetType().Name}).");
             return null;
+        }
+
+        async Task<IReadOnlyList<PlayerLine>> Fresh()
+        {
+            var log = await Log(nba, day);
+            if (!Covers(log, day, slate)) throw new InvalidDataException("Last night is incomplete in the season log.");
+            Directory.CreateDirectory(root);
+            await Keep(SeasonFile(root, day), log);
+            return log;
         }
     }
 

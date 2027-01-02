@@ -1,0 +1,26 @@
+#!/bin/bash
+# accept-run a|b < dates.csv      Runs on the rehearsal host, in ~/netball-data/rehearsal.
+# a: production path with every file on disk. b: fresh desk, later games deleted, log cut at the night, another zone.
+set -uo pipefail; cd ~/netball-data/rehearsal; mode=$1; export LIVE=
+sea() { local y=${1:0:4} m=${1:5:2}; [ "$m" -ge 10 ] && echo "$y" || echo $((y-1)); }
+one() { # edition day db
+  local e=$1 d=$2 n=acc-$mode-$1 y; y=$(sea $2)
+  rm -rf "runs/$n" 2>/dev/null || docker run --rm --network none -v $PWD/runs:/r --entrypoint rm netball-rehearsal-rig -rf /r/$n
+  mkdir -p runs/$n/desk/public runs/$n/scenario
+  for f in logs/log-*.json; do [ $mode = a ] || [ "$(basename $f .json | cut -c5-)" -lt $y ] && ln $f runs/$n/desk/; done
+  if [ $mode = b ]; then python3 rig/cut.py $y $d runs/$n/scenario; fi
+  for t in 06:30 07:00 08:30; do
+    [ -e runs/$n/desk/public/$e.json ] && break
+    cmd=morning; [ $t = 06:30 ] && cmd=tick
+    { echo "== $t"; DB=$3 ./at $n "$e $t" $cmd; echo "exit $?"; } > runs/$n/$t.log 2>&1
+  done
+  echo "$e $([ -e runs/$n/desk/public/$e.json ] && echo published $t || echo none)"
+}
+export -f one sea; export mode
+if [ $mode = a ]; then awk -F, '$1!="early"{print $2,$3,"base"}' | xargs -P 5 -L 1 bash -c 'one $0 $1 $2'
+else
+  awk -F, '$1!="early"{print $2,$3}' | sort -r > /tmp/acc-b.txt
+  for i in 1 2 3; do ( awk "NR%3==$i%3" /tmp/acc-b.txt | while read e d; do
+    docker exec -i netball-rehearsal-db psql -qU postgres -d leak$i -v ON_ERROR_STOP=1 -v d=$d < rig/forget.sql || exit 1
+    one $e $d leak$i < /dev/null; done ) & done; wait
+fi
